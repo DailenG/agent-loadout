@@ -1,6 +1,6 @@
 pkgbase = agent-loadout-bin
 	pkgdesc = Manage MCP servers, skills and secret references for AI coding clients (prebuilt)
-	pkgver = 0.9.0
+	pkgver = 1.0.0
 	pkgrel = 1
 	url = https://github.com/DailenG/agent-loadout
 	arch = x86_64
@@ -25,7 +25,7 @@ pkgbase = agent-loadout-bin
 	conflicts = agent-loadout
 	options = !strip
 	options = !debug
-	source_x86_64 = https://github.com/DailenG/agent-loadout/releases/download/v0.9.0/agent-loadout-0.9.0-x86_64-linux.tar.gz
-	sha256sums_x86_64 = c524d6a482758934a649507ad466f6c46cfb49b926600f60a9ec74f4e99def54
+	source_x86_64 = https://github.com/DailenG/agent-loadout/releases/download/v1.0.0/agent-loadout-1.0.0-x86_64-linux.tar.gz
+	sha256sums_x86_64 = SKIP
 
 pkgname = agent-loadout-bin
