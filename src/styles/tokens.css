@@ -5339,14 +5339,12 @@ code {
   transition:
     background-color var(--motion-base) var(--ease-standard),
     color var(--motion-base) var(--ease-standard),
-    box-shadow var(--motion-base) var(--ease-standard),
-    transform var(--motion-base) var(--ease-standard);
+    box-shadow var(--motion-base) var(--ease-standard);
 }
 
 .install-category-tab:hover {
   background: rgba(15, 23, 42, 0.06);
   color: #0f172a;
-  transform: translateY(-1px) scale(1.01);
 }
 
 .install-category-tab.is-selected {
@@ -12077,18 +12075,12 @@ button.settings-form-item:disabled {
   transition:
     background-color var(--motion-base) var(--ease-standard),
     color var(--motion-base) var(--ease-standard),
-    box-shadow var(--motion-base) var(--ease-standard),
-    transform var(--motion-base) var(--ease-standard);
+    box-shadow var(--motion-base) var(--ease-standard);
 }
 
 .skills-source-tab:hover {
   color: var(--ink);
   background: rgba(148, 163, 184, 0.1);
-  transform: translateY(-1px);
-}
-
-.skills-source-tab:active {
-  transform: translateY(0) scale(0.98);
 }
 
 .skills-source-tab.is-selected {
