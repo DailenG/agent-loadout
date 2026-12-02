@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use super::uv_pin::{self, MAX_DOWNLOAD, MAX_FILE, PinnedFile, PinnedUv};
+use super::uv_pin::{self, MAX_DOWNLOAD, PinnedFile, PinnedUv};
 use crate::env::Env;
 use crate::error::{CoreError, ErrorCode};
 use crate::paths::LoadoutHome;
@@ -530,7 +530,9 @@ fn extract_entry(
     let file =
         std::fs::File::create(target).map_err(|err| io("cannot create file", target, &err))?;
     let mut sink = Hashing::new(std::io::BufWriter::new(file));
-    let max = pin.size.min(MAX_FILE);
+    // The pinned size is the cap (the pin test keeps real pins under
+    // `uv_pin::MAX_FILE`); a test pin of a debug stub can be larger.
+    let max = pin.size;
     copy(reader, &mut sink, max, pin.size, &mut |_, _| {}, cancel).map_err(|err| {
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
             canceled()

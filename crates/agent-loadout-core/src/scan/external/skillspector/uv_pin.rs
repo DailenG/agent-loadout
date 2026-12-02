@@ -14,7 +14,8 @@ const RELEASES: &str = "https://github.com/astral-sh/uv/releases/download";
 
 /// The largest archive accepted (the biggest pinned one is ~17 MiB).
 pub const MAX_DOWNLOAD: u64 = 64 * 1024 * 1024;
-/// The largest file extracted from it (the biggest `uv` is ~38 MiB).
+/// The bound every pinned file stays under (the biggest `uv` is ~38 MiB;
+/// checked by the pin test). Extraction reads at most the pinned size.
 pub const MAX_FILE: u64 = 128 * 1024 * 1024;
 
 /// One file inside a pinned archive.
