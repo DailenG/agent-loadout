@@ -138,7 +138,8 @@ fn bundled_skill_md() -> String {
     agent::FILES[0].1.to_owned()
 }
 
-/// Every file below `root` (links recorded by target, never followed).
+/// Every file below `root` (links recorded by target, never followed),
+/// except the log every command appends to (`logs/loadout.log*`, SPEC 4.5).
 fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     fn walk(dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -146,6 +147,9 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         };
         for entry in entries.flatten() {
             let path = entry.path();
+            if path.parent().and_then(Path::file_name) == Some("logs".as_ref()) {
+                continue;
+            }
             let meta = std::fs::symlink_metadata(&path).unwrap();
             if meta.file_type().is_symlink() {
                 let target = std::fs::read_link(&path).unwrap_or_default();

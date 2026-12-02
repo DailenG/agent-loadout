@@ -3,8 +3,9 @@
 //!
 //! Since 0.8.0 (#30) that is NVIDIA SkillSpector ([`skillspector`]), run
 //! locally from the user's own `uv` or `skillspector`; Loadout never
-//! installs it. Snyk Agent Scan (#27, [`snyk`]) shipped in 0.7.0 and is
-//! disabled since 0.7.1 ([`snyk::AVAILABLE`]); its code stays.
+//! installs it outside its data folder. Snyk Agent Scan (#27) shipped in
+//! 0.7.0 and was disabled in 0.7.1; only the cleanup of a 0.7.0 install
+//! remains ([`snyk_leftover`]).
 //!
 //! Results map into the M40 findings model ([`Finding`], `scanner =`
 //! [`Scanner::as_str`]) and are shown beside the built-in findings. A
@@ -15,7 +16,7 @@
 pub mod download;
 mod process;
 pub mod skillspector;
-pub mod snyk;
+pub mod snyk_leftover;
 mod text;
 
 use serde::{Deserialize, Serialize};
@@ -26,8 +27,8 @@ use super::{Finding, Severity, Verdict};
 use crate::error::{CoreError, ErrorCode};
 
 /// `<LOADOUT_HOME>/<TOOLS_DIR>/`: tools Loadout downloaded (machine-local,
-/// never synced, never on `PATH`): `snyk-agent-scan/` (0.7.0) and
-/// SkillSpector's private `uv/`.
+/// never synced, never on `PATH`): SkillSpector's private `uv/` (and
+/// `snyk-agent-scan/` left by 0.7.0, [`snyk_leftover`]).
 pub const TOOLS_DIR: &str = "tools";
 
 /// Which external scanner made a report.
@@ -35,8 +36,6 @@ pub const TOOLS_DIR: &str = "tools";
 pub enum Scanner {
     #[serde(rename = "skillspector")]
     SkillSpector,
-    #[serde(rename = "snyk-agent-scan")]
-    SnykAgentScan,
 }
 
 impl Scanner {
@@ -44,7 +43,6 @@ impl Scanner {
     pub const fn as_str(self) -> &'static str {
         match self {
             Scanner::SkillSpector => "skillspector",
-            Scanner::SnykAgentScan => "snyk-agent-scan",
         }
     }
 
@@ -52,7 +50,6 @@ impl Scanner {
     pub const fn name(self) -> &'static str {
         match self {
             Scanner::SkillSpector => "SkillSpector",
-            Scanner::SnykAgentScan => "Snyk Agent Scan",
         }
     }
 }
@@ -90,29 +87,10 @@ pub enum NotScanned {
     /// SkillSpector: uv is on `PATH` but the pinned SkillSpector is not
     /// downloaded yet (or uv's cache lost it): run Prepare.
     NotPrepared,
-    /// Snyk: the scanner is not installed on this machine.
-    NotInstalled,
-    /// Snyk: no build for this OS and architecture.
-    UnsupportedPlatform,
-    /// Snyk: no token reference is set, or it resolved to an empty value.
-    NoToken,
-    /// Snyk: the token reference did not resolve (missing, locked,
-    /// provider unavailable).
-    TokenUnavailable,
-    /// Snyk refused the token (401).
-    TokenRejected,
-    /// Snyk's daily usage limit is reached.
-    LimitReached,
-    /// The skill is too large for Snyk's analysis (413).
-    TooLarge,
-    /// Snyk's analysis API could not be reached.
-    Unreachable,
     /// The run took longer than the timeout and was stopped.
     Timeout,
     /// The user canceled the run.
     Canceled,
-    /// Snyk: scanning would start an MCP server (declined).
-    WouldStartServer,
     /// Any other failure (the scanner did not start, exited with an
     /// error): see [`ExternalReport::detail`].
     Failed,
@@ -123,17 +101,8 @@ impl NotScanned {
         match self {
             NotScanned::NotAvailable => "not_available",
             NotScanned::NotPrepared => "not_prepared",
-            NotScanned::NotInstalled => "not_installed",
-            NotScanned::UnsupportedPlatform => "unsupported_platform",
-            NotScanned::NoToken => "no_token",
-            NotScanned::TokenUnavailable => "token_unavailable",
-            NotScanned::TokenRejected => "token_rejected",
-            NotScanned::LimitReached => "limit_reached",
-            NotScanned::TooLarge => "too_large",
-            NotScanned::Unreachable => "unreachable",
             NotScanned::Timeout => "timeout",
             NotScanned::Canceled => "canceled",
-            NotScanned::WouldStartServer => "would_start_server",
             NotScanned::Failed => "failed",
         }
     }
@@ -145,17 +114,8 @@ impl NotScanned {
             NotScanned::NotPrepared => {
                 "SkillSpector is not downloaded yet; run `loadout scanner prepare`"
             }
-            NotScanned::NotInstalled => "not installed",
-            NotScanned::UnsupportedPlatform => "no build for this platform",
-            NotScanned::NoToken => "no token",
-            NotScanned::TokenUnavailable => "the token could not be read",
-            NotScanned::TokenRejected => "Snyk did not accept the token",
-            NotScanned::LimitReached => "Snyk limit reached",
-            NotScanned::TooLarge => "too large",
-            NotScanned::Unreachable => "Snyk could not be reached",
             NotScanned::Timeout => "timed out",
             NotScanned::Canceled => "canceled",
-            NotScanned::WouldStartServer => "would start the server",
             NotScanned::Failed => "the scanner failed",
         }
     }
@@ -262,9 +222,7 @@ impl ExternalReport {
 
 /// Refuses content the external scanner found `dangerous` (`scan_blocked`)
 /// unless the user explicitly chose to install it anyway. A report that is
-/// not scanned or not understood never blocks (Snyk's partial findings
-/// beside a failure still do; SkillSpector's not-scanned reports carry
-/// none).
+/// not scanned or not understood never blocks (it carries no findings).
 pub fn gate(report: &ExternalReport, allow_dangerous: bool) -> Result<(), CoreError> {
     if allow_dangerous || report.verdict != Verdict::Dangerous {
         return Ok(());

@@ -5,8 +5,7 @@
 //! names the classification of client skill folders, so the scanners get
 //! their own noun; there is one optional scanner, so the subcommands take
 //! no scanner name. `remove` deletes the private uv and cleans up a 0.7.0
-//! Snyk Agent Scan install;
-//! `install` and `token` (Snyk's) are hidden and refused.
+//! Snyk Agent Scan install.
 //!
 //! Also the helpers `skills add` and `skills update` use for
 //! `--external` / `--no-external`: one bounded run per skill, its report
@@ -17,7 +16,7 @@ use agent_loadout_core::scan::external::skillspector::{
     self, Availability, DISCLOSURE, PYTHON, Runner, Runtime, RuntimeKind, SetupStep, UvSource,
     VERSION,
 };
-use agent_loadout_core::scan::external::snyk;
+use agent_loadout_core::scan::external::snyk_leftover;
 use agent_loadout_core::scan::external::{Choice, ExternalReport, ExternalStatus};
 use agent_loadout_core::skills::{SkillFiles, content_hash, store as skill_store};
 use agent_loadout_core::{CoreError, ErrorCode};
@@ -65,17 +64,6 @@ enum ScannerCommand {
     /// Python and SkillSpector's environment), and a Snyk Agent Scan
     /// install left by Loadout 0.7.0 and its settings.
     Remove,
-    /// Snyk Agent Scan (disabled): refused.
-    #[command(hide = true)]
-    Install,
-    /// Snyk Agent Scan (disabled): refused.
-    #[command(hide = true)]
-    Token {
-        #[arg(conflicts_with = "clear")]
-        reference: Option<String>,
-        #[arg(long)]
-        clear: bool,
-    },
 }
 
 pub fn run(ctx: &Context, args: &ScannerArgs) -> Result<u8, CoreError> {
@@ -88,44 +76,12 @@ pub fn run(ctx: &Context, args: &ScannerArgs) -> Result<u8, CoreError> {
         ScannerCommand::Disable => switch(ctx, false),
         ScannerCommand::Run { skill } => run_on_library(ctx, skill),
         ScannerCommand::Remove => remove(ctx),
-        ScannerCommand::Install | ScannerCommand::Token { .. } => Err(CoreError::new(
-            ErrorCode::ScannerUnavailable,
-            "Snyk Agent Scan is disabled; the optional scanner is SkillSpector, which needs \
-             neither an install by Loadout nor a token: see `loadout scanner status`",
-        )),
     }
-}
-
-/// The 0.7.0 Snyk Agent Scan install `remove` deletes. Debug builds use the
-/// file `LOADOUT_TEST_AGENT_SCAN` names (its own size and SHA-256 as the
-/// pin) for the CLI tests.
-fn snyk_tool(ctx: &Context) -> Result<snyk::Tool, CoreError> {
-    #[cfg(debug_assertions)]
-    if let Some(path) = ctx
-        .env
-        .var(agent_loadout_core::brand::TEST_AGENT_SCAN_ENV_VAR)
-        .map(std::path::PathBuf::from)
-        .filter(|path| path.is_absolute())
-    {
-        let bytes = std::fs::read(&path).map_err(|err| {
-            CoreError::new(
-                ErrorCode::IoError,
-                format!("cannot read the test scanner: {err}"),
-            )
-        })?;
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let asset = snyk::Asset::of(&name, &bytes);
-        return Ok(snyk::Tool::new(&ctx.home, snyk::VERSION, asset));
-    }
-    snyk::Tool::pinned(&ctx.home)
 }
 
 fn remove(ctx: &Context) -> Result<u8, CoreError> {
     let private_uv = skillspector::remove_private_uv(&ctx.home)?;
-    let snyk = snyk::remove(ctx.fs(), &ctx.home, &snyk_tool(ctx)?)?;
+    let snyk = snyk_leftover::remove(ctx.fs(), &ctx.home)?;
     if ctx.json {
         print_json(&json!({
             "schema": JSON_SCHEMA,

@@ -35,7 +35,6 @@ export function useScannerStatus() {
 
 export const SCANNER_NAMES: Record<ExternalScanner, string> = {
   skillspector: "SkillSpector",
-  "snyk-agent-scan": "Snyk Agent Scan",
 };
 
 /** True when the external scan ran and rated the content dangerous: it needs "... anyway". */
@@ -60,16 +59,6 @@ const NOT_SCANNED_KEYS: Record<ExternalNotScanned, MessageKey> = {
   timeout: "external.reason.timeout",
   canceled: "external.reason.canceled",
   failed: "external.reason.failed",
-  // Snyk Agent Scan only; never produced while it is disabled.
-  not_installed: "external.reason.notInstalled",
-  unsupported_platform: "external.reason.unsupportedPlatform",
-  no_token: "external.reason.noToken",
-  token_unavailable: "external.reason.tokenUnavailable",
-  token_rejected: "external.reason.tokenRejected",
-  limit_reached: "external.reason.limitReached",
-  too_large: "external.reason.tooLarge",
-  unreachable: "external.reason.unreachable",
-  would_start_server: "external.reason.wouldStartServer",
 };
 
 /** "Not scanned (timed out)." for a reason, or the generic failure. */

@@ -23,23 +23,21 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri_specta::Event;
 
+use super::diagnostics::logged;
 use super::scan::{ScanFinding, ScanVerdict};
-use super::{AppState, CmdResult, Core, IpcError, blocking, scrub, scrubbed};
+use super::{AppState, CmdResult, Core, IpcError, blocking, run_blocking, scrub, scrubbed};
 
 /// Which external scanner made a report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 pub enum ExternalScanner {
     #[serde(rename = "skillspector")]
     SkillSpector,
-    #[serde(rename = "snyk-agent-scan")]
-    SnykAgentScan,
 }
 
 impl From<Scanner> for ExternalScanner {
     fn from(scanner: Scanner) -> Self {
         match scanner {
             Scanner::SkillSpector => Self::SkillSpector,
-            Scanner::SnykAgentScan => Self::SnykAgentScan,
         }
     }
 }
@@ -69,17 +67,8 @@ impl From<ExternalStatus> for ExternalScanStatus {
 pub enum ExternalNotScanned {
     NotAvailable,
     NotPrepared,
-    NotInstalled,
-    UnsupportedPlatform,
-    NoToken,
-    TokenUnavailable,
-    TokenRejected,
-    LimitReached,
-    TooLarge,
-    Unreachable,
     Timeout,
     Canceled,
-    WouldStartServer,
     Failed,
 }
 
@@ -88,17 +77,8 @@ impl From<NotScanned> for ExternalNotScanned {
         match reason {
             NotScanned::NotAvailable => Self::NotAvailable,
             NotScanned::NotPrepared => Self::NotPrepared,
-            NotScanned::NotInstalled => Self::NotInstalled,
-            NotScanned::UnsupportedPlatform => Self::UnsupportedPlatform,
-            NotScanned::NoToken => Self::NoToken,
-            NotScanned::TokenUnavailable => Self::TokenUnavailable,
-            NotScanned::TokenRejected => Self::TokenRejected,
-            NotScanned::LimitReached => Self::LimitReached,
-            NotScanned::TooLarge => Self::TooLarge,
-            NotScanned::Unreachable => Self::Unreachable,
             NotScanned::Timeout => Self::Timeout,
             NotScanned::Canceled => Self::Canceled,
-            NotScanned::WouldStartServer => Self::WouldStartServer,
             NotScanned::Failed => Self::Failed,
         }
     }
@@ -705,7 +685,7 @@ pub fn scan_library(core: &Core, id: &str, cancel: &AtomicBool) -> CmdResult<Ext
 #[specta::specta]
 pub async fn scanner_status(state: tauri::State<'_, AppState>) -> CmdResult<ExternalScannerStatus> {
     let uv_files = state.scanner.uv_files();
-    blocking(&state, move |core| {
+    blocking(&state, "scanner_status", move |core| {
         let _probe = uv_files.read().unwrap_or_else(PoisonError::into_inner);
         status(core)
     })
@@ -722,20 +702,23 @@ pub async fn prepare_scanner(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<ExternalScannerStatus> {
-    let preparing = state.scanner.begin_prepare()?;
-    let flag = Arc::clone(&preparing.flag);
-    let result = blocking(&state, move |core| {
-        prepare(
-            core,
-            &mut |line| {
-                let _ = ScannerPrepareProgress::line(line.to_owned()).emit(&app);
-            },
-            &flag,
-        )
+    logged("prepare_scanner", async move {
+        let preparing = state.scanner.begin_prepare()?;
+        let flag = Arc::clone(&preparing.flag);
+        let result = run_blocking(&state, move |core| {
+            prepare(
+                core,
+                &mut |line| {
+                    let _ = ScannerPrepareProgress::line(line.to_owned()).emit(&app);
+                },
+                &flag,
+            )
+        })
+        .await;
+        drop(preparing);
+        result
     })
-    .await;
-    drop(preparing);
-    result
+    .await
 }
 
 /// Sets SkillSpector up: with no uv on `PATH`, downloads the pinned uv
@@ -751,22 +734,25 @@ pub async fn setup_scanner(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<ExternalScannerStatus> {
-    let preparing = state.scanner.begin_prepare()?;
-    let flag = Arc::clone(&preparing.flag);
-    let result = blocking(&state, move |core| {
-        let download = skillspector::uv_download(&core.env);
-        setup(
-            core,
-            download.as_ref(),
-            &mut |progress| {
-                let _ = progress.emit(&app);
-            },
-            &flag,
-        )
+    logged("setup_scanner", async move {
+        let preparing = state.scanner.begin_prepare()?;
+        let flag = Arc::clone(&preparing.flag);
+        let result = run_blocking(&state, move |core| {
+            let download = skillspector::uv_download(&core.env);
+            setup(
+                core,
+                download.as_ref(),
+                &mut |progress| {
+                    let _ = progress.emit(&app);
+                },
+                &flag,
+            )
+        })
+        .await;
+        drop(preparing);
+        result
     })
-    .await;
-    drop(preparing);
-    result
+    .await
 }
 
 /// Deletes the uv Loadout installed in its data folder, with its cache,
@@ -777,16 +763,19 @@ pub async fn setup_scanner(
 pub async fn remove_private_uv(
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<ExternalScannerStatus> {
-    let removing = state.scanner.begin_remove()?;
-    let uv_files = state.scanner.uv_files();
-    let result = blocking(&state, move |core| {
-        // A status probe running through the private uvx ends first.
-        let _files = uv_files.write().unwrap_or_else(PoisonError::into_inner);
-        remove_uv(core)
+    logged("remove_private_uv", async move {
+        let removing = state.scanner.begin_remove()?;
+        let uv_files = state.scanner.uv_files();
+        let result = run_blocking(&state, move |core| {
+            // A status probe running through the private uvx ends first.
+            let _files = uv_files.write().unwrap_or_else(PoisonError::into_inner);
+            remove_uv(core)
+        })
+        .await;
+        drop(removing);
+        result
     })
-    .await;
-    drop(removing);
-    result
+    .await
 }
 
 /// The scanner is off: runs are canceled (they then attach nothing), the
@@ -811,16 +800,19 @@ pub async fn set_scanner_enabled(
     state: tauri::State<'_, AppState>,
     enabled: bool,
 ) -> CmdResult<ExternalScannerStatus> {
-    let uv_files = state.scanner.uv_files();
-    let status = blocking(&state, move |core| {
-        let _probe = uv_files.read().unwrap_or_else(PoisonError::into_inner);
-        set_enabled(core, enabled)
+    logged("set_scanner_enabled", async move {
+        let uv_files = state.scanner.uv_files();
+        let status = run_blocking(&state, move |core| {
+            let _probe = uv_files.read().unwrap_or_else(PoisonError::into_inner);
+            set_enabled(core, enabled)
+        })
+        .await?;
+        if !enabled {
+            turned_off(&state);
+        }
+        Ok(status)
     })
-    .await?;
-    if !enabled {
-        turned_off(&state);
-    }
-    Ok(status)
+    .await
 }
 
 /// Runs the scanner on an install review's content and attaches the
@@ -834,18 +826,21 @@ pub async fn external_scan_review(
     token: String,
     run_id: String,
 ) -> CmdResult<ExternalScanResult> {
-    let since = state.scanner.generation();
-    let generation = state.scanner.generation_counter();
-    let review = state.review(&token)?;
-    let running = state.scanner.start(Some(run_id))?;
-    let flag = Arc::clone(&running.flag);
-    let result = blocking(&state, move |core| {
-        let mut prepared = review.lock().unwrap_or_else(PoisonError::into_inner);
-        scan_review(core, &mut prepared, &flag, &generation, since)
+    logged("external_scan_review", async move {
+        let since = state.scanner.generation();
+        let generation = state.scanner.generation_counter();
+        let review = state.review(&token)?;
+        let running = state.scanner.start(Some(run_id))?;
+        let flag = Arc::clone(&running.flag);
+        let result = run_blocking(&state, move |core| {
+            let mut prepared = review.lock().unwrap_or_else(PoisonError::into_inner);
+            scan_review(core, &mut prepared, &flag, &generation, since)
+        })
+        .await;
+        drop(running);
+        result
     })
-    .await;
-    drop(running);
-    result
+    .await
 }
 
 /// Runs the scanner on the content `check_skill_updates` fetched for `id`
@@ -861,19 +856,22 @@ pub async fn external_scan_update(
     latest: String,
     run_id: String,
 ) -> CmdResult<ExternalScanResult> {
-    let _ = latest;
-    let since = state.scanner.generation();
-    let _ = state.scanner.take_update(&id);
-    let running = state.scanner.start(Some(run_id))?;
-    let flag = Arc::clone(&running.flag);
-    let key = id.clone();
-    let result = blocking(&state, move |core| scan_update(core, &id, &flag)).await;
-    drop(running);
-    let (report, result) = result?;
-    if !state.scanner.remember_update_since(&key, report, since) {
-        return Err(turned_off_meanwhile());
-    }
-    Ok(result)
+    logged("external_scan_update", async move {
+        let _ = latest;
+        let since = state.scanner.generation();
+        let _ = state.scanner.take_update(&id);
+        let running = state.scanner.start(Some(run_id))?;
+        let flag = Arc::clone(&running.flag);
+        let key = id.clone();
+        let result = run_blocking(&state, move |core| scan_update(core, &id, &flag)).await;
+        drop(running);
+        let (report, result) = result?;
+        if !state.scanner.remember_update_since(&key, report, since) {
+            return Err(turned_off_meanwhile());
+        }
+        Ok(result)
+    })
+    .await
 }
 
 /// Runs the scanner on a library skill's store content; report only.
@@ -884,11 +882,14 @@ pub async fn external_scan_skill(
     id: String,
     run_id: String,
 ) -> CmdResult<ExternalScanResult> {
-    let running = state.scanner.start(Some(run_id))?;
-    let flag = Arc::clone(&running.flag);
-    let result = blocking(&state, move |core| scan_library(core, &id, &flag)).await;
-    drop(running);
-    result
+    logged("external_scan_skill", async move {
+        let running = state.scanner.start(Some(run_id))?;
+        let flag = Arc::clone(&running.flag);
+        let result = run_blocking(&state, move |core| scan_library(core, &id, &flag)).await;
+        drop(running);
+        result
+    })
+    .await
 }
 
 /// Cancels the external scan `run_id`; `null` cancels every running scan
@@ -899,6 +900,9 @@ pub async fn cancel_external_scan(
     state: tauri::State<'_, AppState>,
     run_id: Option<String>,
 ) -> CmdResult<()> {
-    state.scanner.cancel(run_id.as_deref());
-    Ok(())
+    logged("cancel_external_scan", async move {
+        state.scanner.cancel(run_id.as_deref());
+        Ok(())
+    })
+    .await
 }

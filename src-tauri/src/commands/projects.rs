@@ -25,9 +25,10 @@ use agent_loadout_core::{CoreError, ErrorCode};
 use serde::Serialize;
 use specta::Type;
 
+use super::diagnostics::logged;
 use super::{
     AppState, ChangeResult, CmdResult, Core, IpcError, ReadOnly, ReadOnlyFile, blocking, count,
-    read_only_of, scrub, scrubbed,
+    read_only_of, run_blocking, scrub, scrubbed,
 };
 
 /// The manifest files of a project folder (SPEC 5.5).
@@ -639,7 +640,7 @@ pub fn apply_project(core: &Core, id: &str) -> CmdResult<ChangeResult> {
 #[tauri::command]
 #[specta::specta]
 pub async fn list_projects(state: tauri::State<'_, AppState>) -> CmdResult<Vec<ProjectRow>> {
-    blocking(&state, list).await
+    blocking(&state, "list_projects", list).await
 }
 
 /// Opens the OS folder picker; `None` when the user cancels. The folder is
@@ -651,23 +652,27 @@ pub async fn pick_project_folder(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<Option<PickedFolder>> {
-    use tauri_plugin_dialog::DialogExt;
-    let picked =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
-            .await
-            .map_err(|err| IpcError {
-                code: ErrorCode::IoError,
-                message: format!("the folder picker failed: {err}"),
-            })?;
-    let Some(picked) = picked else {
-        return Ok(None);
-    };
-    let folder = picked.into_path().map_err(|_| IpcError {
-        code: ErrorCode::InvalidPath,
-        message: "the picked item is not a local folder".to_owned(),
-    })?;
-    let token = state.remember_folder(folder.clone());
-    blocking(&state, move |core| inspect(core, &folder, token).map(Some)).await
+    logged("pick_project_folder", async move {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = tauri::async_runtime::spawn_blocking(move || {
+            app.dialog().file().blocking_pick_folder()
+        })
+        .await
+        .map_err(|err| IpcError {
+            code: ErrorCode::IoError,
+            message: format!("the folder picker failed: {err}"),
+        })?;
+        let Some(picked) = picked else {
+            return Ok(None);
+        };
+        let folder = picked.into_path().map_err(|_| IpcError {
+            code: ErrorCode::InvalidPath,
+            message: "the picked item is not a local folder".to_owned(),
+        })?;
+        let token = state.remember_folder(folder.clone());
+        run_blocking(&state, move |core| inspect(core, &folder, token).map(Some)).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -676,8 +681,11 @@ pub async fn add_project(
     state: tauri::State<'_, AppState>,
     token: String,
 ) -> CmdResult<ProjectChange> {
-    let folder = state.picked_folder(&token)?;
-    blocking(&state, move |core| add(core, &folder)).await
+    logged("add_project", async move {
+        let folder = state.picked_folder(&token)?;
+        run_blocking(&state, move |core| add(core, &folder)).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -688,9 +696,12 @@ pub async fn init_project(
     shared: bool,
     name: Option<String>,
 ) -> CmdResult<ProjectChange> {
-    let folder = state.picked_folder(&token)?;
-    blocking(&state, move |core| {
-        init(core, &folder, shared, name.as_deref())
+    logged("init_project", async move {
+        let folder = state.picked_folder(&token)?;
+        run_blocking(&state, move |core| {
+            init(core, &folder, shared, name.as_deref())
+        })
+        .await
     })
     .await
 }
@@ -701,7 +712,7 @@ pub async fn review_project(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<TrustReview> {
-    blocking(&state, move |core| review(core, &id)).await
+    blocking(&state, "review_project", move |core| review(core, &id)).await
 }
 
 #[tauri::command]
@@ -711,7 +722,7 @@ pub async fn trust_project(
     id: String,
     hash: String,
 ) -> CmdResult<ProjectChange> {
-    blocking(&state, move |core| trust(core, &id, &hash)).await
+    blocking(&state, "trust_project", move |core| trust(core, &id, &hash)).await
 }
 
 #[tauri::command]
@@ -720,7 +731,7 @@ pub async fn remove_project(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| remove(core, &id)).await
+    blocking(&state, "remove_project", move |core| remove(core, &id)).await
 }
 
 /// Open: the known project's folder in the file manager. The folder comes
@@ -728,7 +739,7 @@ pub async fn remove_project(
 #[tauri::command]
 #[specta::specta]
 pub async fn reveal_project_folder(state: tauri::State<'_, AppState>, id: String) -> CmdResult<()> {
-    blocking(&state, move |core| {
+    blocking(&state, "reveal_project_folder", move |core| {
         let store = core.open_store()?;
         let (root, _) = validate_known_root(core, store.as_ref(), &id)?;
         super::tools::open_folder(&root).map_err(|err| scrubbed(&core.env, &err, Some(&root)))
@@ -742,5 +753,8 @@ pub async fn apply_project_files(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| apply_project(core, &id)).await
+    blocking(&state, "apply_project_files", move |core| {
+        apply_project(core, &id)
+    })
+    .await
 }

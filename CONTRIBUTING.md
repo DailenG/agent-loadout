@@ -157,40 +157,38 @@ write these values by hand:
    `docs/user-guide.md`, `docs/security.md` and `SPEC.md`, regenerate
    `docs/cli.md`, and add a CHANGELOG entry.
 
-### Bumping the Snyk Agent Scan pin
+### Schema migrations
 
-The integration is disabled since 0.7.1 (`scan::external::snyk::AVAILABLE
-= false`: Snyk's free tier refuses new accounts). The pin and this
-procedure stay for when it is turned back on.
+Every versioned file of the data folder is listed in
+`crates/agent-loadout-core/src/versions/mod.rs` (`Registry::builtin`, SPEC
+5.0): one `store` kind for all store files, one kind per state file. A
+build refuses files newer than it reads and migrates older ones before any
+command runs. Change a file format compatibly when you can (a new optional
+key needs no new version: unknown keys are kept). When you cannot:
 
-The optional external scanner (#27) runs one pinned release of
-[snyk/agent-scan](https://github.com/snyk/agent-scan), verified against
-SHA-256 values compiled into Loadout. Moving to a new release is a normal
-change:
+1. Raise the version constant the file's reader and writer use
+   (`model::SCHEMA_VERSION` for the store and the state files that share
+   it, else the module's own, such as `LEDGER_SCHEMA`), and make the
+   reader accept only the new version.
+2. Add the step to that kind in `Registry::builtin` with `.with_step(kind,
+   Step { rewrite })`. `rewrite` gets the area-relative path and the parsed
+   file (`Doc::Toml` keeps comments and formatting; `Doc::Json`) at the old
+   version and changes only what the new version changed; the runner sets
+   `schema`. Steps run in order, one version at a time, so never edit an
+   existing step.
+3. `versions::tests::builtin_matches_module_constants` checks that the
+   kind's version equals the constant. Add a unit test of the step, and
+   check that `--test versions` still passes: every frozen fixture must
+   migrate to the new version and keep its servers, skills and project.
+4. Update SPEC 5 and the JSON Schemas (`LOADOUT_BLESS=1`), and add a
+   CHANGELOG entry that says the data folder is upgraded on first run and
+   that older versions then refuse it.
 
-1. Read the release notes and the scanner's `--json` schema: Loadout parses
-   that output (`scan/external/snyk/adapter.rs`), and output it can't read is
-   reported as "not understood", never clean.
-2. In `crates/agent-loadout-core/src/scan/external/snyk/pin.rs`, set `VERSION`
-   and, for each of the five assets (Windows x64, Linux x64 and arm64,
-   macOS arm64 and x64), the SHA-256 and size from the release's
-   `sha256sums.txt.asc`. Never compute them from a download.
-3. Replace `fixtures/agent-scan/v<old>/` with `v<new>/`: the release's
-   `sha256sums.txt.asc` byte for byte and Snyk's signing key from the
-   repository at that tag (`-Download` / `--download` fetches both).
-4. Run `scripts/verify-agent-scan-pins.sh` (or `pwsh -File
-   scripts/verify-agent-scan-pins.ps1`; both need gpg). It must report a
-   good signature from the pinned fingerprint
-   `EF4F F9D1 8D82 D562 9B82 491D 2A20 F86E 4EF1 31B1` and that every
-   compiled hash equals the signed one. If Snyk's key or fingerprint
-   changed, stop and confirm the new key through a second channel before
-   changing `SIGNING_FINGERPRINT` and the scripts.
-5. Run `cargo test -p agent-loadout-core --lib scan::external` and
-   `--test external_scan` (the compiled-hash test reads the new fixture),
-   update `fixtures/agent-scan/output/` if the JSON schema changed, and
-   regenerate `docs/cli.md` if help text names the version.
-6. Update the version in `docs/user-guide.md`, `docs/security.md` and
-   `docs/troubleshooting.md`, and add a CHANGELOG entry.
+Fixtures of released data folders live in
+`crates/agent-loadout-core/tests/fixtures/data-folders/`. Add one for a
+release with `generate.ps1` (its README has the steps: build the tagged CLI
+in an ovnfs checkout, run the script, which scrubs machine paths). Never
+regenerate an existing fixture.
 
 ## Test rules
 

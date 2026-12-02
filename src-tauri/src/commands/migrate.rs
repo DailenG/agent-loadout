@@ -380,7 +380,7 @@ pub fn replace_wrapper(core: &Core, client: &str, name: &str) -> CmdResult<Chang
 pub async fn plan_skilldock_migration(
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<MigrationReport> {
-    blocking(&state, plan).await
+    blocking(&state, "plan_skilldock_migration", plan).await
 }
 
 #[tauri::command]
@@ -389,7 +389,10 @@ pub async fn apply_skilldock_migration(
     state: tauri::State<'_, AppState>,
     choices: Vec<MigrationSecretChoice>,
 ) -> CmdResult<MigrationApplied> {
-    blocking(&state, move |core| apply_migration(core, choices)).await
+    blocking(&state, "apply_skilldock_migration", move |core| {
+        apply_migration(core, choices)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -399,5 +402,8 @@ pub async fn replace_skilldock_wrapper(
     client: String,
     name: String,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| replace_wrapper(core, &client, &name)).await
+    blocking(&state, "replace_skilldock_wrapper", move |core| {
+        replace_wrapper(core, &client, &name)
+    })
+    .await
 }

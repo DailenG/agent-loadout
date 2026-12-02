@@ -140,6 +140,44 @@ pub fn bare_store_id(path: &Path, head: &str) -> Option<String> {
         .map(|identity| identity.store_id)
 }
 
+/// [`crate::versions::check_store_files`] over commit `head` of the bare
+/// repository at `path`: a restore refuses a source a newer Loadout wrote
+/// before it creates or changes anything. A commit that cannot be read is
+/// left to the restore itself to report.
+pub fn check_bare(path: &Path, head: &str, origin: &str) -> Result<(), CoreError> {
+    let Ok(repo) = Repository::open_bare(path) else {
+        return Ok(());
+    };
+    let Some(tree) = Oid::from_str(head)
+        .ok()
+        .and_then(|oid| repo.find_commit(oid).ok())
+        .and_then(|commit| commit.tree().ok())
+    else {
+        return Ok(());
+    };
+    let mut files = Files::new();
+    tree.walk(git2::TreeWalkMode::PreOrder, |dir, entry| {
+        if entry.kind() == Some(ObjectType::Blob)
+            && let Ok(name) = entry.name()
+        {
+            let relative = format!("{dir}{name}");
+            if crate::versions::is_store_schema_file(&relative)
+                && let Ok(blob) = repo.find_blob(entry.id())
+            {
+                files.insert(relative, blob.content().to_vec());
+            }
+        }
+        git2::TreeWalkResult::Ok
+    })
+    .map_err(git_error)?;
+    crate::versions::check_store_files(
+        files
+            .iter()
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
+        origin,
+    )
+}
+
 impl Store<'_> {
     /// How many commits reachable from `head` in the bare repository at
     /// `path` are not in HEAD's history (at most `limit`); `None` when the

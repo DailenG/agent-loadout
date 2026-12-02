@@ -79,6 +79,18 @@ pub fn entity_paths(entity: &str) -> Vec<String> {
 }
 
 impl Store<'_> {
+    /// How many commits HEAD reaches; walks ids only, reads no commit.
+    pub fn commit_count(&self) -> Result<usize, CoreError> {
+        let mut walk = self.repo.revwalk().map_err(git_error)?;
+        walk.push_head().map_err(git_error)?;
+        let mut count = 0;
+        for oid in walk {
+            oid.map_err(git_error)?;
+            count += 1;
+        }
+        Ok(count)
+    }
+
     /// Commits reachable from HEAD, newest first, matching `filter`.
     pub fn log(&self, filter: &LogFilter) -> Result<Vec<LogEntry>, CoreError> {
         let mut walk = self.repo.revwalk().map_err(git_error)?;

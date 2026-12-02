@@ -31,7 +31,7 @@ use crate::store::Store;
 
 /// The file in `state/`.
 pub const SEEN_FILE: &str = "unmanaged-seen.json";
-const SEEN_SCHEMA: u32 = 1;
+pub(crate) const SEEN_SCHEMA: u32 = 1;
 
 /// One foreign entry in one client file.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -20,6 +20,9 @@ categories = ["command-line-utilities", "development-tools", "config"]
 agent-loadout-core = { path = "crates/agent-loadout-core", version = "0.9.0" }
 agent-loadout-testkit = { path = "crates/agent-loadout-testkit" }
 clap = { version = "4", features = ["derive"] }
+# `loadout completions <SHELL>` (M54): shell completion scripts generated
+# from the clap definition (MIT/Apache).
+clap_complete = "4"
 # Ctrl+C / SIGTERM during an external scan (#27): cancels the scanner's
 # process tree instead of leaving it running (safe API; MIT/Apache).
 ctrlc = { version = "3", features = ["termination"] }

@@ -3,6 +3,7 @@
 // Install) load on the first visit, not at startup.
 
 import { SettingsGroup, SettingsItem, ThemePicker } from "@/app/components/SettingsGroup";
+import { DiagnosticsSection } from "@/app/components/DiagnosticReport";
 import type { ThemePreference } from "@/app/components/theme";
 import { UnmanagedNoticeSetting } from "@/app/routes/import/UnmanagedNotice";
 import { MigrateSection } from "@/app/routes/migrate/MigrateSection";
@@ -37,6 +38,7 @@ export function SettingsPage(props: {
       <CatalogsSection />
       <AgentSection />
       <UpdatesSection />
+      <DiagnosticsSection />
     </div>
   );
 }

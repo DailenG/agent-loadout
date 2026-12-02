@@ -48,32 +48,14 @@ pub struct LocalSettings {
     /// before 0.9.0 without the list) asks the question again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub online_catalog_hosts: Option<Vec<String>>,
-    /// Snyk Agent Scan (#27, 0.7.0; disabled since 0.7.1). Absent means
-    /// off.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub snyk_agent_scan: Option<SnykAgentScanSettings>,
     /// SkillSpector, the optional external scanner (#30). Absent means
     /// off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skillspector: Option<SkillSpectorSettings>,
+    /// Every other key, kept as it is (`[snyk_agent_scan]` of 0.7.0 among
+    /// them: `scan::external::snyk_leftover` removes it).
     #[serde(flatten)]
     pub extra: toml::Table,
-}
-
-/// `[snyk_agent_scan]`: Snyk Agent Scan on this machine (#27).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SnykAgentScanSettings {
-    /// Run it on skill installs and updates. Absent means off: nothing is
-    /// sent to Snyk until the user turns it on.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub enabled: Option<bool>,
-    /// The token as a secret reference (a `secrets.toml` alias or a
-    /// provider reference), never a value.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub token: Option<String>,
-    /// Seconds per run (default 60).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout_secs: Option<u64>,
 }
 
 /// `[skillspector]`: SkillSpector on this machine (#30).
@@ -97,7 +79,6 @@ impl Default for LocalSettings {
             agent_skill_notice: None,
             online_catalogs: None,
             online_catalog_hosts: None,
-            snyk_agent_scan: None,
             skillspector: None,
             extra: toml::Table::new(),
         }

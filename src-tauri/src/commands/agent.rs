@@ -14,8 +14,9 @@ use serde::Serialize;
 use specta::Type;
 use tauri::Manager;
 
+use super::diagnostics::logged;
 use super::skills::{SkillChange, change_of, sx};
-use super::{AppState, CmdResult, Core, blocking, scrubbed};
+use super::{AppState, CmdResult, Core, blocking, run_blocking, scrubbed};
 
 /// How the store copy compares with the bundled one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -193,7 +194,7 @@ static REFRESHED: AtomicBool = AtomicBool::new(false);
 #[tauri::command]
 #[specta::specta]
 pub async fn agent_skill_status(state: tauri::State<'_, AppState>) -> CmdResult<AgentSkillStatus> {
-    blocking(&state, status).await
+    blocking(&state, "agent_skill_status", status).await
 }
 
 #[tauri::command]
@@ -203,19 +204,22 @@ pub async fn set_agent_skill_client(
     client: String,
     enabled: bool,
 ) -> CmdResult<SkillChange> {
-    blocking(&state, move |core| set_client(core, &client, enabled)).await
+    blocking(&state, "set_agent_skill_client", move |core| {
+        set_client(core, &client, enabled)
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn remove_agent_skill(state: tauri::State<'_, AppState>) -> CmdResult<SkillChange> {
-    blocking(&state, remove).await
+    blocking(&state, "remove_agent_skill", remove).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn reset_agent_skill(state: tauri::State<'_, AppState>) -> CmdResult<SkillChange> {
-    blocking(&state, reset).await
+    blocking(&state, "reset_agent_skill", reset).await
 }
 
 /// Runs the startup refresh once per app start; later calls answer `None`.
@@ -224,10 +228,13 @@ pub async fn reset_agent_skill(state: tauri::State<'_, AppState>) -> CmdResult<S
 pub async fn refresh_agent_skill(
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<Option<AgentSkillNotice>> {
-    if REFRESHED.swap(true, Ordering::SeqCst) {
-        return Ok(None);
-    }
-    blocking(&state, refresh).await
+    logged("refresh_agent_skill", async move {
+        if REFRESHED.swap(true, Ordering::SeqCst) {
+            return Ok(None);
+        }
+        run_blocking(&state, refresh).await
+    })
+    .await
 }
 
 /// Opens the folder of the bundled skill: the app's resource folder, or
@@ -243,7 +250,7 @@ pub async fn reveal_agent_skill(
         .resource_dir()
         .ok()
         .map(|dir| dir.join(agent::RESOURCE_DIR));
-    blocking(&state, move |core| {
+    blocking(&state, "reveal_agent_skill", move |core| {
         let fs = core.fs.as_ref();
         let dir = match resource.filter(|dir| agent::is_bundled_copy(fs, dir)) {
             Some(dir) => dir,

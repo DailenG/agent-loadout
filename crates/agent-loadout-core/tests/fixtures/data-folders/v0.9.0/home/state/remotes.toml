@@ -1,0 +1,9 @@
+schema = 1
+
+[[remote]]
+name = "backup"
+kind = "folder"
+path = '@ROOT@\remote'
+mode = "repo-per-machine"
+push = "on-commit"
+pull = "manual"

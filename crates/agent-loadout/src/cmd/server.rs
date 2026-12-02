@@ -1,34 +1,49 @@
-//! `loadout server ls|show|add|rm|update|checkout` (SPEC 14). Every change
-//! is one store commit; `rm` with several ids is one commit too. In instant
-//! mode (the default, SPEC 8.7) the change is applied in that same commit.
+//! `loadout server ls|show|add|edit|enable|disable|rm|update|checkout`
+//! (SPEC 14). Every change is one store commit; `rm` with several ids is
+//! one commit too. In instant mode (the default, SPEC 8.7) the change is
+//! applied in that same commit. `enable` and `disable` with `--project`
+//! edit the project's manifest instead (one commit that mirrors, trusts
+//! and applies it, as the app's project pills do).
 //!
 //! `add --from` drafts servers from a git repository or a local folder
 //! (#5): nothing runs while drafting; saving goes through the source trust
 //! prompt (or `--trust-source`) and the built-in scan (`--allow-dangerous`).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use agent_loadout_core::apply::Touched;
+use agent_loadout_core::apply::import::unrelease_clients;
+use agent_loadout_core::apply::render::{DesiredState, Detected};
+use agent_loadout_core::apply::{ApplyReport, Touched};
 use agent_loadout_core::catalog;
+use agent_loadout_core::layering::project_servers::{ServerEdit, edit_server};
+use agent_loadout_core::layering::projects::load_project;
+use agent_loadout_core::layering::{
+    EntryBody, EntryLayer, LOCAL_FILE, ManifestFile, Project, SHARED_FILE, TrustStore,
+    project_entries, trust_required,
+};
 use agent_loadout_core::mcp_source::{self, Draft, Pick, ResolveRequest, Resolved};
-use agent_loadout_core::model::clients::ClientSelection;
+use agent_loadout_core::model::clients::{ClientSelection, KNOWN_CLIENTS, toggle_clients};
 use agent_loadout_core::model::ids::{self, IdKind};
+use agent_loadout_core::model::project::ProjectServer;
 use agent_loadout_core::model::server::{Enable, Meta, Server, ServerSource, Transport};
 use agent_loadout_core::remote::git::{IDLE_TIMEOUT, SystemRunner};
 use agent_loadout_core::scan::ScanReport;
 use agent_loadout_core::skills::install::{Decisions, FileChange, Source, UpdateStatus};
 use agent_loadout_core::skills::{LinkKind, SkillsEnv};
 use agent_loadout_core::sources::SourceRef;
-use agent_loadout_core::store::{Operation, ServerEntry, Store, StoreRead};
+use agent_loadout_core::store::{
+    CommitId, Machine, Operation, ServerEntry, Store, StoreRead, server_path,
+};
 use agent_loadout_core::{CoreError, ErrorCode};
-use clap::{Args, Subcommand, ValueEnum};
+use clap::builder::PossibleValuesParser;
+use clap::{ArgGroup, Args, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 
 use super::skills::{print_scan, scan_json};
 use super::source::{Answer, Answers, TrustSourceArg, cancelled};
 use super::{
-    Context, EXIT_SCAN_BLOCKED, JSON_SCHEMA, apply_exit_code, error_json, instant_apply,
+    Context, EXIT_SCAN_BLOCKED, JSON_SCHEMA, apply_exit_code, error_json, instant_apply, path_json,
     print_json, print_report, report_json, report_warnings,
 };
 
@@ -54,6 +69,15 @@ enum ServerCommand {
     /// Add a server, or (--from) draft servers from a git repository or
     /// a local folder.
     Add(Box<AddArgs>),
+    /// Change fields of a server: what is given replaces what the file
+    /// has; everything else (comments and other keys too) stays.
+    Edit(Box<EditArgs>),
+    /// Enable a server for clients: at user scope, or with --project in
+    /// the project's private manifest (--shared: its shared one).
+    Enable(SwitchArgs),
+    /// Disable a server for clients: at user scope, or with --project in
+    /// the project's private manifest (--shared: its shared one).
+    Disable(SwitchArgs),
     /// Remove servers; several ids make one commit.
     Rm {
         /// Server ids.
@@ -198,6 +222,99 @@ enum TransportArg {
     Sse,
 }
 
+impl From<TransportArg> for Transport {
+    fn from(arg: TransportArg) -> Self {
+        match arg {
+            TransportArg::Stdio => Transport::Stdio,
+            TransportArg::Http => Transport::Http,
+            TransportArg::Sse => Transport::Sse,
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+#[command(
+    group(ArgGroup::new("change").required(true).multiple(true)),
+    override_usage = "loadout server edit [OPTIONS] <ID> [-- <COMMAND>...]"
+)]
+struct EditArgs {
+    /// Server id.
+    id: String,
+    /// Endpoint of an http or sse server.
+    #[arg(long, group = "change")]
+    url: Option<String>,
+    /// Transport [default: as it is; http when --url is given to a stdio
+    /// server, stdio when a command is given to an http or sse server].
+    /// Switching drops the other transport's fields.
+    #[arg(long, value_enum, group = "change")]
+    transport: Option<TransportArg>,
+    /// Set an environment variable of a stdio server (repeatable); the
+    /// value may be a reference such as ${secret:ALIAS} and is never a
+    /// secret itself.
+    #[arg(long = "env", value_name = "KEY=VALUE", value_parser = parse_pair, group = "change")]
+    env: Vec<(String, String)>,
+    /// Set an HTTP header of an http or sse server (repeatable); the value
+    /// may hold references.
+    #[arg(
+        long = "header",
+        value_name = "NAME=VALUE",
+        value_parser = parse_pair,
+        group = "change"
+    )]
+    headers: Vec<(String, String)>,
+    /// Working directory of a stdio server.
+    #[arg(long, group = "change", conflicts_with = "clear_cwd")]
+    cwd: Option<String>,
+    /// Name shown instead of the id; empty removes it.
+    #[arg(long, group = "change")]
+    display_name: Option<String>,
+    /// One-line description; empty removes it.
+    #[arg(long, group = "change")]
+    description: Option<String>,
+    /// Tag (repeatable); replaces the server's tags.
+    #[arg(long = "tag", value_name = "TAG", group = "change")]
+    tags: Vec<String>,
+    /// Remove an environment variable (repeatable).
+    #[arg(long = "unset-env", value_name = "KEY", group = "change")]
+    unset_env: Vec<String>,
+    /// Remove an HTTP header (repeatable).
+    #[arg(long = "unset-header", value_name = "NAME", group = "change")]
+    unset_headers: Vec<String>,
+    /// Remove the working directory.
+    #[arg(long, group = "change")]
+    clear_cwd: bool,
+    /// New command and arguments of a stdio server, after `--`.
+    #[arg(last = true, value_name = "COMMAND", group = "change")]
+    command: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+struct SwitchArgs {
+    /// Server id (with --project: the server's name in the manifests).
+    id: String,
+    /// Client id (repeatable).
+    #[arg(
+        long = "client",
+        value_name = "CLIENT",
+        required = true,
+        value_parser = client_ids()
+    )]
+    clients: Vec<String>,
+    /// A folder in a project: edit the project's manifest instead of the
+    /// store server (the project must be trusted as it is).
+    #[arg(long, value_name = "PATH")]
+    project: Option<PathBuf>,
+    /// With --project: write the shared `.loadout/project.toml` instead of
+    /// the private `.loadout/project.local.toml`.
+    #[arg(long, requires = "project")]
+    shared: bool,
+}
+
+/// `--client` values: the known client ids.
+fn client_ids() -> PossibleValuesParser {
+    PossibleValuesParser::new(KNOWN_CLIENTS.iter().map(|client| client.id))
+}
+
 fn parse_pair(text: &str) -> Result<(String, String), String> {
     match text.split_once('=') {
         Some((key, value)) if !key.is_empty() => Ok((key.to_owned(), value.to_owned())),
@@ -205,9 +322,9 @@ fn parse_pair(text: &str) -> Result<(String, String), String> {
     }
 }
 
-/// `add` and `rm` exit like `loadout apply` when their instant apply left
-/// entries blocked (5), unresolved (4) or a file failed (1); the store
-/// edit itself is committed either way.
+/// `add`, `edit`, `enable`, `disable` and `rm` exit like `loadout apply`
+/// when their instant apply left entries blocked (5), unresolved (4) or a
+/// file failed (1); the store edit itself is committed either way.
 pub fn run(ctx: &Context, args: &ServerArgs) -> Result<u8, CoreError> {
     // Temporary clones a crash or an interrupted prompt left behind.
     mcp_source::sweep_temp_clones(&sx(ctx), std::time::Duration::from_secs(60 * 60));
@@ -216,6 +333,9 @@ pub fn run(ctx: &Context, args: &ServerArgs) -> Result<u8, CoreError> {
         ServerCommand::Show { id } => show(ctx, id).map(|()| 0),
         ServerCommand::Add(args) if args.from.is_some() => add_from(ctx, args),
         ServerCommand::Add(args) => add(ctx, args),
+        ServerCommand::Edit(args) => edit(ctx, args),
+        ServerCommand::Enable(args) => switch(ctx, args, true),
+        ServerCommand::Disable(args) => switch(ctx, args, false),
         ServerCommand::Rm { ids } => remove(ctx, ids),
         ServerCommand::Update {
             id,
@@ -509,6 +629,482 @@ fn remove(ctx: &Context, ids: &[String]) -> Result<u8, CoreError> {
         }
     }
     Ok(report.as_ref().map_or(0, apply_exit_code))
+}
+
+/// `loadout server edit`: the fields given replace the file's, everything
+/// else stays (the file is edited in place, as the app's Form save does).
+fn edit(ctx: &Context, args: &EditArgs) -> Result<u8, CoreError> {
+    let id = args.id.as_str();
+    ids::check(IdKind::Server, id)?;
+    let store = ctx.open_store()?.ok_or_else(|| not_found(id))?;
+    let mut doc = store.server(id)?.ok_or_else(|| not_found(id))?;
+    apply_edit(doc.value_mut(), args)?;
+    let diagnostics = doc.value().validate(Some(id));
+    if let Some(err) = diagnostics.first_error(None) {
+        return Err(err);
+    }
+    report_warnings(diagnostics.warnings());
+    let text = doc.to_text()?;
+    drop(store);
+
+    let store = ctx.open_store_for_change()?;
+    let operation = Operation::new("server.update", format!("server: update {id}"))
+        .entity(format!("server/{id}"));
+    let ax = ctx.apply_env();
+    let committed = store.transaction(operation, |tx| {
+        tx.write(&server_path(id)?, text)?;
+        instant_apply(tx, &ax, &Touched::Servers(vec![id.to_owned()]))
+    })?;
+    Ok(print_change(
+        ctx,
+        &format!("Updated server {id}"),
+        json!({"schema": JSON_SCHEMA, "server": id}),
+        committed.commit.as_ref(),
+        committed.value.as_ref(),
+    ))
+}
+
+/// Writes `args` into `server`. A transport switch first drops the other
+/// transport's fields (`command`, `args`, `cwd`, `env` for http and sse;
+/// `url`, `headers` for stdio), as the app's Form does.
+fn apply_edit(server: &mut Server, args: &EditArgs) -> Result<(), CoreError> {
+    let both = |set: &[(String, String)], unset: &[String], what: &str| match unset
+        .iter()
+        .find(|key| set.iter().any(|(name, _)| name == *key))
+    {
+        Some(key) => Err(CoreError::new(
+            ErrorCode::InvalidValue,
+            format!("{what} {key:?} is both set and unset"),
+        )),
+        None => Ok(()),
+    };
+    both(&args.env, &args.unset_env, "environment variable")?;
+    both(&args.headers, &args.unset_headers, "header")?;
+
+    let id = server.id.clone();
+    let body = &mut server.body;
+    let remote =
+        |transport: Option<Transport>| matches!(transport, Some(Transport::Http | Transport::Sse));
+    let before = body.transport;
+    let transport = match args.transport {
+        Some(arg) => Some(arg.into()),
+        None if args.url.is_some() && !remote(before) => Some(Transport::Http),
+        None if !args.command.is_empty() && remote(before) => Some(Transport::Stdio),
+        None => before,
+    };
+    if transport != before {
+        if remote(transport) {
+            body.command = None;
+            body.args = None;
+            body.cwd = None;
+            body.env = None;
+        } else {
+            body.url = None;
+            body.headers = None;
+        }
+    }
+    body.transport = transport;
+    if let Some((command, rest)) = args.command.split_first() {
+        body.command = Some(command.clone());
+        body.args = (!rest.is_empty()).then(|| rest.to_vec());
+    }
+    if let Some(url) = &args.url {
+        body.url = Some(url.clone());
+    }
+    if let Some(cwd) = &args.cwd {
+        body.cwd = Some(cwd.clone());
+    } else if args.clear_cwd {
+        body.cwd = None;
+    }
+    edit_map(&mut body.env, &args.env, &args.unset_env, |key| {
+        format!("server {id:?} has no environment variable {key:?}")
+    })?;
+    edit_map(
+        &mut body.headers,
+        &args.headers,
+        &args.unset_headers,
+        |key| format!("server {id:?} has no header {key:?}"),
+    )?;
+    // Trimmed, and empty text removes the key, as the app's Form does.
+    let text = |value: &str| Some(value.trim().to_owned()).filter(|value| !value.is_empty());
+    if let Some(name) = &args.display_name {
+        body.display_name = text(name);
+    }
+    if let Some(description) = &args.description {
+        body.description = text(description);
+    }
+    if !args.tags.is_empty() {
+        body.tags = Some(args.tags.clone());
+    }
+    Ok(())
+}
+
+/// Sets the keys of `set` and removes those of `unset` (each must be
+/// there: `missing` says why not); an empty map is removed.
+fn edit_map(
+    map: &mut Option<BTreeMap<String, String>>,
+    set: &[(String, String)],
+    unset: &[String],
+    missing: impl Fn(&str) -> String,
+) -> Result<(), CoreError> {
+    if set.is_empty() && unset.is_empty() {
+        return Ok(());
+    }
+    let mut values = map.take().unwrap_or_default();
+    values.extend(set.iter().cloned());
+    for key in unset {
+        if values.remove(key).is_none() {
+            return Err(CoreError::new(ErrorCode::NotFound, missing(key)));
+        }
+    }
+    *map = (!values.is_empty()).then_some(values);
+    Ok(())
+}
+
+/// `loadout server enable|disable`: a client turned on or off as the app's
+/// pills do it, at user scope or in a project's manifest.
+fn switch(ctx: &Context, args: &SwitchArgs, enabled: bool) -> Result<u8, CoreError> {
+    ids::check(IdKind::Server, &args.id)?;
+    match &args.project {
+        Some(path) => switch_in_project(ctx, args, path, enabled),
+        None => switch_user(ctx, args, enabled),
+    }
+}
+
+/// `("enable", "enabled")` or `("disable", "disabled")`.
+fn verbs(enabled: bool) -> (&'static str, &'static str) {
+    if enabled {
+        ("enable", "enabled")
+    } else {
+        ("disable", "disabled")
+    }
+}
+
+fn selection_json(selection: Option<&ClientSelection>) -> Value {
+    selection.map_or(Value::Null, |selection| {
+        serde_json::to_value(selection).unwrap_or(Value::Null)
+    })
+}
+
+/// The store's desired state on this machine (its overlay applied).
+fn desired_state(ctx: &Context, store: &Store<'_>) -> Result<DesiredState, CoreError> {
+    let machine = Machine::load(ctx.fs(), &ctx.home.state_dir())?;
+    DesiredState::load(store, machine.as_ref().map(|machine| machine.id.as_str()))
+}
+
+/// The store server's `[enable] clients`. `all-detected` becomes the
+/// clients it selects here (the app's selected pills); enabling a client
+/// this machine released takes the release back.
+fn switch_user(ctx: &Context, args: &SwitchArgs, enabled: bool) -> Result<u8, CoreError> {
+    let id = args.id.as_str();
+    let store = ctx.open_store()?.ok_or_else(|| not_found(id))?;
+    let mut doc = store.server(id)?.ok_or_else(|| not_found(id))?;
+    let desired = desired_state(ctx, &store)?;
+    let current = doc
+        .value()
+        .enable
+        .as_ref()
+        .and_then(|enable| enable.clients.clone());
+    let here = match &current {
+        Some(ClientSelection::AllDetected) => {
+            let ax = ctx.apply_env();
+            let cx = ax.render_cx(store.secret_memory().clone());
+            let server = desired.servers.get(id).unwrap_or(doc.value());
+            Detected::default().system_clients(&cx, &desired, server)
+        }
+        _ => Vec::new(),
+    };
+    let next = toggle_clients(current.as_ref(), || here, &args.clients, enabled);
+    let released: Vec<String> = args
+        .clients
+        .iter()
+        .filter(|client| enabled && desired.released(id, client))
+        .cloned()
+        .collect();
+    let (verb, done) = verbs(enabled);
+    let targets = args.clients.join(", ");
+    let mut out = json!({"schema": JSON_SCHEMA, "server": id, "project": null});
+    if next.is_none() && released.is_empty() {
+        out["clients"] = selection_json(current.as_ref());
+        return Ok(unchanged(
+            ctx,
+            &format!("Server {id} is already {done} for {targets}; nothing changed."),
+            out,
+        ));
+    }
+    let selection = match next {
+        Some(list) => (!list.is_empty()).then_some(ClientSelection::List(list)),
+        None => current,
+    };
+    out["clients"] = selection_json(selection.as_ref());
+    doc.value_mut().set_clients(selection);
+    if let Some(err) = doc.value().validate(Some(id)).first_error(None) {
+        return Err(err);
+    }
+    let text = doc.to_text()?;
+    drop(store);
+
+    let store = ctx.open_store_for_change()?;
+    let operation = Operation::new(
+        format!("server.{verb}"),
+        format!("server: {verb} {id} for {targets}"),
+    )
+    .entity(format!("server/{id}"));
+    let ax = ctx.apply_env();
+    let committed = store.transaction(operation, |tx| {
+        tx.write(&server_path(id)?, text)?;
+        if !released.is_empty() {
+            unrelease_clients(tx, id, &released)?;
+        }
+        instant_apply(tx, &ax, &Touched::Servers(vec![id.to_owned()]))
+    })?;
+    let message = format!("{} server {id} for {targets}", capitalized(done));
+    Ok(print_change(
+        ctx,
+        &message,
+        out,
+        committed.commit.as_ref(),
+        committed.value.as_ref(),
+    ))
+}
+
+/// `[servers.<ID>] clients` in the project's private manifest (`--shared`:
+/// its shared one), through the same core edit as the app's project pills.
+/// The project must be trusted as it is (checked first, so an untrusted or
+/// changed project always exits 7).
+///
+/// The start: in `project.local.toml`, that file's `clients` for the name,
+/// else the merged entry's (the shared file's, else the project's
+/// defaults). In `project.toml`, only what that file alone gives (its
+/// table's `clients`, else its own `[defaults] clients`, else
+/// `all-detected`): private choices never reach the team's file.
+/// `all-detected` starts from the clients it selects here. A file without
+/// the table gets one: only `clients` over the other file's entry, else an
+/// override of the store server (`from`). Hide entries (`enabled = false`)
+/// are refused: their `clients` say where the server is hidden.
+fn switch_in_project(
+    ctx: &Context,
+    args: &SwitchArgs,
+    path: &Path,
+    enabled: bool,
+) -> Result<u8, CoreError> {
+    let id = args.id.as_str();
+    let root = super::project::project_root(ctx, path)?;
+    let fs = ctx.fs();
+    let project = load_project(fs, &root)?;
+    let trust = TrustStore::load(fs, &ctx.home.state_dir())?;
+    if let Some(err) = trust_required(&project, &root, trust.state(&project)) {
+        return Err(err);
+    }
+    super::require_store(ctx, "no project is known")?;
+    let store = ctx.open_store_for_change()?;
+    let desired = desired_state(ctx, &store)?;
+    let (layer, file, file_name, layer_name) = if args.shared {
+        (
+            EntryLayer::Shared,
+            project.shared.as_ref(),
+            SHARED_FILE,
+            "shared",
+        )
+    } else {
+        (
+            EntryLayer::Local,
+            project.local.as_ref(),
+            LOCAL_FILE,
+            "local",
+        )
+    };
+    let table = table_in(file, id);
+    // The entry as the edited file sees it: `project.toml` alone (as
+    // `ProjectEntry::shared` is built), or both files merged.
+    let shared_only;
+    let view = if args.shared {
+        shared_only = Project {
+            local: None,
+            ..project.clone()
+        };
+        &shared_only
+    } else {
+        &project
+    };
+    let entries = project_entries(view, &desired.servers, &ctx.env, desired.overlay.as_ref());
+    let entry = entries.iter().find(|entry| entry.name == id);
+    let hidden = table.is_some_and(ProjectServer::is_suppression)
+        || entry.is_some_and(|entry| matches!(entry.body, EntryBody::Suppression));
+    if hidden {
+        return Err(CoreError::new(
+            ErrorCode::InvalidValue,
+            format!(
+                "server {id:?} is hidden in project {:?} (`enabled = false`); `server enable` and \
+                 `server disable` do not edit hide entries: remove its `[servers.{id}]` table \
+                 (or change which clients it is hidden for) in the manifest, or on the MCP page \
+                 at project scope",
+                project.id
+            ),
+        ));
+    }
+    let in_store = desired.servers.contains_key(id);
+    if entry.is_none() {
+        if args.shared && table_in(project.local.as_ref(), id).is_some() && !in_store {
+            return Err(CoreError::new(
+                ErrorCode::InvalidValue,
+                format!(
+                    "{SHARED_FILE} has no server {id:?}: only {LOCAL_FILE} defines it (move it \
+                     with `loadout project share {} --server {id}`)",
+                    project.id
+                ),
+            ));
+        }
+        if !in_store {
+            return Err(CoreError::new(
+                ErrorCode::NotFound,
+                format!(
+                    "project {:?} has no server {id:?}, and the store has none either",
+                    project.id
+                ),
+            ));
+        }
+        if !enabled {
+            let place = if args.shared {
+                SHARED_FILE
+            } else {
+                "its manifests"
+            };
+            return Err(CoreError::new(
+                ErrorCode::NotFound,
+                format!(
+                    "project {:?} has no server {id:?} in {place}: there is nothing to disable",
+                    project.id
+                ),
+            ));
+        }
+    }
+    let current = match (layer, table) {
+        (EntryLayer::Local, Some(table)) => table
+            .clients
+            .clone()
+            .or_else(|| entry.map(|entry| entry.clients.clone())),
+        _ => entry.map(|entry| entry.clients.clone()),
+    };
+    let here = match (&current, entry) {
+        (Some(ClientSelection::AllDetected), Some(entry)) => {
+            let ax = ctx.apply_env();
+            let cx = ax.render_cx(store.secret_memory().clone());
+            let mut probe = entry.clone();
+            probe.clients = ClientSelection::AllDetected;
+            Detected::default().project_clients(&cx, &desired, &probe)
+        }
+        _ => Vec::new(),
+    };
+    let next = toggle_clients(current.as_ref(), || here, &args.clients, enabled);
+    let (_, done) = verbs(enabled);
+    let targets = args.clients.join(", ");
+    let place = format!("in project {} ({file_name})", project.id);
+    let mut out = json!({
+        "schema": JSON_SCHEMA,
+        "server": id,
+        "project": {"id": project.id, "path": path_json(&root), "layer": layer_name},
+    });
+    let Some(next) = next else {
+        out["clients"] = selection_json(current.as_ref());
+        return Ok(unchanged(
+            ctx,
+            &format!("Server {id} is already {done} for {targets} {place}; nothing changed."),
+            out,
+        ));
+    };
+    let selection = ClientSelection::List(next);
+    out["clients"] = selection_json(Some(&selection));
+    let change = if table.is_some() {
+        ServerEdit::Clients(Some(selection))
+    } else {
+        let server = if layer == EntryLayer::Local && entry.is_some() {
+            // A private table over the shared entry: only its clients.
+            ProjectServer {
+                clients: Some(selection),
+                ..ProjectServer::default()
+            }
+        } else {
+            ProjectServer {
+                from: Some(id.to_owned()),
+                clients: Some(selection),
+                ..ProjectServer::default()
+            }
+        };
+        ServerEdit::Set {
+            server: Box::new(server),
+            create: true,
+        }
+    };
+    let (report, commit) = edit_server(
+        &store,
+        &ctx.apply_env(),
+        &root,
+        &project.hash(),
+        layer,
+        id,
+        change,
+    )?;
+    let message = format!("{} server {id} for {targets} {place}", capitalized(done));
+    Ok(print_change(
+        ctx,
+        &message,
+        out,
+        commit.as_ref(),
+        report.as_ref(),
+    ))
+}
+
+/// `[servers.<id>]` of a manifest file.
+fn table_in<'a>(file: Option<&'a ManifestFile>, id: &str) -> Option<&'a ProjectServer> {
+    file.and_then(|file| file.manifest.servers.as_ref())
+        .and_then(|servers| servers.get(id))
+}
+
+fn capitalized(word: &str) -> String {
+    let mut chars = word.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
+/// Prints a committed change (`--json`: `out` with the commit and its
+/// apply; text: `<message> (commit <short>).` and the apply report) and
+/// returns its exit code, like `loadout apply` for that apply.
+fn print_change(
+    ctx: &Context,
+    message: &str,
+    mut out: Value,
+    commit: Option<&CommitId>,
+    report: Option<&ApplyReport>,
+) -> u8 {
+    if ctx.json {
+        out["commit"] = json!(commit.map(CommitId::to_string));
+        out["apply"] = json!(report.map(|report| report_json(report, commit)));
+        print_json(&out);
+    } else {
+        println!(
+            "{message} (commit {}).",
+            commit.map_or("none", CommitId::short)
+        );
+        if let Some(report) = report {
+            print_report(report, commit);
+        }
+    }
+    report.map_or(0, apply_exit_code)
+}
+
+/// A change that would change nothing: no commit, exit 0.
+fn unchanged(ctx: &Context, message: &str, mut out: Value) -> u8 {
+    if ctx.json {
+        out["commit"] = Value::Null;
+        out["apply"] = Value::Null;
+        print_json(&out);
+    } else {
+        println!("{message}");
+    }
+    0
 }
 
 fn not_found(id: &str) -> CoreError {

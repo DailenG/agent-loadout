@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { App, createQueryClient } from "@/app/App";
+import { App } from "@/app/App";
 import { ApplyDrawer } from "@/app/apply/ApplyDrawer";
 import { FOCUS_RECHECK_MS } from "@/app/apply/driftTriggers";
 import { McpPage } from "@/app/routes/mcp/McpPage";
@@ -8,6 +8,7 @@ import { EffectiveMatrixView } from "@/app/routes/projects/EffectiveMatrix";
 import { ProjectsPage } from "@/app/routes/projects/ProjectsPage";
 import { t } from "@/i18n/en";
 import type { Commands } from "@/ipc/transport";
+import { readyQueryClient } from "@/test/appClient";
 import { createMockTransport, type MockTransport } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
 
@@ -23,7 +24,7 @@ async function settled(transport: MockTransport, command: keyof Commands) {
 
 function renderApp() {
   const transport = createMockTransport();
-  const view = render(<App transport={transport} queryClient={createQueryClient()} />);
+  const view = render(<App transport={transport} queryClient={readyQueryClient()} />);
   return { transport, ...view };
 }
 

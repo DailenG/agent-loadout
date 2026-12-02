@@ -27,11 +27,15 @@ use agent_loadout_core::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::diagnostics::logged;
 use super::scan::ScanResult;
 use super::servers::{KeyValue, ServerDraft, apply_draft, draft_of};
 use super::skills::{SkillFileChange, SkillUpdateStatus};
 use super::sources::{self, SourceTrustInfo, TrustGrantArg};
-use super::{AppState, ChangeResult, CmdResult, Core, IpcError, NO_REGISTRY, blocking, scrubbed};
+use super::{
+    AppState, ChangeResult, CmdResult, Core, IpcError, NO_REGISTRY, blocking, run_blocking,
+    scrubbed,
+};
 
 static RUNNER: SystemRunner = SystemRunner {
     idle_timeout: IDLE_TIMEOUT,
@@ -910,10 +914,13 @@ pub async fn review_mcp_git_source(
     path: Option<String>,
     git_ref: Option<String>,
 ) -> CmdResult<McpSourceReview> {
-    let (resolved, mut review) =
-        blocking(&state, move |core| review_git(core, &url, path, git_ref)).await?;
-    review.token = remember(Review::Source(Box::new(resolved)));
-    Ok(review)
+    logged("review_mcp_git_source", async move {
+        let (resolved, mut review) =
+            run_blocking(&state, move |core| review_git(core, &url, path, git_ref)).await?;
+        review.token = remember(Review::Source(Box::new(resolved)));
+        Ok(review)
+    })
+    .await
 }
 
 /// Reads the folder picked under `token` (`pick_skill_source` with
@@ -924,10 +931,14 @@ pub async fn review_mcp_local_source(
     state: tauri::State<'_, AppState>,
     token: String,
 ) -> CmdResult<McpSourceReview> {
-    let folder = state.picked_folder(&token)?;
-    let (resolved, mut review) = blocking(&state, move |core| review_local(core, &folder)).await?;
-    review.token = remember(Review::Source(Box::new(resolved)));
-    Ok(review)
+    logged("review_mcp_local_source", async move {
+        let folder = state.picked_folder(&token)?;
+        let (resolved, mut review) =
+            run_blocking(&state, move |core| review_local(core, &folder)).await?;
+        review.token = remember(Review::Source(Box::new(resolved)));
+        Ok(review)
+    })
+    .await
 }
 
 /// Saves the picked drafts. On an error (`source_trust_required`,
@@ -943,36 +954,42 @@ pub async fn save_mcp_source_drafts(
     moved_trust: Option<TrustGrantArg>,
     allow_dangerous: bool,
 ) -> CmdResult<McpSourceSaved> {
-    let Review::Source(mut resolved) = take(&token)? else {
-        return Err(not_known());
-    };
-    let (resolved, result) = blocking(&state, move |core| {
-        let result = save(
-            core,
-            &mut resolved,
-            &picks,
-            trust,
-            moved_trust,
-            allow_dangerous,
-        );
-        Ok((resolved, result))
+    logged("save_mcp_source_drafts", async move {
+        let Review::Source(mut resolved) = take(&token)? else {
+            return Err(not_known());
+        };
+        let (resolved, result) = run_blocking(&state, move |core| {
+            let result = save(
+                core,
+                &mut resolved,
+                &picks,
+                trust,
+                moved_trust,
+                allow_dangerous,
+            );
+            Ok((resolved, result))
+        })
+        .await?;
+        if result.is_err() {
+            keep(token, Review::Source(resolved));
+        } else {
+            settle(&token);
+            drop_off_thread(vec![Review::Source(resolved)]);
+        }
+        result
     })
-    .await?;
-    if result.is_err() {
-        keep(token, Review::Source(resolved));
-    } else {
-        settle(&token);
-        drop_off_thread(vec![Review::Source(resolved)]);
-    }
-    result
+    .await
 }
 
 /// Drops a review and its temporary clone (the dialog closed).
 #[tauri::command]
 #[specta::specta]
 pub async fn discard_mcp_source_review(token: String) -> CmdResult<()> {
-    discard(&token);
-    Ok(())
+    logged("discard_mcp_source_review", async move {
+        discard(&token);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -981,7 +998,10 @@ pub async fn check_mcp_source_update(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<McpUpdateCheck> {
-    blocking(&state, move |core| check_update(core, &id)).await
+    blocking(&state, "check_mcp_source_update", move |core| {
+        check_update(core, &id)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -994,7 +1014,7 @@ pub async fn update_mcp_source_server(
     moved_trust: Option<TrustGrantArg>,
     allow_dangerous: bool,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "update_mcp_source_server", move |core| {
         update(
             core,
             &id,
@@ -1015,11 +1035,14 @@ pub async fn review_mcp_checkout(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<Option<McpCheckoutReview>> {
-    let reviewed = blocking(&state, move |core| review_checkout(core, &id)).await?;
-    Ok(reviewed.map(|(prepared, mut review)| {
-        review.token = remember(Review::Checkout(Box::new(prepared)));
-        review
-    }))
+    logged("review_mcp_checkout", async move {
+        let reviewed = run_blocking(&state, move |core| review_checkout(core, &id)).await?;
+        Ok(reviewed.map(|(prepared, mut review)| {
+            review.token = remember(Review::Checkout(Box::new(prepared)));
+            review
+        }))
+    })
+    .await
 }
 
 /// Puts the reviewed checkout in place, behind the trust answers and the
@@ -1033,12 +1056,15 @@ pub async fn restore_mcp_checkout(
     moved_trust: Option<TrustGrantArg>,
     allow_dangerous: bool,
 ) -> CmdResult<ChangeResult> {
-    let Review::Checkout(prepared) = take(&token)? else {
-        return Err(not_known());
-    };
-    settle(&token);
-    blocking(&state, move |core| {
-        restore_checkout(core, *prepared, trust, moved_trust, allow_dangerous)
+    logged("restore_mcp_checkout", async move {
+        let Review::Checkout(prepared) = take(&token)? else {
+            return Err(not_known());
+        };
+        settle(&token);
+        run_blocking(&state, move |core| {
+            restore_checkout(core, *prepared, trust, moved_trust, allow_dangerous)
+        })
+        .await
     })
     .await
 }

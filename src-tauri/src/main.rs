@@ -7,7 +7,7 @@
 
 mod commands;
 
-use agent_loadout_core::brand;
+use agent_loadout_core::{brand, diagnostics};
 use commands::scanner::ScannerPrepareProgress;
 use commands::watch::{DriftWatch, TargetsChanged};
 use tauri::Manager;
@@ -21,6 +21,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::app_info,
             commands::data_home,
+            commands::data_folder_check,
             commands::servers::list_servers,
             commands::servers::get_server,
             commands::servers::save_server,
@@ -175,6 +176,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::import::unmanaged_summary,
             commands::import::new_unmanaged,
             commands::import::acknowledge_unmanaged,
+            commands::diagnostics::copy_diagnostic_report,
         ])
         .events(collect_events![TargetsChanged, ScannerPrepareProgress])
         .error_handling(ErrorHandlingMode::Result)
@@ -210,27 +212,41 @@ fn main() {
         // permission.
         app = app.plugin(tauri_plugin_updater::Builder::new().build());
     }
-    app.invoke_handler(builder.invoke_handler())
-        .setup(move |app| {
-            builder.mount_events(app);
-            // SPEC 8.5: drift triggers. Without a core every command fails
-            // anyway; without a watcher, window focus and Refresh still
-            // recheck.
-            if let Ok(core) = app.state::<commands::AppState>().core() {
-                let handle = app.handle().clone();
-                match DriftWatch::start(core, move || {
-                    let _ = TargetsChanged.emit(&handle);
-                }) {
-                    Ok(watch) => {
-                        app.manage(watch);
-                    }
-                    Err(err) => eprintln!("the drift watcher did not start: {err}"),
+    // SPEC 4.5: `ipc.start` for every call (the name only, never the
+    // arguments); each command logs its own `ipc.end`
+    // (`commands::diagnostics`).
+    let handler = builder.invoke_handler();
+    app.invoke_handler(move |invoke| {
+        let name = invoke.message.command().to_owned();
+        diagnostics::log::event("ipc.start", &[("name", &name)]);
+        handler(invoke)
+    })
+    .setup(move |app| {
+        builder.mount_events(app);
+        // SPEC 8.5: drift triggers. Without a core every command fails
+        // anyway; without a watcher, window focus and Refresh still
+        // recheck.
+        if let Ok(core) = app.state::<commands::AppState>().core() {
+            let handle = app.handle().clone();
+            match DriftWatch::start(core, move || {
+                let _ = TargetsChanged.emit(&handle);
+            }) {
+                Ok(watch) => {
+                    app.manage(watch);
                 }
+                Err(err) => eprintln!("the drift watcher did not start: {err}"),
             }
-            Ok(())
-        })
-        .run(context)
-        .expect("the Loadout window failed to start");
+        }
+        Ok(())
+    })
+    .build(context)
+    .expect("the Loadout window failed to start")
+    .run(|_, event| {
+        // The log's queued lines are written before the process exits.
+        if let tauri::RunEvent::Exit = event {
+            diagnostics::log::uninstall();
+        }
+    });
 }
 
 #[cfg(test)]

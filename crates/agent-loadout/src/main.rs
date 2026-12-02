@@ -5,15 +5,18 @@ mod cmd;
 mod exec;
 mod interrupt;
 mod keyring;
+mod logging;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
+use agent_loadout_core::diagnostics::report::{self, ReportOptions};
 use agent_loadout_core::paths::{self, LoadoutHome, SyncRoot};
 use agent_loadout_core::store::{HistoryFinding, Store};
-use agent_loadout_core::{CoreError, Env, ErrorCode, KnownFolder, RealFs, brand};
-use clap::{Args, Parser, Subcommand};
+use agent_loadout_core::{CoreError, Env, ErrorCode, KnownFolder, RealFs, brand, versions};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use serde_json::{Value, json};
 
 use cmd::{Context, JSON_SCHEMA, path_json, print_json, sync_root_warning};
@@ -101,6 +104,9 @@ enum Command {
     /// Start an MCP server with secrets from its references (launch
     /// delivery); never writes to stdout.
     Exec(cmd::exec::ExecArgs),
+    /// Print a shell completion script for loadout to stdout (bash, zsh,
+    /// fish, powershell or elvish).
+    Completions(CompletionsArgs),
 }
 
 #[derive(Debug, Args)]
@@ -112,6 +118,18 @@ struct DoctorArgs {
     /// never rewritten).
     #[arg(long)]
     scan_history: bool,
+    /// Print a diagnostic report to attach to a bug report: versions, file
+    /// sizes, counts, client detection and recent log lines, redacted (no
+    /// secret values, file contents or full paths). Nothing is sent.
+    #[arg(long, conflicts_with_all = ["paths", "scan_history"])]
+    report: bool,
+}
+
+#[derive(Debug, Args)]
+struct CompletionsArgs {
+    /// The shell to complete in.
+    #[arg(value_enum)]
+    shell: clap_complete::Shell,
 }
 
 fn main() -> ExitCode {
@@ -119,8 +137,9 @@ fn main() -> ExitCode {
     if let Some(args) = cmd::exec::exec_args(&argv) {
         exec::main(args);
     }
-    let cli = Cli::parse();
-    match run(&cli) {
+    let matches = Cli::command().get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
+    match run(&cli, &logging::command_name(&matches)) {
         Ok(code) => ExitCode::from(code),
         Err(err) => {
             cmd::report_error(&err, cli.json);
@@ -130,21 +149,52 @@ fn main() -> ExitCode {
 }
 
 /// Runs the command; the result is the exit code (SPEC 14).
-fn run(cli: &Cli) -> Result<u8, CoreError> {
+fn run(cli: &Cli, name: &str) -> Result<u8, CoreError> {
     let env = Env::from_process()?;
     let flag = cli.home.as_deref().map(absolute).transpose()?;
-    let context = || -> Result<Context, CoreError> {
+    // Resolved once: the log and the command share it. An unusable home
+    // fails later, in the command that needs it.
+    let home = logging::logged(name)
+        .then(|| paths::loadout_home(&env, &RealFs, flag.as_deref()).ok())
+        .flatten();
+    let logged = home
+        .as_ref()
+        .is_some_and(|home| logging::start(&env, home, name));
+    let started = Instant::now();
+    let result = dispatch(cli, &env, flag.as_deref(), home);
+    if logged {
+        logging::finish(name, &result, started);
+    }
+    result
+}
+
+fn dispatch(
+    cli: &Cli,
+    env: &Env,
+    flag: Option<&Path>,
+    home: Option<LoadoutHome>,
+) -> Result<u8, CoreError> {
+    let resolve = || match &home {
+        Some(home) => Ok(home.clone()),
+        None => paths::loadout_home(env, &RealFs, flag),
+    };
+    let context_unchecked = || -> Result<Context, CoreError> {
         Ok(Context {
-            home: paths::loadout_home(&env, &RealFs, flag.as_deref())?,
-            delivery: cmd::delivery_env(&env),
+            home: resolve()?,
+            delivery: cmd::delivery_env(env),
             env: env.clone(),
             json: cli.json,
             yes: cli.yes,
         })
     };
+    let context = || -> Result<Context, CoreError> {
+        let context = context_unchecked()?;
+        prepare_data(env, &context.home)?;
+        Ok(context)
+    };
     let done = |result: Result<(), CoreError>| result.map(|()| 0);
     match &cli.command {
-        Command::Doctor(args) => done(doctor(&env, flag.as_deref(), args, cli.json)),
+        Command::Doctor(args) => done(doctor(env, resolve()?, args, cli.json)),
         Command::Server(args) => cmd::server::run(&context()?, args),
         Command::Project(args) => cmd::project::run(&context()?, args),
         Command::Skills(args) => cmd::skills::run(&context()?, args),
@@ -169,11 +219,27 @@ fn run(cli: &Cli) -> Result<u8, CoreError> {
         Command::Migrate(args) => cmd::migrate::run(&context()?, args),
         Command::Secrets(args) => cmd::secrets::run(&context()?, args),
         Command::Env(args) => cmd::env::run_env(&context()?, args),
-        Command::Secret(args) => cmd::env::run_secret(&context()?, args),
-        Command::SecretHeader(args) => cmd::env::run_header(&context()?, args),
+        // Client hooks, like `exec`: they resolve a reference given on the
+        // command line, so they never survey or migrate the data folder.
+        Command::Secret(args) => cmd::env::run_secret(&context_unchecked()?, args),
+        Command::SecretHeader(args) => cmd::env::run_header(&context_unchecked()?, args),
         // `exec_args` takes every `loadout exec` command line before clap.
         Command::Exec(args) => exec::main(&args.args),
+        Command::Completions(args) => {
+            completions(args.shell);
+            Ok(0)
+        }
     }
+}
+
+/// Writes the completion script of `shell` to stdout.
+fn completions(shell: clap_complete::Shell) {
+    clap_complete::generate(
+        shell,
+        &mut Cli::command(),
+        brand::BIN_NAME,
+        &mut std::io::stdout(),
+    );
 }
 
 fn absolute(path: &Path) -> Result<PathBuf, CoreError> {
@@ -182,8 +248,64 @@ fn absolute(path: &Path) -> Result<PathBuf, CoreError> {
     })
 }
 
-fn doctor(env: &Env, flag: Option<&Path>, args: &DoctorArgs, json: bool) -> Result<(), CoreError> {
-    let home = paths::loadout_home(env, &RealFs, flag)?;
+/// Refuses a data folder a newer Loadout wrote (`unsupported_schema`) and
+/// migrates the files an older one wrote (M56), before a command reads
+/// anything in it. A migration is noted on stderr.
+fn prepare_data(env: &Env, home: &LoadoutHome) -> Result<(), CoreError> {
+    let prepared = versions::prepare(env, &RealFs, home, &cmd::client_name())?;
+    note_migration(prepared.into_result(home)?);
+    Ok(())
+}
+
+fn note_migration(migration: Option<versions::Migration>) {
+    let Some(migration) = migration else {
+        return;
+    };
+    let mut note = format!(
+        "note: upgraded {} data folder file(s) to this version's schema",
+        migration.files.len()
+    );
+    if let Some(commit) = &migration.commit {
+        note.push_str(&format!("; store commit {}", commit.short()));
+    }
+    if let Some(backup) = &migration.backup {
+        note.push_str(&format!("; earlier copies in {}", backup.display()));
+    }
+    eprintln!("{note}");
+}
+
+fn doctor(env: &Env, home: LoadoutHome, args: &DoctorArgs, json: bool) -> Result<(), CoreError> {
+    // The report only reads: it runs before any migration or lock, so it
+    // also describes a newer, locked or older data folder as it is.
+    if args.report {
+        let program = cmd::client_name();
+        let channel = install_channel(env);
+        let text = report::build(
+            env,
+            &RealFs,
+            &home,
+            &ReportOptions {
+                program: &program,
+                channel,
+                log_lines: report::DEFAULT_LOG_LINES,
+            },
+        );
+        if json {
+            print_json(&json!({ "schema": JSON_SCHEMA, "report": text }));
+        } else {
+            print!("{text}");
+        }
+        return Ok(());
+    }
+    // A newer data folder fails doctor like every command; a migration that
+    // fails is reported as a finding, so doctor still describes the folder.
+    let migration_error = match versions::prepare(env, &RealFs, &home, &cmd::client_name()) {
+        Ok(prepared) => {
+            note_migration(prepared.into_result(&home)?);
+            None
+        }
+        Err(err) => Some(err),
+    };
     let findings: Vec<&SyncRoot> = home.sync_root.iter().collect();
     let leaks = if args.scan_history {
         match Store::open(env, &RealFs, &home, &cmd::client_name())? {
@@ -201,6 +323,7 @@ fn doctor(env: &Env, flag: Option<&Path>, args: &DoctorArgs, json: bool) -> Resu
                 .iter()
                 .map(|root| sync_root_finding_json(root))
                 .chain(leaks.iter().map(leak_finding_json))
+                .chain(migration_error.iter().map(migration_finding_json))
                 .collect::<Vec<_>>(),
         });
         if args.paths {
@@ -216,8 +339,15 @@ fn doctor(env: &Env, flag: Option<&Path>, args: &DoctorArgs, json: bool) -> Resu
         }
         println!();
     }
-    if findings.is_empty() && leaks.is_empty() {
+    if findings.is_empty() && leaks.is_empty() && migration_error.is_none() {
         println!("No problems found.");
+    }
+    if let Some(err) = &migration_error {
+        println!(
+            "error[{MIGRATION_FAILED}]: the data folder could not be upgraded to this version's \
+             schema: [{}] {err}",
+            err.code()
+        );
     }
     for root in findings {
         println!("warning[sync_root_detected]: {}", sync_root_warning(root));
@@ -230,6 +360,29 @@ fn doctor(env: &Env, flag: Option<&Path>, args: &DoctorArgs, json: bool) -> Resu
         );
     }
     Ok(())
+}
+
+/// The finding code of a data folder migration that failed (M56).
+const MIGRATION_FAILED: &str = "schema_migration_failed";
+
+fn migration_finding_json(err: &CoreError) -> Value {
+    json!({
+        "code": MIGRATION_FAILED,
+        "severity": "error",
+        "error": cmd::error_json(err),
+    })
+}
+
+/// How this binary was installed, for the diagnostic report: `cargo` when
+/// it runs from Cargo's bin folder (`CARGO_HOME`, else `~/.cargo`), else
+/// unknown.
+fn install_channel(env: &Env) -> Option<&'static str> {
+    let exe = std::env::current_exe().ok()?;
+    let cargo_home = env
+        .var("CARGO_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| env.home().join(".cargo"));
+    exe.starts_with(cargo_home.join("bin")).then_some("cargo")
 }
 
 fn leak_finding_json(leak: &HistoryFinding) -> Value {

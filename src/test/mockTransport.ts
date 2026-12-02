@@ -82,6 +82,20 @@ export const MOCK_APP_INFO: AppInfo = { version: "0.0.0-mock", platform: "linux"
 // Paths arrive under their placeholder roots, as the backend sends them.
 export const MOCK_DATA_HOME: DataHome = { path: "%LOCALAPPDATA%/Loadout", source: "env_var" };
 
+/** A synthetic diagnostic report (the real one comes from the core, redacted). */
+export const MOCK_DIAGNOSTIC_REPORT = [
+  "# Loadout diagnostic report",
+  "",
+  "Generated 2026-01-01T00:00:00Z.",
+  "",
+  "## Version",
+  "",
+  "- Program: loadout-app/0.0.0-mock",
+  "- OS: windows (x86_64)",
+  "- Install channel: development build",
+  "",
+].join("\n");
+
 export const MOCK_CLIENTS: ClientInfo[] = [
   { id: "claude-code", name: "Claude Code", detected: true, supported: true },
   { id: "codex", name: "Codex", detected: true, supported: true },
@@ -433,6 +447,8 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     ...scannerCommands(scannerState, (progress) => scannerListeners.forEach((listener) => listener(progress))),
     appInfo: async () => options.appInfo ?? MOCK_APP_INFO,
     dataHome: async () => options.dataHome ?? ok(MOCK_DATA_HOME),
+    dataFolderCheck: async () => ok(null),
+    copyDiagnosticReport: async () => ok({ copied: true, report: MOCK_DIAGNOSTIC_REPORT }),
     listServers: async () => ok(MOCK_SERVER_LIST),
     getServer: async (id) => mockIpcError({ code: "not_found", message: `server ${id} does not exist` }),
     saveServer: async () => ok(MOCK_CHANGE),

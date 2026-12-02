@@ -14,7 +14,7 @@ use crate::layering::manifest::{Project, same_path};
 /// Trust file in `state/`.
 pub const TRUST_FILE: &str = "trust.json";
 
-const TRUST_SCHEMA: u32 = 1;
+pub(crate) const TRUST_SCHEMA: u32 = 1;
 
 /// Whether a project's manifests may be applied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

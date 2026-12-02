@@ -647,7 +647,10 @@ pub async fn list_project_servers(
     state: tauri::State<'_, AppState>,
     project_id: String,
 ) -> CmdResult<ProjectServerList> {
-    blocking(&state, move |core| list(core, &project_id)).await
+    blocking(&state, "list_project_servers", move |core| {
+        list(core, &project_id)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -658,7 +661,10 @@ pub async fn get_project_server(
     name: String,
     layer: ManifestLayerKind,
 ) -> CmdResult<ProjectServerDraft> {
-    blocking(&state, move |core| get(core, &project_id, &name, layer)).await
+    blocking(&state, "get_project_server", move |core| {
+        get(core, &project_id, &name, layer)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -670,7 +676,7 @@ pub async fn save_project_server(
     draft: ProjectServerDraft,
     create: bool,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "save_project_server", move |core| {
         save(core, &project_id, &hash, &draft, create)
     })
     .await
@@ -685,7 +691,7 @@ pub async fn remove_project_server(
     name: String,
     layer: ManifestLayerKind,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "remove_project_server", move |core| {
         remove(core, &project_id, &hash, &name, layer)
     })
     .await
@@ -701,7 +707,7 @@ pub async fn set_project_server_clients(
     layer: ManifestLayerKind,
     clients: Option<ClientChoice>,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "set_project_server_clients", move |core| {
         set_clients(core, &project_id, &hash, &name, layer, clients.as_ref())
     })
     .await

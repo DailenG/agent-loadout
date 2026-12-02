@@ -461,6 +461,14 @@ fn apply_with(
     }
     journal.finish(ax.fs, &state_dir, outcome)?;
     backup::prune(ax.fs, ax.home, now)?;
+    crate::diagnostics::log::event(
+        "apply",
+        &[
+            ("targets", &targets.len()),
+            ("writes", &writes),
+            ("outcome", &format!("{outcome:?}").to_lowercase()),
+        ],
+    );
 
     Ok(ApplyReport {
         apply_id,

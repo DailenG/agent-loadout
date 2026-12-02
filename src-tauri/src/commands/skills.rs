@@ -40,6 +40,7 @@ use agent_loadout_core::{CoreError, Env, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::diagnostics::logged;
 use super::projects::{self, ProjectTrust};
 use super::remotes::mask_url;
 use super::scan::ScanResult;
@@ -47,7 +48,7 @@ use super::scanner::ExternalScanResult;
 use super::sources::{self, SourceTrustInfo, TrustGrantArg};
 use super::{
     AppState, CmdResult, Core, FileScope, IpcError, NO_REGISTRY, ReadOnly, SharedReview, blocking,
-    count, read_only_of, scrubbed,
+    count, read_only_of, run_blocking, scrubbed,
 };
 
 static RUNNER: SystemRunner = SystemRunner {
@@ -395,7 +396,7 @@ pub struct SkillInstalled {
     pub warnings: Vec<IpcError>,
     /// The built-in scan of what was installed.
     pub scan: ScanResult,
-    /// The external scan (Snyk Agent Scan) the install was gated on.
+    /// The external scan (SkillSpector) the install was gated on.
     pub external: Option<ExternalScanResult>,
 }
 
@@ -553,7 +554,7 @@ pub struct SkillUpdated {
     pub links: SkillSync,
     /// The built-in scan of the new content.
     pub scan: ScanResult,
-    /// The external scan (Snyk Agent Scan) the update was gated on.
+    /// The external scan (SkillSpector) the update was gated on.
     pub external: Option<ExternalScanResult>,
 }
 
@@ -1544,7 +1545,7 @@ pub async fn list_skills(
     state: tauri::State<'_, AppState>,
     scope: SkillScope,
 ) -> CmdResult<SkillList> {
-    blocking(&state, move |core| list(core, &scope)).await
+    blocking(&state, "list_skills", move |core| list(core, &scope)).await
 }
 
 #[tauri::command]
@@ -1553,7 +1554,10 @@ pub async fn list_skill_tool_dirs(
     state: tauri::State<'_, AppState>,
     scope: SkillScope,
 ) -> CmdResult<Vec<ToolSkillDir>> {
-    blocking(&state, move |core| tool_dirs(core, &scope)).await
+    blocking(&state, "list_skill_tool_dirs", move |core| {
+        tool_dirs(core, &scope)
+    })
+    .await
 }
 
 /// Opens the OS picker for a folder or a `.zip`/`.skill` file; `None` when
@@ -1566,35 +1570,39 @@ pub async fn pick_skill_source(
     state: tauri::State<'_, AppState>,
     kind: SkillSourcePick,
 ) -> CmdResult<Option<PickedSkillSource>> {
-    use tauri_plugin_dialog::DialogExt;
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        let dialog = app.dialog().file();
-        match kind {
-            SkillSourcePick::Folder => dialog.blocking_pick_folder(),
-            SkillSourcePick::Archive => dialog
-                .add_filter("Skill archive", &["zip", "skill"])
-                .blocking_pick_file(),
-        }
+    logged("pick_skill_source", async move {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = tauri::async_runtime::spawn_blocking(move || {
+            let dialog = app.dialog().file();
+            match kind {
+                SkillSourcePick::Folder => dialog.blocking_pick_folder(),
+                SkillSourcePick::Archive => dialog
+                    .add_filter("Skill archive", &["zip", "skill"])
+                    .blocking_pick_file(),
+            }
+        })
+        .await
+        .map_err(|err| IpcError {
+            code: ErrorCode::IoError,
+            message: format!("the picker failed: {err}"),
+        })?;
+        let Some(picked) = picked else {
+            return Ok(None);
+        };
+        let path = picked.into_path().map_err(|_| IpcError {
+            code: ErrorCode::InvalidPath,
+            message: "the picked item is not a local path".to_owned(),
+        })?;
+        let (path, shown, name) =
+            run_blocking(&state, move |core| inspect_source(core, &path)).await?;
+        let token = state.remember_folder(path);
+        Ok(Some(PickedSkillSource {
+            token,
+            path: shown,
+            name,
+        }))
     })
     .await
-    .map_err(|err| IpcError {
-        code: ErrorCode::IoError,
-        message: format!("the picker failed: {err}"),
-    })?;
-    let Some(picked) = picked else {
-        return Ok(None);
-    };
-    let path = picked.into_path().map_err(|_| IpcError {
-        code: ErrorCode::InvalidPath,
-        message: "the picked item is not a local path".to_owned(),
-    })?;
-    let (path, shown, name) = blocking(&state, move |core| inspect_source(core, &path)).await?;
-    let token = state.remember_folder(path);
-    Ok(Some(PickedSkillSource {
-        token,
-        path: shown,
-        name,
-    }))
 }
 
 #[tauri::command]
@@ -1605,9 +1613,12 @@ pub async fn install_local_skill(
     id: Option<String>,
     rename_if_taken: bool,
 ) -> CmdResult<SkillInstalled> {
-    let path = state.picked_folder(&token)?;
-    blocking(&state, move |core| {
-        install_local(core, &path, id, rename_if_taken)
+    logged("install_local_skill", async move {
+        let path = state.picked_folder(&token)?;
+        run_blocking(&state, move |core| {
+            install_local(core, &path, id, rename_if_taken)
+        })
+        .await
     })
     .await
 }
@@ -1623,7 +1634,7 @@ pub async fn install_git_skill(
     rename_if_taken: bool,
     trust: Option<TrustGrantArg>,
 ) -> CmdResult<SkillInstalled> {
-    blocking(&state, move |core| {
+    blocking(&state, "install_git_skill", move |core| {
         install_git(core, &url, path, git_ref, id, rename_if_taken, trust)
     })
     .await
@@ -1639,12 +1650,15 @@ pub async fn review_git_skill(
     path: Option<String>,
     git_ref: Option<String>,
 ) -> CmdResult<SkillInstallReview> {
-    let (prepared, mut review) =
-        blocking(&state, move |core| review_git(core, &url, path, git_ref)).await?;
-    let (token, evicted) = state.remember_review(prepared);
-    drop_off_thread(evicted);
-    review.token = token;
-    Ok(review)
+    logged("review_git_skill", async move {
+        let (prepared, mut review) =
+            run_blocking(&state, move |core| review_git(core, &url, path, git_ref)).await?;
+        let (token, evicted) = state.remember_review(prepared);
+        drop_off_thread(evicted);
+        review.token = token;
+        Ok(review)
+    })
+    .await
 }
 
 /// Keeps a review for `install_reviewed_skill` and gives it its token.
@@ -1667,12 +1681,16 @@ pub async fn review_local_skill(
     state: tauri::State<'_, AppState>,
     token: String,
 ) -> CmdResult<SkillInstallReview> {
-    let path = state.picked_folder(&token)?;
-    let (prepared, mut review) = blocking(&state, move |core| review_local(core, &path)).await?;
-    let (token, evicted) = state.remember_review(prepared);
-    drop_off_thread(evicted);
-    review.token = token;
-    Ok(review)
+    logged("review_local_skill", async move {
+        let path = state.picked_folder(&token)?;
+        let (prepared, mut review) =
+            run_blocking(&state, move |core| review_local(core, &path)).await?;
+        let (token, evicted) = state.remember_review(prepared);
+        drop_off_thread(evicted);
+        review.token = token;
+        Ok(review)
+    })
+    .await
 }
 
 /// Installs the reviewed content. The review stays in the store until
@@ -1691,15 +1709,18 @@ pub async fn install_reviewed_skill(
     trust: Option<TrustGrantArg>,
     moved_trust: Option<TrustGrantArg>,
 ) -> CmdResult<SkillInstalled> {
-    let answers = (trust, moved_trust);
-    install_review(
-        &state,
-        &token,
-        id,
-        rename_if_taken,
-        allow_dangerous,
-        answers,
-    )
+    logged("install_reviewed_skill", async move {
+        let answers = (trust, moved_trust);
+        install_review(
+            &state,
+            &token,
+            id,
+            rename_if_taken,
+            allow_dangerous,
+            answers,
+        )
+        .await
+    })
     .await
 }
 
@@ -1715,7 +1736,7 @@ pub(crate) async fn install_review(
 ) -> CmdResult<SkillInstalled> {
     let review = state.review(token)?;
     let shared = Arc::clone(&review);
-    let result = blocking(state, move |core| {
+    let result = run_blocking(state, move |core| {
         let mut prepared = shared.lock().unwrap_or_else(PoisonError::into_inner);
         let (trust, moved_trust) = answers;
         install_reviewed(
@@ -1758,8 +1779,11 @@ pub async fn discard_skill_review(
     state: tauri::State<'_, AppState>,
     token: String,
 ) -> CmdResult<()> {
-    drop_off_thread(state.forget_review(&token).into_iter().collect());
-    Ok(())
+    logged("discard_skill_review", async move {
+        drop_off_thread(state.forget_review(&token).into_iter().collect());
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1771,7 +1795,7 @@ pub async fn set_skill_clients(
     enabled: bool,
     method: Option<SkillMethod>,
 ) -> CmdResult<SkillChange> {
-    blocking(&state, move |core| {
+    blocking(&state, "set_skill_clients", move |core| {
         set_clients(core, &id, &clients, enabled, method)
     })
     .await
@@ -1786,7 +1810,7 @@ pub async fn set_project_skill(
     enabled: bool,
     hash: String,
 ) -> CmdResult<SkillChange> {
-    blocking(&state, move |core| {
+    blocking(&state, "set_project_skill", move |core| {
         set_project(core, &project, &skill, enabled, &hash)
     })
     .await
@@ -1795,7 +1819,7 @@ pub async fn set_project_skill(
 #[tauri::command]
 #[specta::specta]
 pub async fn remove_skill(state: tauri::State<'_, AppState>, id: String) -> CmdResult<SkillChange> {
-    blocking(&state, move |core| remove(core, &id)).await
+    blocking(&state, "remove_skill", move |core| remove(core, &id)).await
 }
 
 #[tauri::command]
@@ -1805,7 +1829,10 @@ pub async fn set_skill_tags(
     id: String,
     tags: Vec<String>,
 ) -> CmdResult<Option<String>> {
-    blocking(&state, move |core| set_tags(core, &id, &tags)).await
+    blocking(&state, "set_skill_tags", move |core| {
+        set_tags(core, &id, &tags)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1814,7 +1841,10 @@ pub async fn check_skill_updates(
     state: tauri::State<'_, AppState>,
     ids: Vec<String>,
 ) -> CmdResult<Vec<SkillUpdateCheck>> {
-    blocking(&state, move |core| check_updates(core, &ids)).await
+    blocking(&state, "check_skill_updates", move |core| {
+        check_updates(core, &ids)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1824,7 +1854,10 @@ pub async fn skill_update_diff(
     id: String,
     file: String,
 ) -> CmdResult<SkillFileDiff> {
-    blocking(&state, move |core| update_diff(core, &id, &file)).await
+    blocking(&state, "skill_update_diff", move |core| {
+        update_diff(core, &id, &file)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1837,29 +1870,32 @@ pub async fn update_skill(
     trust: Option<TrustGrantArg>,
     moved_trust: Option<TrustGrantArg>,
 ) -> CmdResult<SkillUpdated> {
-    // The external scan of this update's review, if one ran; kept for a
-    // retry ("Update anyway") when the update fails.
-    let external = state.scanner.take_update(&id);
-    let kept = external.clone();
-    let key = id.clone();
-    let result = blocking(&state, move |core| {
-        update(
-            core,
-            &id,
-            &latest,
-            allow_dangerous,
-            trust,
-            moved_trust,
-            external,
-        )
+    logged("update_skill", async move {
+        // The external scan of this update's review, if one ran; kept for a
+        // retry ("Update anyway") when the update fails.
+        let external = state.scanner.take_update(&id);
+        let kept = external.clone();
+        let key = id.clone();
+        let result = run_blocking(&state, move |core| {
+            update(
+                core,
+                &id,
+                &latest,
+                allow_dangerous,
+                trust,
+                moved_trust,
+                external,
+            )
+        })
+        .await;
+        if result.is_err()
+            && let Some(report) = kept
+        {
+            state.scanner.restore_update(&key, report);
+        }
+        result
     })
-    .await;
-    if result.is_err()
-        && let Some(report) = kept
-    {
-        state.scanner.restore_update(&key, report);
-    }
-    result
+    .await
 }
 
 #[tauri::command]
@@ -1869,7 +1905,10 @@ pub async fn set_skill_method(
     id: String,
     method: SkillMethod,
 ) -> CmdResult<SkillChange> {
-    blocking(&state, move |core| set_method(core, &id, method)).await
+    blocking(&state, "set_skill_method", move |core| {
+        set_method(core, &id, method)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1878,7 +1917,7 @@ pub async fn list_skill_files(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<Vec<SkillFileEntry>> {
-    blocking(&state, move |core| files(core, &id)).await
+    blocking(&state, "list_skill_files", move |core| files(core, &id)).await
 }
 
 #[tauri::command]
@@ -1888,14 +1927,17 @@ pub async fn read_skill_file(
     id: String,
     file: String,
 ) -> CmdResult<SkillFileText> {
-    blocking(&state, move |core| read_file(core, &id, &file)).await
+    blocking(&state, "read_skill_file", move |core| {
+        read_file(core, &id, &file)
+    })
+    .await
 }
 
 /// Opens the store folder of skill `id`.
 #[tauri::command]
 #[specta::specta]
 pub async fn reveal_skill_folder(state: tauri::State<'_, AppState>, id: String) -> CmdResult<()> {
-    blocking(&state, move |core| {
+    blocking(&state, "reveal_skill_folder", move |core| {
         let dir = skill_folder(core, &id).map_err(|err| scrubbed(&core.env, &err, None))?;
         super::tools::open_folder(&dir).map_err(|err| scrubbed(&core.env, &err, None))
     })
@@ -1910,7 +1952,7 @@ pub async fn reveal_skill_tool_folder(
     client: String,
     scope: SkillScope,
 ) -> CmdResult<()> {
-    blocking(&state, move |core| {
+    blocking(&state, "reveal_skill_tool_folder", move |core| {
         let dir = tool_folder(core, &client, &scope)?;
         super::tools::open_folder(&dir).map_err(|err| scrubbed(&core.env, &err, None))
     })
@@ -1927,7 +1969,7 @@ pub async fn import_tool_skill(
     id: Option<String>,
     rename_if_taken: bool,
 ) -> CmdResult<SkillInstalled> {
-    blocking(&state, move |core| {
+    blocking(&state, "import_tool_skill", move |core| {
         import_entry(core, &client, &scope, &name, id, rename_if_taken)
     })
     .await
@@ -1941,7 +1983,7 @@ pub async fn trash_tool_skill(
     scope: SkillScope,
     name: String,
 ) -> CmdResult<String> {
-    blocking(&state, move |core| {
+    blocking(&state, "trash_tool_skill", move |core| {
         trash_entry(core, &client, &scope, &name)
     })
     .await
@@ -1955,7 +1997,10 @@ pub async fn vendor_agents_skill(
     id: Option<String>,
     rename_if_taken: bool,
 ) -> CmdResult<SkillInstalled> {
-    blocking(&state, move |core| vendor(core, &name, id, rename_if_taken)).await
+    blocking(&state, "vendor_agents_skill", move |core| {
+        vendor(core, &name, id, rename_if_taken)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1965,7 +2010,10 @@ pub async fn run_agents_skill_cli(
     action: AgentsCliAction,
     name: String,
 ) -> CmdResult<String> {
-    blocking(&state, move |core| run_agents_cli(core, action, &name)).await
+    blocking(&state, "run_agents_skill_cli", move |core| {
+        run_agents_cli(core, action, &name)
+    })
+    .await
 }
 
 // Adopt and bulk import of unmanaged folders (SPEC 8.6, 12.5, #3).
@@ -2240,7 +2288,7 @@ pub async fn scan_unmanaged_skills(
     scope: SkillScope,
     client: Option<String>,
 ) -> CmdResult<UnmanagedSkills> {
-    blocking(&state, move |core| {
+    blocking(&state, "scan_unmanaged_skills", move |core| {
         scan_unmanaged(core, &scope, client.as_deref())
     })
     .await
@@ -2254,7 +2302,7 @@ pub async fn adopt_skills(
     client: Option<String>,
     choices: Vec<SkillAdoptChoice>,
 ) -> CmdResult<SkillAdoptResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "adopt_skills", move |core| {
         adopt_folders(core, &scope, client.as_deref(), &choices)
     })
     .await

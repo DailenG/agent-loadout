@@ -635,7 +635,7 @@ pub fn recheck(core: &Core) {
 #[tauri::command]
 #[specta::specta]
 pub async fn recheck_targets(state: tauri::State<'_, AppState>) -> CmdResult<()> {
-    blocking(&state, |core| {
+    blocking(&state, "recheck_targets", |core| {
         recheck(core);
         Ok(())
     })
@@ -645,7 +645,7 @@ pub async fn recheck_targets(state: tauri::State<'_, AppState>) -> CmdResult<()>
 #[tauri::command]
 #[specta::specta]
 pub async fn pending_plan(state: tauri::State<'_, AppState>) -> CmdResult<PendingPlan> {
-    blocking(&state, pending).await
+    blocking(&state, "pending_plan", pending).await
 }
 
 #[tauri::command]
@@ -654,13 +654,13 @@ pub async fn run_apply(
     state: tauri::State<'_, AppState>,
     files: Option<Vec<FileRef>>,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| run(core, files)).await
+    blocking(&state, "run_apply", move |core| run(core, files)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn list_applied_runs(state: tauri::State<'_, AppState>) -> CmdResult<Vec<AppliedRun>> {
-    blocking(&state, applied_runs).await
+    blocking(&state, "list_applied_runs", applied_runs).await
 }
 
 #[tauri::command]
@@ -670,7 +670,10 @@ pub async fn undo_apply(
     apply_id: String,
     confirmed: bool,
 ) -> CmdResult<UndoResult> {
-    blocking(&state, move |core| undo(core, &apply_id, confirmed)).await
+    blocking(&state, "undo_apply", move |core| {
+        undo(core, &apply_id, confirmed)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -678,7 +681,7 @@ pub async fn undo_apply(
 pub async fn pending_store_changes(
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<Vec<PendingStoreChange>> {
-    blocking(&state, store_changes).await
+    blocking(&state, "pending_store_changes", store_changes).await
 }
 
 #[tauri::command]
@@ -687,5 +690,8 @@ pub async fn discard_pending(
     state: tauri::State<'_, AppState>,
     entities: Option<Vec<String>>,
 ) -> CmdResult<DiscardResult> {
-    blocking(&state, move |core| discard(core, entities.as_deref())).await
+    blocking(&state, "discard_pending", move |core| {
+        discard(core, entities.as_deref())
+    })
+    .await
 }

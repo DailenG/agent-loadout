@@ -1,0 +1,12 @@
+schema = 1
+id = "everything"
+tags = ["demo"]
+transport = "stdio"
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-everything"]
+
+[meta]
+origin = "manual"
+
+[enable]
+clients = ["claude-code", "cursor"]

@@ -111,6 +111,7 @@ fn state() -> AppState {
         picked: Mutex::new(HashMap::new()),
         reviews: Mutex::new(Reviews::default()),
         scanner: Default::default(),
+        newer: None,
     }
 }
 

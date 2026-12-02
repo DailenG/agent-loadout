@@ -281,7 +281,7 @@ pub(super) fn os_open(target: &OsStr) -> Result<(), CoreError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn list_tools(state: tauri::State<'_, AppState>) -> CmdResult<Vec<ToolInfo>> {
-    blocking(&state, list).await
+    blocking(&state, "list_tools", list).await
 }
 
 /// Opens the folder of `client`'s user MCP file.
@@ -291,7 +291,7 @@ pub async fn reveal_tool_folder(
     state: tauri::State<'_, AppState>,
     client: String,
 ) -> CmdResult<()> {
-    blocking(&state, move |core| {
+    blocking(&state, "reveal_tool_folder", move |core| {
         let folder = folder_of(core, &client)?;
         open_folder(&folder).map_err(IpcError::from)
     })
@@ -306,7 +306,7 @@ pub async fn open_tool_homepage(
     state: tauri::State<'_, AppState>,
     client: String,
 ) -> CmdResult<()> {
-    blocking(&state, move |_core| {
+    blocking(&state, "open_tool_homepage", move |_core| {
         let url = homepage_of(&client)?;
         os_open(OsStr::new(url)).map_err(IpcError::from)
     })
@@ -320,13 +320,6 @@ const HELP_PAGES: &[(&str, &str)] = &[
         "git_missing",
         "https://github.com/DailenG/agent-loadout/blob/main/docs/troubleshooting.md#git-isnt-installed-so-git-catalogs-cant-be-searched",
     ),
-    // Snyk Agent Scan (#27): the terms of the pinned release and Snyk's
-    // privacy policy, linked from Settings > Security.
-    (
-        "snyk_terms",
-        "https://github.com/snyk/agent-scan/blob/v0.7.1/TERMS.md",
-    ),
-    ("snyk_privacy", "https://snyk.io/policies/privacy/"),
     // SkillSpector (#30): the project at the tested tag, and uv's
     // installation page (Prepare needs uv), linked from Settings > Security.
     (
@@ -359,7 +352,7 @@ pub fn help_page(topic: &str) -> Result<&'static str, CoreError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn open_help(state: tauri::State<'_, AppState>, topic: String) -> CmdResult<()> {
-    blocking(&state, move |_core| {
+    blocking(&state, "open_help", move |_core| {
         let url = help_page(&topic)?;
         os_open(OsStr::new(url)).map_err(IpcError::from)
     })

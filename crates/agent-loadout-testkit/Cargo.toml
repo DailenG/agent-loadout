@@ -13,7 +13,7 @@ homepage.workspace = true
 agent-loadout-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# The scanner stub's asset hash (agent_scan_stub).
+# Test uv pins (skillspector_stub): the archive's SHA-256.
 sha2.workspace = true
 tempfile.workspace = true
 # Test uv archives (skillspector_stub::uv_archive): `.zip` and `.tar.gz`.

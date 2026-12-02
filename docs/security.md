@@ -374,6 +374,36 @@ decisions such as trusting a source for yourself.
   the UI use `~` and `<P>` placeholders.
 - The file watcher sends a change signal with no path or content.
 
+## Log file and diagnostic report
+
+- `<LOADOUT_HOME>/logs/loadout.log` stays on this computer and is never
+  uploaded. It is capped at 1 MB and rotated (two older files are kept);
+  `LOADOUT_LOG=off` turns it off.
+- **Logged:** command and app action names (never their arguments), start
+  and end, duration, outcome and error code; apply runs (file count,
+  outcome); store commits (short id); network requests (host, HTTP status
+  or error code, duration; never the path or query); catalog searches (the
+  catalog and the number of characters searched, never the words);
+  scanner runs (scanner, runtime kind, status, finding count); update
+  checks (outcome).
+- **Never logged:** secret values, environment values, header values,
+  config or skill file contents, search words, error messages, and
+  absolute paths. Every value goes through a redaction pass first: the
+  data directory becomes `<LOADOUT_HOME>` and the home folder `~`; values
+  of environment variables with a credential-like name, every secret value
+  the process resolved, known token formats, long random-looking words and
+  the userinfo and query of URLs are replaced with `***`.
+- The diagnostic report (`loadout doctor --report`, **Copy diagnostic
+  report** in the app) is built only when you ask for it, from names,
+  counts, sizes and yes/no answers, plus recent log lines, and goes through
+  the same redaction. Remote addresses are never in it. The app's backend
+  copies it to the clipboard with the system's clipboard program
+  (`clip.exe`, `pbcopy`, `wl-copy`, `xclip` or `xsel`; the window gets no
+  clipboard permission) or, when that fails, shows it to copy by hand;
+  nothing is sent anywhere.
+- Log writes happen on a background thread; the CLI waits for it before
+  it exits, so the last line of a command is never lost.
+
 ## Releases
 
 Windows installers are signed with Azure Trusted Signing; every release

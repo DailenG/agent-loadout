@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App, createQueryClient } from "@/app/App";
+import { App } from "@/app/App";
+import { readyQueryClient } from "@/test/appClient";
 import { McpPage } from "@/app/routes/mcp/McpPage";
 import { t } from "@/i18n/en";
 import type { ImportScope, UnmanagedSkills, UnmanagedSummary } from "@/ipc/bindings";
@@ -197,7 +198,7 @@ describe("not-managed notice (#9)", () => {
           ok(scope?.kind === "all" ? summary("codex", ["docs", "fetch"]) : { groups: [], total: 0, new: 0 }),
       },
     });
-    render(<App transport={transport} queryClient={createQueryClient()} />);
+    render(<App transport={transport} queryClient={readyQueryClient()} />);
     const user = userEvent.setup(USER_EVENT_OPTIONS);
     const notice = await screen.findByRole("region", { name: t("import.notice.aria") });
     await waitFor(() => expect(count(transport, "scanUnmanagedSkills")).toBe(1));

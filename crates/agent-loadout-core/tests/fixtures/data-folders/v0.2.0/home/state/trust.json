@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "projects": [
+    {
+      "id": "project-bsz5",
+      "path": "@ROOT@\\project",
+      "hash": "sha256:44dff82a24747a20e9f39ce73a9854fb48d8427b8b82070b35902f776ed4a243"
+    }
+  ]
+}

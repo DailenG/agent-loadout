@@ -342,7 +342,37 @@ impl Store<'_> {
         if changes.is_empty() {
             return Ok(None);
         }
-        self.commit_with(machine, operation, changes, None)
+        self.commit_with(machine, operation, changes, None, CommitMode::Normal)
+    }
+
+    /// Commits the files a schema migration rewrote (`crate::versions`),
+    /// from HEAD's blobs, without touching the working tree: the caller
+    /// writes it after the commit, so a crash in between leaves old files
+    /// the next run upgrades. The caller holds the lock. `validate` is false
+    /// only when the files were upgraded past the version this build reads
+    /// (the test hook's migrations); the leak scanner always runs.
+    pub(crate) fn commit_migration(
+        &self,
+        operation: &Operation,
+        files: crate::store::merge::Files,
+        validate: bool,
+    ) -> Result<Option<CommitId>, CoreError> {
+        let machine = Machine::load_or_create(&self.env, self.fs, &self.state_dir)?;
+        let changes: Changes = files
+            .into_iter()
+            .map(|(relative, bytes)| (relative, Some(bytes)))
+            .collect();
+        if changes.is_empty() {
+            return Ok(None);
+        }
+        operation.check()?;
+        self.commit_with(
+            &machine,
+            operation,
+            changes,
+            None,
+            CommitMode::Migration { validate },
+        )
     }
 
     /// A merge commit of HEAD and `merged` with `changes` over HEAD's tree
@@ -357,8 +387,14 @@ impl Store<'_> {
         merged: Oid,
     ) -> Result<CommitId, CoreError> {
         let merged = self.repo.find_commit(merged).map_err(git_error)?;
-        self.commit_with(machine, operation, changes, Some(&merged))?
-            .ok_or_else(|| CoreError::new(ErrorCode::GitError, "the merge commit was not made"))
+        self.commit_with(
+            machine,
+            operation,
+            changes,
+            Some(&merged),
+            CommitMode::Normal,
+        )?
+        .ok_or_else(|| CoreError::new(ErrorCode::GitError, "the merge commit was not made"))
     }
 
     fn commit_with(
@@ -367,8 +403,11 @@ impl Store<'_> {
         operation: &Operation,
         changes: Changes,
         merged: Option<&Commit<'_>>,
+        mode: CommitMode,
     ) -> Result<Option<CommitId>, CoreError> {
-        self.validate_changes(&changes)?;
+        if !matches!(mode, CommitMode::Migration { validate: false }) {
+            self.validate_changes(&changes)?;
+        }
         let message = compose_message(
             &operation.summary,
             &operation.trailers(machine, &self.client),
@@ -399,7 +438,9 @@ impl Store<'_> {
         }
         let tree_id = index.write_tree().map_err(git_error)?;
 
-        self.write_worktree(&changes)?;
+        if mode == CommitMode::Normal {
+            self.write_worktree(&changes)?;
+        }
         if merged.is_none()
             && parent
                 .as_ref()
@@ -533,7 +574,8 @@ impl Store<'_> {
     ) -> Result<Oid, CoreError> {
         let signature = machine.signature(self.env.now())?;
         let parents: Vec<&Commit<'_>> = parent.into_iter().chain(merged).collect();
-        self.repo
+        let oid = self
+            .repo
             .commit(
                 Some("HEAD"),
                 &signature,
@@ -542,7 +584,10 @@ impl Store<'_> {
                 tree,
                 &parents,
             )
-            .map_err(git_error)
+            .map_err(git_error)?;
+        let id = oid.to_string();
+        crate::diagnostics::log::event("store.commit", &[("commit", &&id[..id.len().min(7)])]);
+        Ok(oid)
     }
 }
 
@@ -561,4 +606,14 @@ fn index_entry(relative: &str) -> IndexEntry {
         flags_extended: 0,
         path: relative.as_bytes().to_vec(),
     }
+}
+
+/// How [`Store::commit_with`] treats the staged files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CommitMode {
+    /// Validated, written to the working tree, committed.
+    Normal,
+    /// A schema migration: committed only; validated unless the files are
+    /// past the version this build reads.
+    Migration { validate: bool },
 }

@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { App, createQueryClient } from "@/app/App";
+import { App } from "@/app/App";
 import { t, type MessageKey } from "@/i18n/en";
+import { readyQueryClient } from "@/test/appClient";
 import { createMockTransport } from "@/test/mockTransport";
 import { USER_EVENT_OPTIONS } from "@/test/renderWithProviders";
 
@@ -35,7 +36,7 @@ function textWithoutOsStrings() {
 
 function renderAt() {
   const user = userEvent.setup(USER_EVENT_OPTIONS);
-  render(<App transport={createMockTransport()} queryClient={createQueryClient()} />);
+  render(<App transport={createMockTransport()} queryClient={readyQueryClient()} />);
   const nav = screen.getByRole("navigation", { name: t("app.nav.primary") });
   return { user, nav };
 }

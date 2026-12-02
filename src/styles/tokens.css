@@ -1127,6 +1127,25 @@ code {
   grid-template-columns: var(--sidebar-width-collapsed) minmax(0, 1fr);
 }
 
+/* A data folder a newer Loadout wrote (M56): the whole window, nothing else. */
+.app-blocked {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: auto;
+}
+
+.app-blocked__body {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.app-blocked__body .panel-card {
+  max-width: 560px;
+}
+
 .sidebar {
   padding: 16px 10px;
   position: sticky;

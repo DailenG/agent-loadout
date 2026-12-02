@@ -63,6 +63,10 @@ impl Fs for RootedFs {
         RealFs.read(self.check(path))
     }
 
+    fn file_size(&self, path: &Path) -> io::Result<u64> {
+        RealFs.file_size(self.check(path))
+    }
+
     fn write(&self, path: &Path, contents: &[u8]) -> io::Result<()> {
         RealFs.write(self.check(path), contents)
     }

@@ -220,7 +220,7 @@ pub async fn resolver_detail(
     state: tauri::State<'_, AppState>,
     entry: EntryRef,
 ) -> CmdResult<ResolverDetail> {
-    blocking(&state, move |core| detail(core, &entry)).await
+    blocking(&state, "resolver_detail", move |core| detail(core, &entry)).await
 }
 
 #[tauri::command]
@@ -231,5 +231,8 @@ pub async fn resolve_entry(
     action: ResolveAction,
     fingerprint: String,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| run(core, &entry, action, &fingerprint)).await
+    blocking(&state, "resolve_entry", move |core| {
+        run(core, &entry, action, &fingerprint)
+    })
+    .await
 }

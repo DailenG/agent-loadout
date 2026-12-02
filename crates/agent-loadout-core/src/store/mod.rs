@@ -46,7 +46,7 @@ use crate::model::{SCHEMA_VERSION, StoreModel, TomlDocument};
 use crate::paths::LoadoutHome;
 use crate::secrets::scanner::SecretMemory;
 
-pub use bootstrap::{bare_commit_subject, bare_refs, bare_store_id, export_store_id};
+pub use bootstrap::{bare_commit_subject, bare_refs, bare_store_id, check_bare, export_store_id};
 pub use lock::{LOCK_FILE, LOCK_TIMEOUT, StoreLock};
 pub use log::{HistoryFinding, LogEntry, LogFilter, entity_paths};
 pub use revision::Revision;
@@ -340,6 +340,54 @@ impl<'a> Store<'a> {
             client: client.to_owned(),
             secrets: Arc::new(SecretMemory::new()?),
         }))
+    }
+
+    /// [`Store::open`] without reading `loadout.toml` through the typed
+    /// model, so a store whose files are at an older schema can be opened
+    /// to migrate them (`crate::versions`). Commits made through it carry
+    /// the store id as written.
+    pub(crate) fn open_raw(
+        env: &Env,
+        fs: &'a dyn Fs,
+        home: &LoadoutHome,
+        client: &str,
+    ) -> Result<Option<Self>, CoreError> {
+        let root = home.store_dir();
+        if !fs.exists(&root.join(".git")) {
+            return Ok(None);
+        }
+        let repo = Repository::open(&root).map_err(git_error)?;
+        if repo.head().is_err() {
+            return Ok(None);
+        }
+        let path = root.join(IDENTITY_FILE);
+        let text = fs
+            .read_to_string(&path)
+            .map_err(|err| io_error("cannot read file", &path, &err))?;
+        let table: toml::Table =
+            text.trim_start_matches('\u{feff}')
+                .parse()
+                .map_err(|err: toml::de::Error| {
+                    CoreError::new(ErrorCode::ParseError, err.message().to_owned()).with_path(&path)
+                })?;
+        let identity = StoreIdentity {
+            schema: table
+                .get("schema")
+                .and_then(toml::Value::as_integer)
+                .unwrap_or(SCHEMA_VERSION),
+            store_id: table
+                .get("store_id")
+                .and_then(toml::Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            created_at: table
+                .get("created_at")
+                .and_then(toml::Value::as_datetime)
+                .copied()
+                .unwrap_or_else(|| utc_datetime(env.now())),
+            extra: toml::Table::new(),
+        };
+        Self::from_parts(env, fs, home, client, repo, identity).map(Some)
     }
 
     /// Opens the store in `home`, creating it first if needed: a git

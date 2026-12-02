@@ -641,13 +641,13 @@ pub fn op_account(core: &Core, account: Option<&str>) -> CmdResult<ChangeResult>
 #[tauri::command]
 #[specta::specta]
 pub async fn secret_providers(state: tauri::State<'_, AppState>) -> CmdResult<Vec<ProviderEntry>> {
-    blocking(&state, |core| Ok(provider_list(core))).await
+    blocking(&state, "secret_providers", |core| Ok(provider_list(core))).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn secrets_overview(state: tauri::State<'_, AppState>) -> CmdResult<SecretsOverview> {
-    blocking(&state, overview).await
+    blocking(&state, "secrets_overview", overview).await
 }
 
 #[tauri::command]
@@ -656,7 +656,7 @@ pub async fn check_secrets(
     state: tauri::State<'_, AppState>,
     aliases: Vec<String>,
 ) -> CmdResult<Vec<AliasCheck>> {
-    blocking(&state, move |core| check(core, &aliases)).await
+    blocking(&state, "check_secrets", move |core| check(core, &aliases)).await
 }
 
 #[tauri::command]
@@ -668,7 +668,7 @@ pub async fn set_secret_reference(
     scope: SecretScope,
     env_name: Option<String>,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "set_secret_reference", move |core| {
         set_reference(core, &alias, &reference, scope, env_name.as_deref())
     })
     .await
@@ -683,7 +683,7 @@ pub async fn set_secret_keyring_value(
     value: String,
     scope: SecretScope,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "set_secret_keyring_value", move |core| {
         set_keyring_value(core, &alias, &value, scope)
     })
     .await
@@ -695,7 +695,10 @@ pub async fn clear_secret_keyring_value(
     state: tauri::State<'_, AppState>,
     alias: String,
 ) -> CmdResult<bool> {
-    blocking(&state, move |core| clear_keyring_value(core, &alias)).await
+    blocking(&state, "clear_secret_keyring_value", move |core| {
+        clear_keyring_value(core, &alias)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -704,13 +707,16 @@ pub async fn set_op_service_account(
     state: tauri::State<'_, AppState>,
     token: String,
 ) -> CmdResult<()> {
-    blocking(&state, move |core| set_service_account(core, &token)).await
+    blocking(&state, "set_op_service_account", move |core| {
+        set_service_account(core, &token)
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn clear_op_service_account(state: tauri::State<'_, AppState>) -> CmdResult<bool> {
-    blocking(&state, clear_service_account).await
+    blocking(&state, "clear_op_service_account", clear_service_account).await
 }
 
 #[tauri::command]
@@ -719,7 +725,10 @@ pub async fn list_op_environment(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<OpEnvironmentNames> {
-    blocking(&state, move |core| environment_names(core, &id)).await
+    blocking(&state, "list_op_environment", move |core| {
+        environment_names(core, &id)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -730,7 +739,7 @@ pub async fn map_op_environment(
     names: Vec<String>,
     account: Option<String>,
 ) -> CmdResult<MapResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "map_op_environment", move |core| {
         map_environment(core, &id, &names, account.as_deref())
     })
     .await
@@ -742,5 +751,8 @@ pub async fn set_op_account(
     state: tauri::State<'_, AppState>,
     account: Option<String>,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| op_account(core, account.as_deref())).await
+    blocking(&state, "set_op_account", move |core| {
+        op_account(core, account.as_deref())
+    })
+    .await
 }

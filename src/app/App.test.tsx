@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { App, createQueryClient, type FeatureFlags } from "@/app/App";
+import { App, type FeatureFlags } from "@/app/App";
+import { readyQueryClient } from "@/test/appClient";
 import { THEME_STORAGE_KEY } from "@/app/components/theme";
 import { errorMessage, t } from "@/i18n/en";
 import { APP_ID, PRODUCT_NAME, type Platform, type ProjectRow } from "@/ipc/bindings";
@@ -43,7 +44,7 @@ function renderApp(options: MockTransportOptions = {}, features?: FeatureFlags) 
   const transport = createMockTransport(options);
   const user = userEvent.setup(USER_EVENT_OPTIONS);
   const view = render(
-    <App transport={transport} queryClient={createQueryClient()} features={features} />,
+    <App transport={transport} queryClient={readyQueryClient()} features={features} />,
   );
   return { transport, user, ...view };
 }

@@ -116,14 +116,25 @@ impl StatusFile {
             .unwrap_or_default()
     }
 
+    /// Writes the records. A file a newer Loadout wrote (one running at the
+    /// same time as this app, say) is left alone: it is only a cache.
     pub fn save(&self, fs: &dyn Fs, state_dir: &Path) -> Result<(), CoreError> {
+        let path = state_dir.join(STATUS_FILE);
+        if crate::versions::written_by_newer(
+            fs,
+            &path,
+            crate::versions::Format::Toml,
+            SCHEMA_VERSION,
+        ) {
+            return Ok(());
+        }
         let text = toml::to_string_pretty(self).map_err(|err| {
             CoreError::new(
                 ErrorCode::InvalidValue,
                 format!("cannot write remote status: {err}"),
             )
         })?;
-        crate::apply::write_atomic(fs, &state_dir.join(STATUS_FILE), text.as_bytes())
+        crate::apply::write_atomic(fs, &path, text.as_bytes())
     }
 
     /// Records are kept only for configured remotes.

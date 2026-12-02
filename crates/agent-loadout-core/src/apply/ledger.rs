@@ -22,7 +22,7 @@ pub const LEDGER_FILE: &str = "ledger.json";
 /// HMAC key file in `state/` (32 random bytes, user-only permissions).
 pub const LEDGER_KEY_FILE: &str = "ledger.key";
 
-const LEDGER_SCHEMA: u32 = 1;
+pub(crate) const LEDGER_SCHEMA: u32 = 1;
 const HASH_PREFIX: &str = "hmac-sha256:";
 const KEY_LEN: usize = 32;
 

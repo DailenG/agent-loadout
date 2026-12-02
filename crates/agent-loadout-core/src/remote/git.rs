@@ -711,18 +711,31 @@ pub fn pull(
             .map(|(name, _)| name.clone())
             .collect(),
     };
-    // Only a fetched head replaces the conflicts recorded for this remote.
-    let attempted = if incoming.is_some() {
+    // A head at another store version is refused before it is tagged or
+    // merged. The refusal is the remote's outcome, so the tags the fetch
+    // already moved are still reported (SPEC 9.6: never silently).
+    let refusal = incoming.as_ref().and_then(|incoming| {
+        store
+            .check_incoming(incoming, &format!("The remote \"{}\"", remote.name))
+            .err()
+    });
+    // Only a merged head replaces the conflicts recorded for this remote.
+    let attempted = if incoming.is_some() && refusal.is_none() {
         vec![remote.name.clone()]
     } else {
         Vec::new()
     };
     let mut pending = Vec::new();
     if let Some(incoming) = incoming {
-        if !store.contains(&incoming) {
-            report.tag = Some(store.create_auto_tag("pre-pull")?);
-        }
-        let outcome = store.merge_incoming(&incoming, &remote.name);
+        let outcome = match refusal {
+            Some(err) => Err(err),
+            None => {
+                if !store.contains(&incoming) {
+                    report.tag = Some(store.create_auto_tag("pre-pull")?);
+                }
+                store.merge_incoming(&incoming, &remote.name)
+            }
+        };
         if let Ok(MergeOutcome::Conflicts { base, conflicts }) = &outcome {
             pending.push(PendingMerge {
                 source: remote.name.clone(),

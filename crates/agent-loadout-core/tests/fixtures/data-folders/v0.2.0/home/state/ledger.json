@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "kind": "mcp_entry",
+      "client": "claude-code",
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.claude.json",
+      "container": "/mcpServers",
+      "key": "everything",
+      "server_id": "everything",
+      "origin": "created",
+      "written_hash": "hmac-sha256:97e2cb08bf8ad3256e25a9dafd16f6eaf124f39914d105ccb51698ba9c3bb1db",
+      "written_at": "2026-12-02T09:31:45Z",
+      "store_commit": "8cfec48"
+    },
+    {
+      "kind": "mcp_entry",
+      "client": "cursor",
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.cursor\\mcp.json",
+      "container": "/mcpServers",
+      "key": "everything",
+      "server_id": "everything",
+      "origin": "created",
+      "written_hash": "hmac-sha256:97e2cb08bf8ad3256e25a9dafd16f6eaf124f39914d105ccb51698ba9c3bb1db",
+      "written_at": "2026-12-02T09:31:45Z",
+      "store_commit": "8cfec48"
+    },
+    {
+      "kind": "mcp_entry",
+      "client": "claude-code",
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.claude.json",
+      "container": "/mcpServers",
+      "key": "remote-api",
+      "server_id": "remote-api",
+      "origin": "created",
+      "written_hash": "hmac-sha256:d4a5249bff6daf9878ed356c203febe0b74c166b741e1c85efc4cbeec600237d",
+      "written_at": "2026-12-02T09:31:45Z",
+      "store_commit": "54fee2a"
+    },
+    {
+      "kind": "mcp_entry",
+      "client": "claude-code",
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.claude.json",
+      "container": "/mcpServers",
+      "key": "with-secret",
+      "server_id": "with-secret",
+      "origin": "created",
+      "written_hash": "hmac-sha256:a27b24a0e1870d3df68ad5e0f66446e348eb8724174137be7b9b18847de49987",
+      "written_at": "2026-12-02T09:31:45Z",
+      "store_commit": "1c3264d",
+      "delivery": "env"
+    }
+  ],
+  "skill_links": [
+    {
+      "client": "claude-code",
+      "kind": "skill_link",
+      "method": "copy",
+      "path": "@ROOT@\\profile\\.claude\\skills\\demo",
+      "scope": "user",
+      "skill_id": "demo",
+      "target": "@ROOT@\\home\\store\\skills\\demo",
+      "written_at": "2026-12-02T09:31:46Z",
+      "written_hash": "sha256:cd76202ba4f22e706cb980f25908b9cb89472b1dc510946e78dc6f985cc92ab3"
+    }
+  ]
+}

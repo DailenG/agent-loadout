@@ -23,7 +23,7 @@ use agent_loadout_core::model::applied::Scope as TargetScope;
 use agent_loadout_core::model::clients::ClientSelection;
 use agent_loadout_core::model::ids::{self, IdKind};
 use agent_loadout_core::model::server::{
-    Delivery, DeliveryMode, Enable, Meta, Server, ServerFields, ToolFilter, Transport,
+    Delivery, DeliveryMode, Meta, Server, ServerFields, ToolFilter, Transport,
 };
 use agent_loadout_core::secrets::catalog::Catalog;
 use agent_loadout_core::secrets::delivery::Sharing;
@@ -33,6 +33,7 @@ use agent_loadout_core::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::diagnostics::logged;
 use super::{
     AppState, ChangeResult, CmdResult, Core, IpcError, NO_REGISTRY, ReadOnly, blocking, errors,
     read_only_of,
@@ -716,23 +717,8 @@ pub(super) fn apply_draft(server: &mut Server, draft: &ServerDraft) -> Result<()
         }),
         None => None,
     };
-    set_clients(server, &draft.clients);
+    server.set_clients(draft.clients.to_selection());
     Ok(())
-}
-
-fn set_clients(server: &mut Server, choice: &ClientChoice) {
-    let selection = choice.to_selection();
-    server.enable = match (server.enable.take(), selection) {
-        (Some(mut enable), selection) => {
-            enable.clients = selection;
-            (enable.clients.is_some() || !enable.extra.is_empty()).then_some(enable)
-        }
-        (None, Some(selection)) => Some(Enable {
-            clients: Some(selection),
-            ..Enable::default()
-        }),
-        (None, None) => None,
-    };
 }
 
 fn validated(server: &Server) -> Result<(), CoreError> {
@@ -933,8 +919,7 @@ pub fn set_clients_for(core: &Core, id: &str, choice: &ClientChoice) -> CmdResul
             }
         }
     }
-    let choice = &choice;
-    set_clients(doc.value_mut(), choice);
+    doc.value_mut().set_clients(choice.to_selection());
     validated(doc.value())?;
     let text = doc.to_text()?;
     drop(store);
@@ -1133,13 +1118,13 @@ pub fn secret_aliases(core: &Core) -> CmdResult<Vec<String>> {
 #[tauri::command]
 #[specta::specta]
 pub async fn list_servers(state: tauri::State<'_, AppState>) -> CmdResult<ServerList> {
-    blocking(&state, list).await
+    blocking(&state, "list_servers", list).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn get_server(state: tauri::State<'_, AppState>, id: String) -> CmdResult<ServerDetail> {
-    blocking(&state, move |core| get(core, &id)).await
+    blocking(&state, "get_server", move |core| get(core, &id)).await
 }
 
 #[tauri::command]
@@ -1149,7 +1134,10 @@ pub async fn save_server(
     draft: ServerDraft,
     create: bool,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| save(core, &draft, create)).await
+    blocking(&state, "save_server", move |core| {
+        save(core, &draft, create)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1159,21 +1147,31 @@ pub async fn save_server_toml(
     id: String,
     text: String,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| save_toml(core, &id, &text)).await
+    blocking(&state, "save_server_toml", move |core| {
+        save_toml(core, &id, &text)
+    })
+    .await
 }
 
 /// The Form's fields written into the TOML tab's text (tab switch).
 #[tauri::command]
 #[specta::specta]
 pub async fn server_draft_to_toml(draft: ServerDraft, text: String) -> CmdResult<String> {
-    draft_to_toml(&draft, &text)
+    logged("server_draft_to_toml", async move {
+        draft_to_toml(&draft, &text)
+    })
+    .await
 }
 
 /// The TOML tab's text read into the Form (tab switch).
 #[tauri::command]
 #[specta::specta]
 pub async fn server_toml_to_draft(id: String, text: String) -> CmdResult<ServerDraft> {
-    toml_to_draft(&id, &text)
+    logged(
+        "server_toml_to_draft",
+        async move { toml_to_draft(&id, &text) },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -1182,7 +1180,7 @@ pub async fn remove_servers(
     state: tauri::State<'_, AppState>,
     ids: Vec<String>,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| remove(core, &ids)).await
+    blocking(&state, "remove_servers", move |core| remove(core, &ids)).await
 }
 
 #[tauri::command]
@@ -1192,7 +1190,10 @@ pub async fn set_server_clients(
     id: String,
     clients: ClientChoice,
 ) -> CmdResult<ChangeResult> {
-    blocking(&state, move |core| set_clients_for(core, &id, &clients)).await
+    blocking(&state, "set_server_clients", move |core| {
+        set_clients_for(core, &id, &clients)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1201,7 +1202,7 @@ pub async fn preview_server(
     state: tauri::State<'_, AppState>,
     draft: ServerDraft,
 ) -> CmdResult<Vec<ClientPreview>> {
-    blocking(&state, move |core| preview(core, &draft)).await
+    blocking(&state, "preview_server", move |core| preview(core, &draft)).await
 }
 
 #[tauri::command]
@@ -1210,11 +1211,11 @@ pub async fn convert_snippet(
     state: tauri::State<'_, AppState>,
     text: String,
 ) -> CmdResult<Vec<ConvertedServer>> {
-    blocking(&state, move |core| convert(core, &text)).await
+    blocking(&state, "convert_snippet", move |core| convert(core, &text)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn list_secret_aliases(state: tauri::State<'_, AppState>) -> CmdResult<Vec<String>> {
-    blocking(&state, secret_aliases).await
+    blocking(&state, "list_secret_aliases", secret_aliases).await
 }

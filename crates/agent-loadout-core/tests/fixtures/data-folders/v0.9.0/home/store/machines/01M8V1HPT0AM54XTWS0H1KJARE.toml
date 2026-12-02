@@ -1,0 +1,7 @@
+schema = 1
+machine_id = "01M8V1HPT0AM54XTWS0H1KJARE"
+label = "fixture-host"
+os = "windows"
+
+[projects.project-7vnn]
+path = '@ROOT@\project'

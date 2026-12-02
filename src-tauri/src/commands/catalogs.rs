@@ -22,9 +22,12 @@ use agent_loadout_core::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use super::diagnostics::logged;
 use super::mcp_source::{self, McpSourceReview};
 use super::skills::{self, SkillInstallReview};
-use super::{AppState, CmdResult, Core, IpcError, NO_REGISTRY, blocking, scrub, scrubbed};
+use super::{
+    AppState, CmdResult, Core, IpcError, NO_REGISTRY, blocking, run_blocking, scrub, scrubbed,
+};
 
 static RUNNER: SystemRunner = SystemRunner {
     idle_timeout: IDLE_TIMEOUT,
@@ -629,7 +632,7 @@ fn openable(url: &str) -> Option<String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn catalogs_overview(state: tauri::State<'_, AppState>) -> CmdResult<CatalogsOverview> {
-    blocking(&state, overview).await
+    blocking(&state, "catalogs_overview", overview).await
 }
 
 #[tauri::command]
@@ -638,7 +641,10 @@ pub async fn set_online_catalogs(
     state: tauri::State<'_, AppState>,
     on: bool,
 ) -> CmdResult<CatalogsOverview> {
-    blocking(&state, move |core| set_online(core, on)).await
+    blocking(&state, "set_online_catalogs", move |core| {
+        set_online(core, on)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -651,7 +657,7 @@ pub async fn add_catalog(
     git_ref: Option<String>,
     title: Option<String>,
 ) -> CmdResult<CatalogsOverview> {
-    blocking(&state, move |core| {
+    blocking(&state, "add_catalog", move |core| {
         add(core, kind, &url, id, git_ref, title)
     })
     .await
@@ -663,7 +669,7 @@ pub async fn remove_catalog(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<CatalogsOverview> {
-    blocking(&state, move |core| remove(core, &id)).await
+    blocking(&state, "remove_catalog", move |core| remove(core, &id)).await
 }
 
 #[tauri::command]
@@ -673,7 +679,10 @@ pub async fn set_catalog_enabled(
     id: String,
     enabled: bool,
 ) -> CmdResult<CatalogsOverview> {
-    blocking(&state, move |core| set_enabled(core, &id, enabled)).await
+    blocking(&state, "set_catalog_enabled", move |core| {
+        set_enabled(core, &id, enabled)
+    })
+    .await
 }
 
 /// Searches one catalog: call once per catalog so each renders when it
@@ -686,7 +695,7 @@ pub async fn search_catalog(
     query: String,
     cursor: Option<String>,
 ) -> CmdResult<CatalogResults> {
-    blocking(&state, move |core| {
+    blocking(&state, "search_catalog", move |core| {
         search(core, &catalog, &query, cursor.as_deref())
     })
     .await
@@ -699,7 +708,10 @@ pub async fn show_catalog_entry(
     catalog: String,
     entry: String,
 ) -> CmdResult<CatalogEntryDetail> {
-    blocking(&state, move |core| show(core, &catalog, &entry)).await
+    blocking(&state, "show_catalog_entry", move |core| {
+        show(core, &catalog, &entry)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -708,7 +720,10 @@ pub async fn refresh_catalog(
     state: tauri::State<'_, AppState>,
     catalog: String,
 ) -> CmdResult<CatalogResults> {
-    blocking(&state, move |core| refresh(core, &catalog)).await
+    blocking(&state, "refresh_catalog", move |core| {
+        refresh(core, &catalog)
+    })
+    .await
 }
 
 /// The M41 review of a catalog's MCP entry; save it with
@@ -721,12 +736,15 @@ pub async fn review_catalog_mcp(
     entry: String,
     version: Option<String>,
 ) -> CmdResult<McpSourceReview> {
-    let (resolved, mut review) = blocking(&state, move |core| {
-        review_mcp(core, &catalog, &entry, version)
+    logged("review_catalog_mcp", async move {
+        let (resolved, mut review) = run_blocking(&state, move |core| {
+            review_mcp(core, &catalog, &entry, version)
+        })
+        .await?;
+        review.token = mcp_source::remember_resolved(resolved);
+        Ok(review)
     })
-    .await?;
-    review.token = mcp_source::remember_resolved(resolved);
-    Ok(review)
+    .await
 }
 
 /// The git skill install review of a catalog's skill entry (or one skill
@@ -740,11 +758,14 @@ pub async fn review_catalog_skill(
     entry: String,
     skill: Option<String>,
 ) -> CmdResult<SkillInstallReview> {
-    let (prepared, review) = blocking(&state, move |core| {
-        review_skill(core, &catalog, &entry, skill)
+    logged("review_catalog_skill", async move {
+        let (prepared, review) = run_blocking(&state, move |core| {
+            review_skill(core, &catalog, &entry, skill)
+        })
+        .await?;
+        Ok(skills::remember_review(&state, prepared, review))
     })
-    .await?;
-    Ok(skills::remember_review(&state, prepared, review))
+    .await
 }
 
 /// Opens an entry's repository or website, or the catalog's own page, in
@@ -758,7 +779,7 @@ pub async fn open_catalog_link(
     entry: Option<String>,
     link: CatalogLink,
 ) -> CmdResult<()> {
-    blocking(&state, move |core| {
+    blocking(&state, "open_catalog_link", move |core| {
         let url = link_of(core, &catalog, entry.as_deref(), link)?;
         super::tools::os_open(OsStr::new(&url)).map_err(IpcError::from)
     })

@@ -133,6 +133,7 @@ fn app_state() -> AppState {
         picked: Mutex::new(HashMap::new()),
         reviews: Mutex::new(Reviews::default()),
         scanner: ScannerState::default(),
+        newer: None,
     }
 }
 

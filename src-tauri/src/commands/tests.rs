@@ -631,14 +631,6 @@ fn help_pages_come_from_the_fixed_table() {
         .collect();
     assert_eq!(anchor, slug);
     assert_eq!(
-        tools::help_page("snyk_terms").unwrap(),
-        "https://github.com/snyk/agent-scan/blob/v0.7.1/TERMS.md"
-    );
-    assert_eq!(
-        tools::help_page("snyk_privacy").unwrap(),
-        "https://snyk.io/policies/privacy/"
-    );
-    assert_eq!(
         tools::help_page("skillspector").unwrap(),
         "https://github.com/NVIDIA/SkillSpector/tree/v2.13.7"
     );

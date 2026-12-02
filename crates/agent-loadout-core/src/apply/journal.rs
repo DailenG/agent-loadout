@@ -19,7 +19,7 @@ pub const JOURNAL_DIR: &str = "journal";
 pub const APPLIES_DIR: &str = "applies";
 /// Finished runs kept in [`APPLIES_DIR`].
 const KEEP_APPLIES: usize = 200;
-const JOURNAL_SCHEMA: u32 = 1;
+pub(crate) const JOURNAL_SCHEMA: u32 = 1;
 
 /// One apply run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

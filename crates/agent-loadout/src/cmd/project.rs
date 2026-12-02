@@ -589,7 +589,7 @@ fn overlay(ctx: &Context) -> Result<Option<MachineOverlay>, CoreError> {
 
 /// The project folder of `path`: the nearest folder at or above it holding
 /// a manifest, spelled as this machine's overlay records it.
-fn project_root(ctx: &Context, path: &Path) -> Result<PathBuf, CoreError> {
+pub(super) fn project_root(ctx: &Context, path: &Path) -> Result<PathBuf, CoreError> {
     let folder = folder(Some(path))?;
     let store: Option<Store<'_>> = ctx.open_store()?;
     projects::project_root(store.as_ref(), &ctx.apply_env(), &folder)

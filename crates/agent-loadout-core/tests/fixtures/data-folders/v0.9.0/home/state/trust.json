@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "projects": [
+    {
+      "id": "project-7vnn",
+      "path": "@ROOT@\\project",
+      "hash": "sha256:b2b629cb0250cec1bfe68ba4745644c5b90abbb309cc5eb26d8061e69bf1aea4"
+    }
+  ]
+}

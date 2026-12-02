@@ -27,6 +27,7 @@ import { importQueryKeys, NOTICE_STALE_MS, storeQueryKeys } from "@/app/apply/ch
 import { useDriftTriggers } from "@/app/apply/driftTriggers";
 import { PendingChangesPill } from "@/app/apply/PendingChangesPill";
 import { AppTooltip } from "@/app/components/AppTooltip";
+import { CopyDiagnosticReportItem } from "@/app/components/DiagnosticReport";
 import { EmptyPage } from "@/app/components/EmptyPage";
 import { HeaderToolbarProvider } from "@/app/components/HeaderSlots";
 import { NotificationProvider, useNotifications } from "@/app/components/notifications";
@@ -41,7 +42,7 @@ import { useStartupUpdateCheck } from "@/app/routes/settings/updates/UpdatesSect
 import { ActiveScopeProvider } from "@/app/scope/ActiveScope";
 import { ScopeSwitcher } from "@/app/scope/ScopeSwitcher";
 import { dataHomeSourceLabels, errorMessage, platformLabels, t, type MessageKey } from "@/i18n/en";
-import { APP_ID, PRODUCT_NAME, REPO } from "@/ipc/bindings";
+import { APP_ID, PRODUCT_NAME, REPO, type NewerSchema } from "@/ipc/bindings";
 import {
   IpcFailure,
   TransportContext,
@@ -194,6 +195,7 @@ const routes: RouteDefinition[] = [
 export const queryKeys = {
   appInfo: ["app_info"],
   dataHome: ["data_home"],
+  dataFolderCheck: ["data_folder_check"],
 } as const;
 
 export function createQueryClient() {
@@ -237,6 +239,18 @@ function useDataHome() {
   return useQuery({
     queryKey: queryKeys.dataHome,
     queryFn: async () => unwrap(await commands.dataHome()),
+  });
+}
+
+/** A data folder a newer Loadout wrote (M56), found at startup; `null` when the folder can be used. */
+function useNewerData() {
+  const { commands } = useTransport();
+  return useQuery({
+    queryKey: queryKeys.dataFolderCheck,
+    queryFn: async () => unwrap(await commands.dataFolderCheck()),
+    staleTime: Infinity,
+    // Any other failure is the core's, and every view reports it.
+    meta: { inlineError: true },
   });
 }
 
@@ -687,6 +701,9 @@ function AboutPage() {
         />
         <SettingsItem readonly label={t("about.dataHome.label")} description={dataHomeText} />
       </SettingsGroup>
+      <SettingsGroup title={t("about.group.help")}>
+        <CopyDiagnosticReportItem />
+      </SettingsGroup>
     </div>
   );
 }
@@ -776,6 +793,46 @@ function useQueryErrorToasts() {
       }),
     [notify, queryClient],
   );
+}
+
+/**
+ * The whole window when the data folder was written by a newer Loadout (M56): the route error panel's card with
+ * the versions and the first newer file, and nothing else (every command fails until Loadout is updated).
+ */
+function NewerDataScreen(props: { newer: NewerSchema }) {
+  const { newer } = props;
+  const platform = useAppInfo().data?.platform;
+  const hasTopbar = platform === "windows" || platform === "macos";
+  return (
+    <div className="app-blocked">
+      {hasTopbar ? (
+        <div className="window-topbar window-topbar--windows">
+          <div className="window-topbar__drag-region" data-tauri-drag-region aria-hidden="true" />
+          {platform === "windows" ? <WindowsWindowControls /> : null}
+        </div>
+      ) : null}
+      <main className="app-blocked__body">
+        <div className="panel-card empty-state" role="alert">
+          <h1>{t("app.newerData.title")}</h1>
+          <p>{t("app.newerData.message", { found: newer.found, supported: newer.supported })}</p>
+          <p>{t("app.newerData.file", { file: newer.file })}</p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/**
+ * The shell, or the blocking screen of a data folder a newer Loadout wrote. Nothing renders until the check
+ * settles, so no view mounts, queries or toasts against a folder that turns out to be blocked. A failed check
+ * shows the shell, whose views report the core's error.
+ */
+function AppGate(props: { features: FeatureFlags }) {
+  const check = useNewerData();
+  if (check.isPending) {
+    return null;
+  }
+  return check.data ? <NewerDataScreen newer={check.data} /> : <AppContent features={props.features} />;
 }
 
 function AppContent(props: { features: FeatureFlags }) {
@@ -979,7 +1036,7 @@ export function App({ transport, queryClient, features = DEFAULT_FEATURES }: App
       <QueryClientProvider client={client}>
         <NotificationProvider>
           <ActiveScopeProvider>
-            <AppContent features={features} />
+            <AppGate features={features} />
           </ActiveScopeProvider>
           <AppTooltip />
         </NotificationProvider>

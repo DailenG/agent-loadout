@@ -13,12 +13,14 @@ use std::sync::Mutex;
 
 use tauri::utils::config::BundleType;
 
+use agent_loadout_core::diagnostics::log;
 use agent_loadout_core::error::{CoreError, ErrorCode};
 use agent_loadout_core::local_settings::LocalSettings;
 use serde::Serialize;
 use specta::Type;
 
-use super::{AppState, CmdResult, Core, IpcError, blocking};
+use super::diagnostics::logged;
+use super::{AppState, CmdResult, Core, IpcError, blocking, run_blocking};
 
 /// Whether this process runs with the updater plugin: a build configured
 /// for it, packaged as the NSIS installer or the AppImage. `bundle` is
@@ -114,7 +116,10 @@ pub async fn updater_status(
     updates: tauri::State<'_, Updates>,
 ) -> CmdResult<UpdaterStatus> {
     let available = updates.available;
-    blocking(&state, move |core| status(core, available)).await
+    blocking(&state, "updater_status", move |core| {
+        status(core, available)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -125,7 +130,10 @@ pub async fn set_check_for_updates(
     enabled: bool,
 ) -> CmdResult<UpdaterStatus> {
     let available = updates.available;
-    blocking(&state, move |core| set_enabled(core, available, enabled)).await
+    blocking(&state, "set_check_for_updates", move |core| {
+        set_enabled(core, available, enabled)
+    })
+    .await
 }
 
 /// Asks the update feed for a newer release. `None` when this is the
@@ -137,28 +145,50 @@ pub async fn check_for_update(
     state: tauri::State<'_, AppState>,
     updates: tauri::State<'_, Updates>,
 ) -> CmdResult<Option<UpdateOffer>> {
-    use tauri_plugin_updater::UpdaterExt;
+    logged("check_for_update", async move {
+        use tauri_plugin_updater::UpdaterExt;
 
-    let available = updates.available;
-    let current = blocking(&state, move |core| status(core, available)).await?;
-    ensure_may_check(current)?;
-    let updater = app
-        .updater()
-        .map_err(|err| failed(format!("updater: {err}")))?;
-    let found = updater
-        .check()
-        .await
-        .map_err(|err| failed(format!("update check: {err}")))?;
-    let offer = found.as_ref().map(|update| UpdateOffer {
-        version: update.version.clone(),
-        current_version: update.current_version.clone(),
-        notes: update.body.clone(),
-    });
-    *updates
-        .pending
-        .lock()
-        .unwrap_or_else(|err| err.into_inner()) = found;
-    Ok(offer)
+        let available = updates.available;
+        let current = run_blocking(&state, move |core| status(core, available)).await?;
+        ensure_may_check(current)?;
+        let updater = app
+            .updater()
+            .map_err(|err| failed(format!("updater: {err}")))?;
+        let checked = updater
+            .check()
+            .await
+            .map_err(|err| failed(format!("update check: {err}")));
+        // SPEC 4.5: whether a release was found, never the feed's address.
+        match &checked {
+            Ok(found) => log::event(
+                "update.check",
+                &[(
+                    "outcome",
+                    &if found.is_some() {
+                        "available"
+                    } else {
+                        "current"
+                    },
+                )],
+            ),
+            Err(err) => log::event(
+                "update.check",
+                &[("outcome", &"error"), ("code", &err.code.as_str())],
+            ),
+        }
+        let found = checked?;
+        let offer = found.as_ref().map(|update| UpdateOffer {
+            version: update.version.clone(),
+            current_version: update.current_version.clone(),
+            notes: update.body.clone(),
+        });
+        *updates
+            .pending
+            .lock()
+            .unwrap_or_else(|err| err.into_inner()) = found;
+        Ok(offer)
+    })
+    .await
 }
 
 /// Downloads the update the last check found, verifies its signature
@@ -170,17 +200,20 @@ pub async fn install_update(
     app: tauri::AppHandle,
     updates: tauri::State<'_, Updates>,
 ) -> CmdResult<()> {
-    let update = updates
-        .pending
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .take()
-        .ok_or_else(|| failed("no update is pending; check for updates first"))?;
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|err| failed(format!("update install: {err}")))?;
-    app.restart();
+    logged("install_update", async move {
+        let update = updates
+            .pending
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .take()
+            .ok_or_else(|| failed("no update is pending; check for updates first"))?;
+        update
+            .download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(|err| failed(format!("update install: {err}")))?;
+        app.restart();
+    })
+    .await
 }
 
 #[cfg(test)]

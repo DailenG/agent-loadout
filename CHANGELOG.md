@@ -8,6 +8,56 @@ is tracked in [issues](https://github.com/DailenG/agent-loadout/issues).
 
 ## [Unreleased]
 
+### Added
+
+- Data folders written by a newer Loadout are refused, and older ones are
+  upgraded (M56). Before any command (and once when the app starts),
+  Loadout checks the `schema` number of every store and state file. If a
+  newer version wrote one, every command fails with `unsupported_schema`
+  ("This data folder was written by a newer Loadout (schema N; this version
+  reads up to M). Update Loadout."), the app shows only that message, and
+  nothing in the folder is changed. A pull or `restore --from` from a
+  machine that pushed with a newer version is refused the same way, without
+  touching your store. Files written by an older version are upgraded on
+  first run under the store lock: store files in one commit, state files
+  rewritten with a copy kept in `backups/schema/`. No file format changed
+  in this release, so nothing is upgraded yet; data folders written by
+  0.2.0 and 0.9.0 are kept as test fixtures so every later version keeps
+  opening them.
+- A local log file and a diagnostic report (M55). The CLI and the app now
+  write `<LOADOUT_HOME>/logs/loadout.log`: one redacted line per command or
+  app action (name, duration, outcome, error code), apply run, store
+  commit, network request (host only), catalog search (only the length of
+  the search words), scanner run and update check. It never holds secret
+  values, environment values, header values, file contents or full paths,
+  is capped at 1 MB with two older files kept, stays on this computer, and
+  `LOADOUT_LOG=off` turns it off. `loadout doctor --report` prints a
+  redacted Markdown report to attach to a bug report (versions, data file
+  sizes, client detection, counts, scanner and catalog status, recent
+  error codes and log lines); the app's **Copy diagnostic report** (About
+  page, Settings > Diagnostics) copies the same report to the clipboard.
+  Nothing is sent anywhere.
+- `loadout server enable <ID> --client C...` and `loadout server disable
+  <ID> --client C...` turn a server on or off for clients, as the app's
+  client pills do (M54). With `--project PATH` they edit that project's
+  private `project.local.toml`, or with `--shared` its `project.toml`. An
+  unknown client id is a usage error that lists the valid ids.
+- `loadout server edit <ID>` changes a server's command (after `--`),
+  `--url`, `--transport`, `--env`, `--header`, `--cwd`, `--display-name`,
+  `--description` and `--tag`, and removes variables, headers or the
+  working directory with `--unset-env`, `--unset-header` and
+  `--clear-cwd` (M54). The rest of the file, comments included, stays. A
+  value that looks like a secret is refused, as for `server add`.
+- `loadout completions <SHELL>` prints a shell completion script for bash,
+  zsh, fish, PowerShell or elvish (M54).
+
+### Removed
+
+- The code of Snyk Agent Scan, disabled since 0.7.1, is gone (M54), with
+  the hidden `loadout scanner install` and `loadout scanner token`.
+  Nothing else changes: `loadout scanner remove` still deletes a
+  Snyk Agent Scan install left by Loadout 0.7.0 and its settings.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added

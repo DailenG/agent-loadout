@@ -1,7 +1,7 @@
-//! Verified downloads of a pinned tool from a GitHub release (#27, M52):
-//! the plumbing Snyk Agent Scan's install ([`super::snyk::Tool::install`])
-//! and SkillSpector's private uv ([`super::skillspector::uv::PrivateUv`])
-//! share. https only, from [`DOWNLOAD_HOSTS`] only, redirects followed one
+//! Verified downloads of a pinned tool from a GitHub release (M52): the
+//! plumbing of SkillSpector's private uv
+//! ([`super::skillspector::uv::PrivateUv`]). https only, from
+//! [`DOWNLOAD_HOSTS`] only, redirects followed one
 //! at a time, the proxy from the injected [`Env`]; what is fetched is
 //! counted and hashed ([`Hashing`]) so the caller can check it against the
 //! SHA-256 compiled into Loadout.
@@ -12,7 +12,7 @@
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
@@ -123,7 +123,24 @@ pub fn check_download_url(url: &str) -> Result<url::Url, CoreError> {
 }
 
 impl Download for UreqDownload {
+    /// [`UreqDownload::download`], logged with the host only (SPEC 4.5).
     fn fetch(
+        &self,
+        url: &str,
+        out: &mut dyn Write,
+        max: u64,
+        progress: &mut dyn FnMut(u64, u64),
+        cancel: Option<&AtomicBool>,
+    ) -> Result<u64, CoreError> {
+        let started = Instant::now();
+        let result = self.download(url, out, max, progress, cancel);
+        crate::diagnostics::log::http("download", url, result.as_ref().map(|_| 200), started);
+        result
+    }
+}
+
+impl UreqDownload {
+    fn download(
         &self,
         url: &str,
         out: &mut dyn Write,

@@ -647,6 +647,8 @@ impl Store<'_> {
 /// each source, local only (never in the store), so a sync tool never
 /// loops on them.
 pub const MERGE_STATE: &str = "MERGE_STATE.json";
+/// Version of [`MERGE_STATE`].
+pub(crate) const MERGE_STATE_SCHEMA: u32 = 1;
 
 /// One incoming head that did not merge.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -697,7 +699,8 @@ pub fn read_merge_state(fs: &dyn Fs, state_dir: &Path) -> Vec<PendingMerge> {
 /// Records the outcome of merging from the sources in `attempted`: their
 /// earlier entries are replaced by `pending` (the ones that conflicted
 /// this time); entries of other sources stay. The file is removed when no
-/// entry is left.
+/// entry is left. A file a newer Loadout wrote is left alone (neither
+/// rewritten nor removed).
 pub fn write_merge_state(
     fs: &dyn Fs,
     state_dir: &Path,
@@ -705,6 +708,14 @@ pub fn write_merge_state(
     pending: &[PendingMerge],
 ) -> Result<(), CoreError> {
     let path = state_dir.join("merge").join(MERGE_STATE);
+    if crate::versions::written_by_newer(
+        fs,
+        &path,
+        crate::versions::Format::Json,
+        i64::from(MERGE_STATE_SCHEMA),
+    ) {
+        return Ok(());
+    }
     let mut merges = read_merge_state(fs, state_dir);
     merges.retain(|merge| !attempted.contains(&merge.source));
     merges.extend(pending.iter().cloned());
@@ -716,7 +727,7 @@ pub fn write_merge_state(
         return Ok(());
     }
     let text = serde_json::to_string_pretty(&serde_json::json!({
-        "schema": 1,
+        "schema": MERGE_STATE_SCHEMA,
         "merges": merges,
     }))
     .expect("merge state serializes");

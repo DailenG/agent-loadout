@@ -171,7 +171,7 @@ pub fn add_discovered(core: &Core, ids: &[String]) -> CmdResult<DiscoveredProjec
 #[tauri::command]
 #[specta::specta]
 pub async fn discover_projects(state: tauri::State<'_, AppState>) -> CmdResult<ProjectDiscovery> {
-    blocking(&state, discover_list).await
+    blocking(&state, "discover_projects", discover_list).await
 }
 
 #[tauri::command]
@@ -180,5 +180,8 @@ pub async fn add_discovered_projects(
     state: tauri::State<'_, AppState>,
     ids: Vec<String>,
 ) -> CmdResult<DiscoveredProjectsAdded> {
-    blocking(&state, move |core| add_discovered(core, &ids)).await
+    blocking(&state, "add_discovered_projects", move |core| {
+        add_discovered(core, &ids)
+    })
+    .await
 }

@@ -24,6 +24,12 @@ pub trait Fs: Send + Sync {
     /// The bytes of a file.
     fn read(&self, path: &Path) -> io::Result<Vec<u8>>;
 
+    /// The size of a file in bytes. The default reads the file; real file
+    /// systems answer from its metadata.
+    fn file_size(&self, path: &Path) -> io::Result<u64> {
+        self.read(path).map(|bytes| bytes.len() as u64)
+    }
+
     fn write(&self, path: &Path, contents: &[u8]) -> io::Result<()>;
 
     /// Creates `path`, which must not exist, writes `contents` and flushes
@@ -130,6 +136,10 @@ impl Fs for RealFs {
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         std::fs::read(long(path))
+    }
+
+    fn file_size(&self, path: &Path) -> io::Result<u64> {
+        std::fs::metadata(long(path)).map(|meta| meta.len())
     }
 
     fn write(&self, path: &Path, contents: &[u8]) -> io::Result<()> {

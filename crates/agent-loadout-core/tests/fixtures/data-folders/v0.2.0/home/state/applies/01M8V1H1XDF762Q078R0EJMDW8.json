@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "apply_id": "01M8V1H1XDF762Q078R0EJMDW8",
+  "trigger": "instant",
+  "started_at": "2026-12-02T09:31:46Z",
+  "finished": true,
+  "outcome": "ok",
+  "files": [
+    {
+      "clients": [
+        "claude-code"
+      ],
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.claude.json",
+      "outcome": "ok",
+      "create": 0,
+      "update": 0,
+      "remove": 0,
+      "disable": 0,
+      "written": false
+    },
+    {
+      "clients": [
+        "cursor"
+      ],
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.cursor\\mcp.json",
+      "outcome": "ok",
+      "create": 0,
+      "update": 0,
+      "remove": 0,
+      "disable": 0,
+      "written": false
+    }
+  ]
+}

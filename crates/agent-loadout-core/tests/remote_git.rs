@@ -703,3 +703,100 @@ fn create_private_repository_calls_gh_on_the_stub() {
             .any(|c| c.starts_with("repo create other"))
     );
 }
+
+/// M56: a remote head a newer Loadout pushed is refused as the remote's
+/// outcome, so the tags the fetch moved are still reported (SPEC 9.6), and
+/// HEAD, the working tree and the merge state stay as they were.
+#[test]
+fn a_newer_remote_head_is_refused_and_moved_tags_are_still_reported() {
+    let Some(world) =
+        World::new("a_newer_remote_head_is_refused_and_moved_tags_are_still_reported")
+    else {
+        return;
+    };
+    let runner = Recording::new();
+    let remote = world.remote(GitAuth::System);
+    let cli = GitCli {
+        git: world.git.clone(),
+        runner: &runner,
+        helper: None,
+    };
+    let a = world.machine("desk-a");
+    let store_a = world.store(&a);
+    edit(&store_a, "x", "servers/x.toml", server("x", "x-mcp"));
+    store_a
+        .create_user_tag("release", &store_a.head().unwrap(), None)
+        .unwrap();
+    git::push(&store_a, &cli, &remote, &mut |_| {}).unwrap();
+    let b = world.machine("desk-b");
+    let (head, tags) = bare_refs(&world.bare).unwrap();
+    let store_b = Store::init_from_bare(
+        &b.env,
+        &world.fs,
+        &b.home,
+        CLIENT,
+        &world.bare,
+        &head,
+        &tags,
+    )
+    .unwrap();
+
+    // A newer Loadout pushes a store file at schema 2 and moves the tag.
+    let bare = git2::Repository::open_bare(&world.bare).unwrap();
+    let parent = bare
+        .find_reference("refs/heads/main")
+        .unwrap()
+        .peel_to_commit()
+        .unwrap();
+    let blob = bare.blob(b"schema = 2\nid = \"newer\"\n").unwrap();
+    let servers = parent.tree().unwrap().get_name("servers").unwrap().id();
+    let mut servers = bare
+        .treebuilder(Some(&bare.find_tree(servers).unwrap()))
+        .unwrap();
+    servers.insert("newer.toml", blob, 0o100_644).unwrap();
+    let servers = servers.write().unwrap();
+    let mut root = bare.treebuilder(Some(&parent.tree().unwrap())).unwrap();
+    root.insert("servers", servers, 0o040_000).unwrap();
+    let tree = bare.find_tree(root.write().unwrap()).unwrap();
+    let signature = git2::Signature::new(
+        "loadout newer",
+        "newer@loadout.invalid",
+        &git2::Time::new(1_800_000_000, 0),
+    )
+    .unwrap();
+    let commit = bare
+        .commit(
+            Some("refs/heads/main"),
+            &signature,
+            &signature,
+            "server: add newer",
+            &tree,
+            &[&parent],
+        )
+        .unwrap();
+    bare.reference(
+        "refs/tags/release",
+        commit,
+        true,
+        "moved by a newer Loadout",
+    )
+    .unwrap();
+
+    let head_before = store_b.head().unwrap();
+    let worktree_before = store_b.worktree_changes().unwrap();
+    let pulled = git::pull(&store_b, &cli, &remote, &mut |_| {}).unwrap();
+    assert_eq!(pulled.tags_moved, ["release"]);
+    assert_eq!(pulled.tag, None);
+    assert_eq!(pulled.head_after, head_before);
+    let err = pulled.siblings[0].outcome.clone().unwrap_err();
+    assert_eq!(err.code(), ErrorCode::UnsupportedSchema);
+    assert!(
+        err.message()
+            .starts_with("The remote \"origin\" holds data written by a newer Loadout (schema 2"),
+        "{err}"
+    );
+    assert_eq!(store_b.head().unwrap(), head_before);
+    assert_eq!(store_b.worktree_changes().unwrap(), worktree_before);
+    assert!(!b.home.store_dir().join("servers/newer.toml").exists());
+    assert!(!b.home.state_dir().join("merge").exists());
+}

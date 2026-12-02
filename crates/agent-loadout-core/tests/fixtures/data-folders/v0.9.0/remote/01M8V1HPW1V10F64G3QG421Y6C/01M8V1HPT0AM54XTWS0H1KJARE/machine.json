@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "store_id": "01M8V1HPW1V10F64G3QG421Y6C",
+  "machine_id": "01M8V1HPT0AM54XTWS0H1KJARE",
+  "label": "fixture-host",
+  "os": "windows",
+  "app_version": "0.9.0",
+  "pushed_at": "2026-12-02T09:32:11Z",
+  "head": "4ebdaaaa2fd9955c5edd54906d016e226471becc",
+  "tags": {},
+  "archives": []
+}

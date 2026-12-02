@@ -7,6 +7,18 @@ reports, and never rewrites history).
 
 For questions about how Loadout is meant to behave, see the [FAQ](faq.md).
 
+## Getting help
+
+When something here does not fix it, open an issue at
+https://github.com/DailenG/agent-loadout/issues and attach the diagnostic
+report: run `loadout doctor --report > report.md`, or click **Copy
+diagnostic report** on the app's About page (or in Settings > Diagnostics)
+and paste it into the issue. The report holds versions, file names and
+sizes, counts, client detection, recent error codes and the last log lines
+from `<LOADOUT_HOME>/logs/loadout.log`; it holds no secret values, file
+contents, remote addresses or full paths (your home folder shows as `~`).
+Read it before you post it. Loadout never sends it anywhere itself.
+
 ## Installing
 
 ### Windows setup sits on "Create shortcut" for minutes (0.1.2)
@@ -217,6 +229,32 @@ Loadout handles client files and backups past the 260-character `MAX_PATH`
 limit itself, so applies and `restore --files` work in deep folders. Some
 clients and tools may not; keep project folders reasonably shallow if a
 client fails to read its files.
+
+### "This data folder was written by a newer Loadout"
+
+Every command fails with `unsupported_schema`, and the app shows only this
+message: a newer Loadout wrote a file in the data folder in a format this
+version cannot read (for example after you used a newer version, or after
+going back to an older one). The message names the schema versions, and the
+app and the error's path name the first newer file. Loadout changed
+nothing in the folder.
+
+Install the newer Loadout (or the same version as your other machines);
+it opens the folder as it is. Do not edit the `schema` number back by hand:
+the file may hold settings this version would drop. To keep using an older
+version, point it at another data folder (`--home` or `LOADOUT_HOME`) and
+restore into it from a remote written by that version.
+
+A pull or `restore --from` can fail the same way ("Machine ... on the
+remote ... was pushed by a newer Loadout", "The remote ... holds data
+written by a newer Loadout"): another machine pushed with a newer version.
+Your store is left as it was; update Loadout here and pull again.
+
+When you update Loadout, a version that changed a file format upgrades the
+data folder the first time it runs (the CLI prints `note: upgraded N data
+folder file(s)`): the store files in one commit `migrate: store schema ...`
+(see `loadout history`), and copies of the state files it rewrote in
+`backups/schema/<time>/`.
 
 ## Secrets
 

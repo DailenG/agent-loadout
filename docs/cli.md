@@ -15,6 +15,9 @@ and task-oriented examples are in the [user guide](user-guide.md#the-command-lin
   - [`loadout server ls`](#loadout-server-ls)
   - [`loadout server show`](#loadout-server-show)
   - [`loadout server add`](#loadout-server-add)
+  - [`loadout server edit`](#loadout-server-edit)
+  - [`loadout server enable`](#loadout-server-enable)
+  - [`loadout server disable`](#loadout-server-disable)
   - [`loadout server rm`](#loadout-server-rm)
   - [`loadout server update`](#loadout-server-update)
   - [`loadout server checkout`](#loadout-server-checkout)
@@ -108,6 +111,7 @@ and task-oriented examples are in the [user guide](user-guide.md#the-command-lin
   - [`loadout secret get`](#loadout-secret-get)
 - [`loadout secret-header`](#loadout-secret-header)
 - [`loadout exec`](#loadout-exec)
+- [`loadout completions`](#loadout-completions)
 
 ## `loadout`
 
@@ -144,6 +148,7 @@ Commands:
   secret         Print one resolved value (internal, for client command hooks)
   secret-header  Print resolved headers as JSON (internal, for Claude Code `headersHelper`)
   exec           Start an MCP server with secrets from its references (launch delivery); never writes to stdout
+  completions    Print a shell completion script for loadout to stdout (bash, zsh, fish, powershell or elvish)
   help           Print this message or the help of the given subcommand(s)
 
 Options:
@@ -166,6 +171,7 @@ Options:
       --paths         Also report the resolved OS folders and data directory layout
       --json          Print machine-readable JSON to stdout
       --scan-history  Also scan every store commit for secrets (reports only; history is never rewritten)
+      --report        Print a diagnostic report to attach to a bug report: versions, file sizes, counts, client detection and recent log lines, redacted (no secret values, file contents or full paths). Nothing is sent
       --yes           Answer yes to confirmations (rolling back an older apply run)
   -h, --help          Print help
 ```
@@ -181,6 +187,9 @@ Commands:
   ls        List servers
   show      Print a server definition
   add       Add a server, or (--from) draft servers from a git repository or a local folder
+  edit      Change fields of a server: what is given replaces what the file has; everything else (comments and other keys too) stays
+  enable    Enable a server for clients: at user scope, or with --project in the project's private manifest (--shared: its shared one)
+  disable   Disable a server for clients: at user scope, or with --project in the project's private manifest (--shared: its shared one)
   rm        Remove servers; several ids make one commit
   update    Update servers added with --from (all, or ID) to what their source gives now; --check only reports
   checkout  Re-create or bring up to date this machine's checkout of a server added with --from that runs from its repository (`LOADOUT_HOME/servers/<ID>`), at the commit its file names. The same gates as `add --from`: source trust, then the scan
@@ -312,6 +321,75 @@ Options:
 
   -h, --help
           Print help (see a summary with '-h')
+```
+
+## `loadout server edit`
+
+```text
+Change fields of a server: what is given replaces what the file has; everything else (comments and other keys too) stays
+
+Usage: loadout server edit [OPTIONS] <ID> [-- <COMMAND>...]
+
+Arguments:
+  <ID>          Server id
+  [COMMAND]...  New command and arguments of a stdio server, after `--`
+
+Options:
+      --home <PATH>                  Data directory to use instead of LOADOUT_HOME or the per-OS default
+      --url <URL>                    Endpoint of an http or sse server
+      --json                         Print machine-readable JSON to stdout
+      --transport <TRANSPORT>        Transport [default: as it is; http when --url is given to a stdio server, stdio when a command is given to an http or sse server]. Switching drops the other transport's fields [possible values: stdio, http, sse]
+      --env <KEY=VALUE>              Set an environment variable of a stdio server (repeatable); the value may be a reference such as ${secret:ALIAS} and is never a secret itself
+      --yes                          Answer yes to confirmations (rolling back an older apply run)
+      --header <NAME=VALUE>          Set an HTTP header of an http or sse server (repeatable); the value may hold references
+      --cwd <CWD>                    Working directory of a stdio server
+      --display-name <DISPLAY_NAME>  Name shown instead of the id; empty removes it
+      --description <DESCRIPTION>    One-line description; empty removes it
+      --tag <TAG>                    Tag (repeatable); replaces the server's tags
+      --unset-env <KEY>              Remove an environment variable (repeatable)
+      --unset-header <NAME>          Remove an HTTP header (repeatable)
+      --clear-cwd                    Remove the working directory
+  -h, --help                         Print help
+```
+
+## `loadout server enable`
+
+```text
+Enable a server for clients: at user scope, or with --project in the project's private manifest (--shared: its shared one)
+
+Usage: loadout server enable [OPTIONS] --client <CLIENT> <ID>
+
+Arguments:
+  <ID>  Server id (with --project: the server's name in the manifests)
+
+Options:
+      --client <CLIENT>  Client id (repeatable) [possible values: claude-code, omp, pi, codex, claude-desktop, copilot, cursor, gemini, antigravity, opencode, grok, vscode-legacy, windsurf, devin, augment, cline, roo-code, kilo-code, kiro, junie, droid, commandcode, crush, qoder, trae, trae-cn, codebuddy, iflow, qwen-code, zencoder, openclaw, mimo-code, workbuddy, zcode, continue, goose, hermes, intellij]
+      --home <PATH>      Data directory to use instead of LOADOUT_HOME or the per-OS default
+      --json             Print machine-readable JSON to stdout
+      --project <PATH>   A folder in a project: edit the project's manifest instead of the store server (the project must be trusted as it is)
+      --shared           With --project: write the shared `.loadout/project.toml` instead of the private `.loadout/project.local.toml`
+      --yes              Answer yes to confirmations (rolling back an older apply run)
+  -h, --help             Print help
+```
+
+## `loadout server disable`
+
+```text
+Disable a server for clients: at user scope, or with --project in the project's private manifest (--shared: its shared one)
+
+Usage: loadout server disable [OPTIONS] --client <CLIENT> <ID>
+
+Arguments:
+  <ID>  Server id (with --project: the server's name in the manifests)
+
+Options:
+      --client <CLIENT>  Client id (repeatable) [possible values: claude-code, omp, pi, codex, claude-desktop, copilot, cursor, gemini, antigravity, opencode, grok, vscode-legacy, windsurf, devin, augment, cline, roo-code, kilo-code, kiro, junie, droid, commandcode, crush, qoder, trae, trae-cn, codebuddy, iflow, qwen-code, zencoder, openclaw, mimo-code, workbuddy, zcode, continue, goose, hermes, intellij]
+      --home <PATH>      Data directory to use instead of LOADOUT_HOME or the per-OS default
+      --json             Print machine-readable JSON to stdout
+      --project <PATH>   A folder in a project: edit the project's manifest instead of the store server (the project must be trusted as it is)
+      --shared           With --project: write the shared `.loadout/project.toml` instead of the private `.loadout/project.local.toml`
+      --yes              Answer yes to confirmations (rolling back an older apply run)
+  -h, --help             Print help
 ```
 
 ## `loadout server rm`
@@ -2097,4 +2175,21 @@ Options:
 
 ```text
 Usage: loadout exec [--op-account ACCOUNT] [--ref NAME=REF]... [--op-env ID --map KEY=NAME...] -- <cmd> [args]
+```
+
+## `loadout completions`
+
+```text
+Print a shell completion script for loadout to stdout (bash, zsh, fish, powershell or elvish)
+
+Usage: loadout completions [OPTIONS] <SHELL>
+
+Arguments:
+  <SHELL>  The shell to complete in [possible values: bash, elvish, fish, powershell, zsh]
+
+Options:
+      --home <PATH>  Data directory to use instead of LOADOUT_HOME or the per-OS default
+      --json         Print machine-readable JSON to stdout
+      --yes          Answer yes to confirmations (rolling back an older apply run)
+  -h, --help         Print help
 ```

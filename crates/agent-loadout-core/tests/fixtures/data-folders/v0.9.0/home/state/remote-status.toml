@@ -1,0 +1,5 @@
+schema = 1
+
+[remote.backup]
+pushed_at = "2026-12-02T09:32:11Z"
+pushed_head = "4ebdaaaa2fd9955c5edd54906d016e226471becc"

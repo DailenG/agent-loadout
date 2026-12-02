@@ -379,6 +379,22 @@ impl Server {
         }
         d
     }
+
+    /// Sets `[enable] clients` (`None` removes it), keeping the table's
+    /// other keys; a table left empty is removed.
+    pub fn set_clients(&mut self, clients: Option<ClientSelection>) {
+        self.enable = match (self.enable.take(), clients) {
+            (Some(mut enable), clients) => {
+                enable.clients = clients;
+                (enable.clients.is_some() || !enable.extra.is_empty()).then_some(enable)
+            }
+            (None, Some(clients)) => Some(Enable {
+                clients: Some(clients),
+                ..Enable::default()
+            }),
+            (None, None) => None,
+        };
+    }
 }
 
 impl ServerBody {

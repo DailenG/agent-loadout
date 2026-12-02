@@ -1,0 +1,10 @@
+schema = 1
+id = "remote-api"
+transport = "http"
+url = "https://mcp.example.com/mcp"
+
+[meta]
+origin = "manual"
+
+[enable]
+clients = ["claude-code"]

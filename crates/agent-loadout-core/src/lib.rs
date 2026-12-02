@@ -11,6 +11,7 @@ pub mod agent;
 pub mod apply;
 pub mod brand;
 pub mod catalog;
+pub mod diagnostics;
 pub mod env;
 pub mod error;
 pub mod formats;
@@ -27,6 +28,7 @@ pub mod secrets;
 pub mod skills;
 pub mod sources;
 pub mod store;
+pub mod versions;
 
 pub use env::{Clock, Env, EnvBuilder, FixedClock, KnownFolder, Os, SystemClock};
 pub use error::{CoreError, ErrorCode};

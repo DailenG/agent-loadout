@@ -11,6 +11,12 @@ export const commands = {
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	/**  The resolved `LOADOUT_HOME` (SPEC 4.5). Reads nothing inside it. */
 	dataHome: (options?: InvokeOptions) => typedError<DataHome, IpcError>(__TAURI_INVOKE("data_home", undefined, options)),
+	/**
+	 *  Whether the data folder was written by a newer Loadout, checked once at
+	 *  startup: `null` when it can be used. The window shows a blocking screen
+	 *  otherwise.
+	 */
+	dataFolderCheck: (options?: InvokeOptions) => typedError<NewerSchema | null, IpcError>(__TAURI_INVOKE("data_folder_check", undefined, options)),
 	listServers: (options?: InvokeOptions) => typedError<ServerList, IpcError>(__TAURI_INVOKE("list_servers", undefined, options)),
 	getServer: (id: string, options?: InvokeOptions) => typedError<ServerDetail, IpcError>(__TAURI_INVOKE("get_server", { id }, options)),
 	saveServer: (draft: ServerDraft, create: boolean, options?: InvokeOptions) => typedError<ChangeResult, IpcError>(__TAURI_INVOKE("save_server", { draft, create }, options)),
@@ -311,6 +317,12 @@ export const commands = {
 	unmanagedSummary: (scope: ImportScope | null, options?: InvokeOptions) => typedError<UnmanagedSummary, IpcError>(__TAURI_INVOKE("unmanaged_summary", { scope }, options)),
 	newUnmanaged: (options?: InvokeOptions) => typedError<UnmanagedSummary, IpcError>(__TAURI_INVOKE("new_unmanaged", undefined, options)),
 	acknowledgeUnmanaged: (ids: string[], options?: InvokeOptions) => typedError<number, IpcError>(__TAURI_INVOKE("acknowledge_unmanaged", { ids }, options)),
+	/**
+	 *  Copies the diagnostic report to the clipboard from the backend (a web
+	 *  view may refuse `navigator.clipboard` once the report has arrived) and
+	 *  returns it, so the window can show it when copying failed.
+	 */
+	copyDiagnosticReport: (options?: InvokeOptions) => typedError<DiagnosticCopy, IpcError>(__TAURI_INVOKE("copy_diagnostic_report", undefined, options)),
 };
 
 /** Events */
@@ -806,6 +818,19 @@ export type DataHomeSource =
 /**  How secret references reach the server (SPEC 11.4). */
 export type DeliveryKind = "auto" | "env" | "launch" | "command" | "inline";
 
+/**
+ *  The report, and whether it reached the clipboard. When it did not, the
+ *  window shows it for the user to copy by hand.
+ */
+export type DiagnosticCopy = {
+	copied: boolean,
+	/**
+	 *  Markdown, redacted by the core (no secret values, file contents,
+	 *  remote URLs or full paths).
+	 */
+	report: string,
+};
+
 export type DiscardResult = {
 	/**  The entities restored to the last applied state. */
 	discarded: string[],
@@ -1270,8 +1295,9 @@ export type ErrorCode =
  */
 "catalog_unreachable" | 
 /**
- *  The optional external scanner (Snyk Agent Scan, #27) is turned off
- *  on this machine, so an explicit run was refused; nothing ran.
+ *  The optional external scanner (SkillSpector, #30) cannot do what was
+ *  asked: it is turned off on this machine, or the step does not apply
+ *  (no uv to prepare with, already set up on `PATH`); nothing ran.
  */
 "scanner_unavailable" | 
 /**
@@ -1297,7 +1323,7 @@ export type ErrorCode =
 "external_scan_required";
 
 /**  Why the content was not scanned; never blocks. */
-export type ExternalNotScanned = "not_available" | "not_prepared" | "not_installed" | "unsupported_platform" | "no_token" | "token_unavailable" | "token_rejected" | "limit_reached" | "too_large" | "unreachable" | "timeout" | "canceled" | "would_start_server" | "failed";
+export type ExternalNotScanned = "not_available" | "not_prepared" | "timeout" | "canceled" | "failed";
 
 /**  One external scan, shown beside the built-in scan. */
 export type ExternalScanResult = {
@@ -1319,7 +1345,7 @@ export type ExternalScanResult = {
 export type ExternalScanStatus = "scanned" | "not_scanned" | "not_understood";
 
 /**  Which external scanner made a report. */
-export type ExternalScanner = "skillspector" | "snyk-agent-scan";
+export type ExternalScanner = "skillspector";
 
 /**  SkillSpector on this machine. */
 export type ExternalScannerStatus = {
@@ -2079,6 +2105,19 @@ export type NeededBy = {
 
 /**  What `add_catalog` adds. */
 export type NewCatalogKind = "mcp_registry" | "git_tap";
+
+/**
+ *  A data folder file a newer Loadout wrote: the app cannot use the folder
+ *  until it is updated (M56).
+ */
+export type NewerSchema = {
+	/**  Relative to the data folder (`store/servers/github.toml`). */
+	file: string,
+	/**  The schema the file says. */
+	found: number,
+	/**  The newest schema this version reads. */
+	supported: number,
+};
 
 /**  A folder that could not be added. */
 export type NotAddedProject = {
@@ -3054,7 +3093,7 @@ export type SkillInstalled = {
 	warnings: IpcError[],
 	/**  The built-in scan of what was installed. */
 	scan: ScanResult,
-	/**  The external scan (Snyk Agent Scan) the install was gated on. */
+	/**  The external scan (SkillSpector) the install was gated on. */
 	external: ExternalScanResult | null,
 };
 
@@ -3224,7 +3263,7 @@ export type SkillUpdated = {
 	links: SkillSync,
 	/**  The built-in scan of the new content. */
 	scan: ScanResult,
-	/**  The external scan (Snyk Agent Scan) the update was gated on. */
+	/**  The external scan (SkillSpector) the update was gated on. */
 	external: ExternalScanResult | null,
 };
 

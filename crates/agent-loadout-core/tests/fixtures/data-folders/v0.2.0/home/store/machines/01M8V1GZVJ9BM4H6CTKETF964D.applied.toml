@@ -1,0 +1,27 @@
+schema = 1
+machine_id = "01M8V1GZVJ9BM4H6CTKETF964D"
+apply_id = "01M8V1H1XDF762Q078R0EJMDW8"
+time = 2026-12-02T09:31:46Z
+store_revision = "f051a81f8ee5151a532c71e4851bb9a155511b25"
+trigger = "instant"
+outcome = "ok"
+
+[[targets]]
+client = "claude-code"
+scope = "user"
+file = "~/.claude.json"
+create = 0
+update = 0
+remove = 0
+disable = 0
+outcome = "ok"
+
+[[targets]]
+client = "cursor"
+scope = "user"
+file = "~/.cursor/mcp.json"
+create = 0
+update = 0
+remove = 0
+disable = 0
+outcome = "ok"

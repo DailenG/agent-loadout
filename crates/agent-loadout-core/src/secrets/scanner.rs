@@ -70,7 +70,15 @@ impl SecretMemory {
     }
 
     /// Remembers `value` (and its trimmed form) for exact-match scanning.
+    /// The log and the diagnostic report mask it too
+    /// ([`crate::diagnostics::redact::remember`]).
     pub fn record(&self, value: &str) {
+        self.record_here(value);
+        crate::diagnostics::redact::remember(value);
+    }
+
+    /// [`Self::record`] in this memory only.
+    pub(crate) fn record_here(&self, value: &str) {
         let mut by_len = self.by_len.lock().unwrap_or_else(PoisonError::into_inner);
         for form in [value, value.trim()] {
             if form.len() >= MIN_TRACKED_LEN {

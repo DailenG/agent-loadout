@@ -218,7 +218,9 @@ use and where it came from. Inside it:
   trash. These can contain secrets from your client files and are never
   pushed.
 - `cache/` (git clones of skill and server sources, scan results, saved
-  catalog results, the bundled agent skill's copy), `imports/`, `logs/`.
+  catalog results, the bundled agent skill's copy), `imports/`.
+- `logs/loadout.log`: a local log of what Loadout did (see
+  [Logs and the diagnostic report](#logs-and-the-diagnostic-report)).
 
 Do not put the data directory inside a file-sync folder (OneDrive,
 Dropbox, Google Drive, Syncthing, Resilio Sync): sync tools corrupt live
@@ -390,7 +392,7 @@ Commands:
 | Command | What it does |
 |---|---|
 | `doctor [--paths] [--scan-history]` | Check the installation: data directory, sync-folder warning, optional secret scan of every store commit |
-| `server ls\|show\|add\|rm\|update\|checkout` | Manage MCP servers in the store; `add --from <GIT-URL\|PATH>` proposes servers from a repository or folder, `update` reads a server's source again, `checkout` restores its local copy |
+| `server ls\|show\|add\|edit\|enable\|disable\|rm\|update\|checkout` | Manage MCP servers in the store; `edit` changes fields, `enable`/`disable --client C` turn a server on or off for clients (`--project PATH [--shared]`: in a project's manifest), `add --from <GIT-URL\|PATH>` proposes servers from a repository or folder, `update` reads a server's source again, `checkout` restores its local copy |
 | `source ls\|trust\|block\|untrust` | Trusted and blocked sources of skills and MCP servers |
 | `catalog ls\|add\|rm\|enable\|disable\|online\|search\|show\|refresh` | Online catalogs of MCP servers and skills (off until `catalog online on`) |
 | `agent install [--client C]... [--reset]`, `agent remove [--client C]...`, `agent status`, `agent skill-path` | The read-only Loadout skill for coding agents: install and enable it per client (`--reset` puts the bundled copy back over your edits), disable or remove it, show its state |
@@ -415,10 +417,16 @@ Commands:
 | `env --export [--shell pwsh\|bash\|zsh\|fish] [--aliases A,B]` | Print export statements for secret aliases |
 | `exec [--ref NAME=REF]... [--op-env ID --map KEY=NAME...] -- <cmd> [args]` | Start an MCP server with its secrets (used inside client configs) |
 | `secret get`, `secret-header` | Internal, used by client command hooks |
+| `completions bash\|zsh\|fish\|powershell\|elvish` | Print a shell completion script |
 
 `PATH` arguments take any folder inside a project. Without one, `status`,
 `diff` and `apply` cover the user scope and every project this machine
 knows.
+
+Shell completions: `loadout completions <SHELL>` prints a script for
+`bash`, `zsh`, `fish`, `powershell` or `elvish`. For example, add
+`loadout completions powershell | Out-String | Invoke-Expression` to your
+PowerShell profile, or `source <(loadout completions bash)` to `~/.bashrc`.
 
 Exit codes:
 
@@ -435,8 +443,8 @@ Exit codes:
 | 8 | A scan blocked an install, update, save or checkout (`--allow-dangerous` overrides it) |
 | 130 | Interrupted with Ctrl+C (or SIGTERM) |
 
-Commands that edit the store and apply at once (`server add`, `server rm`,
-`server update`, `server checkout`,
+Commands that edit the store and apply at once (`server add`, `server edit`,
+`server enable`, `server disable`, `server rm`, `server update`, `server checkout`,
 `secrets set`, `secrets map-op-env`, `secrets op-account`, `project init`,
 `project rm`, `project trust`, `project share`) commit the edit and then
 exit the way `loadout apply` would. `loadout exec` has its own codes: 77
@@ -484,6 +492,42 @@ hold references:
 On Windows, clients that start servers without a shell (Claude Desktop)
 get `npx` and other `.cmd` launchers wrapped as `cmd /c npx ...`
 automatically; the store keeps the portable `npx`.
+
+Change a server with `loadout server edit <ID>`. The options of `add`
+replace what the file has (`-- <command> [args]`, `--url`, `--transport`,
+`--cwd`, `--display-name`, `--description`, `--tag`), `--env` and
+`--header` set one variable or header each, and `--unset-env`,
+`--unset-header` and `--clear-cwd` remove them. Everything else in the file
+stays, comments included. Giving `--url` to a stdio server makes it an http
+server (and a command makes an http or sse server stdio); switching drops
+the other transport's fields. As with `add`, a value that looks like a
+secret is refused (`leak_detected`): use a `${secret:ALIAS}` reference.
+
+```
+loadout server edit github --env 'GITHUB_TOOLSETS=repos' --unset-env GITHUB_HOST
+```
+
+Turn a server on or off for clients, as the client pills in the app do:
+
+```
+loadout server enable github --client cursor --client codex
+loadout server disable github --client codex
+```
+
+`--client` takes client ids (`loadout server enable --help` lists them;
+another value is a usage error). A server enabled for `all-detected` becomes
+a list of the clients it reaches on this machine, with the change applied.
+Enabling a client whose entry you released on this machine (**Release
+ownership** in a conflict) takes it back. With `--project <PATH>` the
+change goes into that project's private `.loadout/project.local.toml`
+(`--shared`: its `project.toml`), as on the MCP page at project scope: the
+project must be trusted as it is, a store server the manifests do not name
+gets an override (`from = "<ID>"`), and disabling every client leaves
+`clients = []` (no client, not the project's defaults). With `--shared` the
+change starts from what `project.toml` alone says (its entry's clients,
+else its own `[defaults]`), so your private choices never reach the team's
+file. A server hidden in the project (`enabled = false`) is refused: edit
+or remove that entry in the manifest instead.
 
 ### Servers from a Git repository or folder
 
@@ -1535,6 +1579,38 @@ Start with `loadout doctor`. It checks the data directory, warns when it is
 inside a sync folder (`sync_root_detected`), and with `--paths` prints the
 resolved folders; `--scan-history` scans every store commit for secrets
 (it reports, and never rewrites history).
+
+### Logs and the diagnostic report
+
+The CLI and the app write one line per event to
+`<LOADOUT_HOME>/logs/loadout.log`: which command or app action ran, when,
+how long it took and its outcome with the error code; apply runs (how many
+files, the outcome); store commits (short id); catalog searches (the
+catalog and the length of the search words, never the words); network
+requests (the host only); scanner runs; and update checks. The log never
+holds secret values, environment values, header values, file contents or
+search words, and folders appear as `~` (your home folder) and
+`<LOADOUT_HOME>`; anything that looks like a token is masked. It is capped
+at 1 MB and rotated, keeping two older files (`loadout.log.1`,
+`loadout.log.2`). It stays on this computer and is never uploaded. Set
+`LOADOUT_LOG=off` to turn it off. Loadout writes no log until the data
+directory exists.
+
+For a bug report, attach the **diagnostic report**: run
+`loadout doctor --report` (prints it), or click **Copy diagnostic report**
+on the About page or in Settings > Diagnostics (copies it to the
+clipboard with `clip.exe` on Windows, `pbcopy` on macOS, and `wl-copy`,
+`xclip` or `xsel` on Linux; when none works, the app shows the report so
+you can copy it by hand). It lists the Loadout version, OS, install
+channel, which data files exist and their sizes, whether a newer Loadout
+wrote the data folder, the store schema and commit count, which clients
+were detected and whether their config file exists, counts of servers,
+skills, projects and remotes (by kind, never their addresses), scanner and
+online catalog status, recent error codes and the last 50 log lines. It
+goes through the same redaction as the log. `doctor --report` only reads:
+it works on a data folder a newer Loadout wrote, or one another process
+has locked, and never migrates an older one. Read the report before you
+share it; nothing is sent anywhere.
 
 Known problems and their fixes (installer and PATH issues, a blank window
 on Linux, another program named `loadout`, servers that do not show up,

@@ -261,8 +261,9 @@ pub enum ErrorCode {
     /// A catalog could not be reached or answered with an error (timeout,
     /// HTTP status, rate limit, a body too large or not JSON).
     CatalogUnreachable,
-    /// The optional external scanner (Snyk Agent Scan, #27) is turned off
-    /// on this machine, so an explicit run was refused; nothing ran.
+    /// The optional external scanner (SkillSpector, #30) cannot do what was
+    /// asked: it is turned off on this machine, or the step does not apply
+    /// (no uv to prepare with, already set up on `PATH`); nothing ran.
     ScannerUnavailable,
     /// The external scanner could not be downloaded (network, HTTP status,
     /// a redirect to a host Loadout does not download from, too large).

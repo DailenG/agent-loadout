@@ -189,3 +189,178 @@ fn relative_loadout_home_var_fails_with_invalid_path() {
     assert_eq!(doc["error"]["code"], "invalid_path");
     assert_eq!(doc["error"]["path"], "relative");
 }
+
+/// Every spelling of `path` output could carry.
+fn spellings(path: &Path) -> Vec<String> {
+    let native = s(path);
+    vec![
+        native.replace('\\', "/"),
+        native.replace('\\', "\\\\"),
+        native,
+    ]
+}
+
+#[test]
+fn commands_are_logged_and_doctor_report_is_redacted() {
+    let th = TempHome::new();
+    let home = th.root().join("data");
+    std::fs::create_dir_all(&home).unwrap();
+    let home_arg = s(&home);
+    let run = |args: &[&str]| {
+        th.command(env!("CARGO_BIN_EXE_loadout"))
+            .args(args)
+            .env("MY_API_TOKEN", "cli-env-secret-4711")
+            .output()
+            .expect("run loadout")
+    };
+
+    let output = run(&["--home", &home_arg, "history"]);
+    assert!(output.status.success(), "{output:?}");
+    let output = run(&["--home", &home_arg, "show", "no-such-commit"]);
+    assert!(!output.status.success(), "{output:?}");
+
+    let log = std::fs::read_to_string(home.join("logs").join("loadout.log")).unwrap();
+    assert!(log.contains(" cli pid="), "{log}");
+    assert!(log.contains("command.start name=history"), "{log}");
+    assert!(
+        log.contains("command.end name=history outcome=ok duration_ms="),
+        "{log}"
+    );
+    assert!(
+        log.contains("command.end name=show outcome=error code="),
+        "{log}"
+    );
+    assert!(
+        !log.contains("no-such-commit"),
+        "arguments are never logged: {log}"
+    );
+
+    let output = run(&["--home", &home_arg, "doctor", "--report"]);
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    for section in [
+        "# Loadout diagnostic report",
+        "## Version",
+        "## Data folder",
+        "## Clients",
+        "## Counts",
+        "## Scanners",
+        "## Online catalogs",
+        "## Recent error codes",
+        "## Recent log lines",
+    ] {
+        assert!(text.contains(section), "{section} missing:\n{text}");
+    }
+    assert!(
+        text.contains(&format!(
+            "Program: loadout-cli/{}",
+            env!("CARGO_PKG_VERSION")
+        )),
+        "{text}"
+    );
+    assert!(
+        text.contains("command.end name=show outcome=error"),
+        "{text}"
+    );
+    assert!(!text.contains("cli-env-secret-4711"), "{text}");
+    for root in spellings(th.root()) {
+        assert!(
+            !text.contains(root.as_str()),
+            "{root:?} in the report:\n{text}"
+        );
+    }
+
+    let output = run(&["--home", &home_arg, "--json", "doctor", "--report"]);
+    assert!(output.status.success(), "{output:?}");
+    let doc = stdout_json(&output);
+    assert_eq!(doc["schema"], 1);
+    assert!(
+        doc["report"]
+            .as_str()
+            .unwrap()
+            .starts_with("# Loadout diagnostic report")
+    );
+
+    let output = run(&["--home", &home_arg, "doctor", "--report", "--paths"]);
+    assert!(!output.status.success(), "--report conflicts with --paths");
+}
+
+#[test]
+fn doctor_report_without_a_data_folder_creates_nothing() {
+    let th = TempHome::new();
+    let home = th.root().join("data").join("missing");
+    let output = loadout(&th, &["--home", &s(&home), "doctor", "--report"]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Not created yet."));
+    assert!(
+        !home.exists(),
+        "doctor --report must not create LOADOUT_HOME"
+    );
+}
+
+/// Every file below `dir` with its bytes, except the log (`logs/`).
+fn snapshot_without_logs(dir: &Path, files: &mut Vec<(PathBuf, Vec<u8>)>) {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.file_name() == Some("logs".as_ref()) {
+            continue;
+        }
+        if path.is_dir() {
+            snapshot_without_logs(&path, files);
+        } else {
+            files.push((path.clone(), std::fs::read(&path).unwrap()));
+        }
+    }
+}
+
+#[test]
+fn doctor_report_reads_a_newer_data_folder_without_changing_it() {
+    let th = TempHome::new();
+    let home = th.root().join("data");
+    let home_arg = s(&home);
+    let added = loadout(
+        &th,
+        &[
+            "--home",
+            &home_arg,
+            "server",
+            "add",
+            "demo",
+            "--",
+            "npx",
+            "demo-server",
+        ],
+    );
+    assert!(added.status.success(), "{added:?}");
+    let identity = home.join("store").join("loadout.toml");
+    let text = std::fs::read_to_string(&identity).unwrap();
+    std::fs::write(&identity, text.replacen("schema = 1", "schema = 2", 1)).unwrap();
+    let mut before = Vec::new();
+    snapshot_without_logs(&home, &mut before);
+
+    let output = loadout(&th, &["--home", &home_arg, "doctor", "--report"]);
+    assert!(output.status.success(), "{output:?}");
+    let report = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        report.contains(
+            "Written by a newer Loadout: yes (`store/loadout.toml` has schema 2; this build reads up to 1)"
+        ),
+        "{report}"
+    );
+
+    let mut after = Vec::new();
+    snapshot_without_logs(&home, &mut after);
+    assert!(before == after, "doctor --report changed the data folder");
+    let log = std::fs::read_to_string(home.join("logs").join("loadout.log")).unwrap();
+    assert!(
+        log.lines()
+            .last()
+            .unwrap()
+            .contains("command.end name=doctor outcome=ok"),
+        "the last line is on disk when the command exits: {log}"
+    );
+}

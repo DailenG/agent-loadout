@@ -24,10 +24,6 @@ pub const HOME_ENV_VAR: &str = "LOADOUT_HOME";
 /// instead of the OS keyring; release builds refuse keyring calls while it
 /// is set.
 pub const TEST_KEYRING_ENV_VAR: &str = "LOADOUT_TEST_KEYRING";
-/// Debug builds of the CLI run the external scanner from this absolute
-/// path (its size and SHA-256 become the pin) instead of the pinned
-/// Snyk Agent Scan build; release builds ignore it.
-pub const TEST_AGENT_SCAN_ENV_VAR: &str = "LOADOUT_TEST_AGENT_SCAN";
 /// Debug builds of core use the archive at this absolute path as
 /// SkillSpector's private uv (its pin read from `<archive>.pin.json`
 /// beside it, the archive served by `skillspector::uv_download` instead

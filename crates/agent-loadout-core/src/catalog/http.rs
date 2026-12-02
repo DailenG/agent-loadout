@@ -9,10 +9,11 @@
 //! request is `https://`: a redirect to plain http is refused before it
 //! is sent; a loopback `http://` registry is not redirected at all.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ureq::tls::{RootCerts, TlsConfig};
 
+use crate::diagnostics::log;
 use crate::env::Env;
 use crate::error::{CoreError, ErrorCode};
 
@@ -196,7 +197,22 @@ pub(crate) fn host_of(url: &str) -> String {
 }
 
 impl Http for UreqHttp {
+    /// [`UreqHttp::call`], logged with the host only (SPEC 4.5).
     fn get(&self, url: &str) -> Result<HttpResponse, CoreError> {
+        let started = Instant::now();
+        let result = self.call(url);
+        log::http(
+            "catalog",
+            url,
+            result.as_ref().map(|response| response.status),
+            started,
+        );
+        result
+    }
+}
+
+impl UreqHttp {
+    fn call(&self, url: &str) -> Result<HttpResponse, CoreError> {
         if let Some(why) = self.problem_for(url) {
             return Err(unreachable(url, why));
         }

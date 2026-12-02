@@ -1,0 +1,9 @@
+0000000000000000000000000000000000000000 8cfec48e262427b33642700c6d20bf39c522152c loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203904 +0000	commit (initial): init: store 01M8V1GZXBBZJH5YT4QFR30PH4
+8cfec48e262427b33642700c6d20bf39c522152c 54fee2a82ab03c2859b31ffafb4785e9fcfebc00 loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203905 +0000	commit: server: add everything
+54fee2a82ab03c2859b31ffafb4785e9fcfebc00 9ef28c3d885360326bea39a51372dd495ff8808a loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203905 +0000	commit: server: add remote-api
+9ef28c3d885360326bea39a51372dd495ff8808a 1c3264d2c694e3189a934c30565c231208a86520 loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203905 +0000	commit: secrets: set DEMO_TOKEN
+1c3264d2c694e3189a934c30565c231208a86520 8cdb8a9766ef5f1eeb6ffdc351dd28f9bffc19fb loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203905 +0000	commit: server: add with-secret
+8cdb8a9766ef5f1eeb6ffdc351dd28f9bffc19fb d0a1173ff2bc804ded481cfbbeb5598379b88249 loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203906 +0000	commit: skill: add demo from demo
+d0a1173ff2bc804ded481cfbbeb5598379b88249 fb8fbbea02acb1ee4239e30d1202cc61786dcfd4 loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203906 +0000	commit: skill: enable demo for claude-code
+fb8fbbea02acb1ee4239e30d1202cc61786dcfd4 f051a81f8ee5151a532c71e4851bb9a155511b25 loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203906 +0000	commit: project: init project-bsz5
+f051a81f8ee5151a532c71e4851bb9a155511b25 d21c421036446c0f06c00d39ff9860a53151a5e0 loadout fixture-host <01M8V1GZVJ9BM4H6CTKETF964D@loadout.invalid> 1796203907 +0000	commit: project: trust project-bsz5

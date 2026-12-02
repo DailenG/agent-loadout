@@ -930,6 +930,14 @@ fn search_catalog(
     if !catalog.enabled {
         return Results::new(catalog, ResultStatus::Disabled);
     }
+    // The search words never reach the log, only their length.
+    crate::diagnostics::log::event(
+        "catalog.search",
+        &[
+            ("catalog", &catalog.id),
+            ("query_len", &query.trim().chars().count()),
+        ],
+    );
     let needle = query.trim().to_lowercase();
     match catalog.kind {
         CatalogKind::SkillsSh => {

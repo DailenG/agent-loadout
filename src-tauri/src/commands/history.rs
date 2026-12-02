@@ -28,7 +28,10 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::apply::mask_diff;
-use super::{AppState, CmdResult, Core, FileScope, IpcError, OpCounts, OutcomeKind, blocking};
+use super::diagnostics::logged;
+use super::{
+    AppState, CmdResult, Core, FileScope, IpcError, OpCounts, OutcomeKind, blocking, run_blocking,
+};
 
 /// Which commits the list shows: all, the user scope's (SPEC 13.1), or
 /// projects'.
@@ -777,7 +780,7 @@ pub async fn list_history(
     state: tauri::State<'_, AppState>,
     filter: HistoryFilter,
 ) -> CmdResult<Vec<HistoryEntry>> {
-    blocking(&state, move |core| history(core, &filter)).await
+    blocking(&state, "list_history", move |core| history(core, &filter)).await
 }
 
 #[tauri::command]
@@ -786,13 +789,13 @@ pub async fn commit_detail(
     state: tauri::State<'_, AppState>,
     id: String,
 ) -> CmdResult<CommitDetail> {
-    blocking(&state, move |core| detail(core, &id)).await
+    blocking(&state, "commit_detail", move |core| detail(core, &id)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn list_tags(state: tauri::State<'_, AppState>) -> CmdResult<Vec<TagEntry>> {
-    blocking(&state, tags).await
+    blocking(&state, "list_tags", tags).await
 }
 
 #[tauri::command]
@@ -803,7 +806,7 @@ pub async fn create_tag(
     commit: Option<String>,
     message: Option<String>,
 ) -> CmdResult<TagEntry> {
-    blocking(&state, move |core| {
+    blocking(&state, "create_tag", move |core| {
         tag(core, &name, commit.as_deref(), message.as_deref())
     })
     .await
@@ -812,7 +815,7 @@ pub async fn create_tag(
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_tag(state: tauri::State<'_, AppState>, name: String) -> CmdResult<()> {
-    blocking(&state, move |core| untag(core, &name)).await
+    blocking(&state, "delete_tag", move |core| untag(core, &name)).await
 }
 
 #[tauri::command]
@@ -822,7 +825,10 @@ pub async fn restore_preview(
     rev: String,
     entities: Vec<String>,
 ) -> CmdResult<RestorePreview> {
-    blocking(&state, move |core| preview(core, &rev, &entities)).await
+    blocking(&state, "restore_preview", move |core| {
+        preview(core, &rev, &entities)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -833,7 +839,7 @@ pub async fn restore_store_version(
     entities: Vec<String>,
     confirmed: bool,
 ) -> CmdResult<RestoreResult> {
-    blocking(&state, move |core| {
+    blocking(&state, "restore_store_version", move |core| {
         restore_version(core, &rev, &entities, confirmed)
     })
     .await
@@ -844,7 +850,7 @@ pub async fn restore_store_version(
 pub async fn list_file_backups(
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<Vec<BackupRunEntry>> {
-    blocking(&state, file_backups).await
+    blocking(&state, "list_file_backups", file_backups).await
 }
 
 #[tauri::command]
@@ -854,7 +860,7 @@ pub async fn restore_client_files(
     run: String,
     file: Option<String>,
 ) -> CmdResult<Vec<FileRestoreEntry>> {
-    blocking(&state, move |core| {
+    blocking(&state, "restore_client_files", move |core| {
         restore_files(core, &run, file.as_deref())
     })
     .await
@@ -865,7 +871,7 @@ pub async fn restore_client_files(
 pub async fn list_merge_conflicts(
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<Vec<MergeConflictEntry>> {
-    blocking(&state, merge_conflicts).await
+    blocking(&state, "list_merge_conflicts", merge_conflicts).await
 }
 
 /// "Download zip": the version as a zip, saved where the user picks in
@@ -878,33 +884,36 @@ pub async fn save_version_zip(
     state: tauri::State<'_, AppState>,
     rev: Option<String>,
 ) -> CmdResult<bool> {
-    use tauri_plugin_dialog::DialogExt;
-    let (name, bytes) = blocking(&state, move |core| zip(core, rev.as_deref())).await?;
-    let picked = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .set_file_name(&name)
-            .add_filter("Zip", &["zip"])
-            .blocking_save_file()
+    logged("save_version_zip", async move {
+        use tauri_plugin_dialog::DialogExt;
+        let (name, bytes) = run_blocking(&state, move |core| zip(core, rev.as_deref())).await?;
+        let picked = tauri::async_runtime::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .set_file_name(&name)
+                .add_filter("Zip", &["zip"])
+                .blocking_save_file()
+        })
+        .await
+        .map_err(|err| IpcError {
+            code: ErrorCode::IoError,
+            message: format!("the save dialog failed: {err}"),
+        })?;
+        let Some(picked) = picked else {
+            return Ok(false);
+        };
+        let path = picked.into_path().map_err(|_| IpcError {
+            code: ErrorCode::InvalidPath,
+            message: "the picked item is not a local file".to_owned(),
+        })?;
+        run_blocking(&state, move |core| {
+            core.fs.write(&path, &bytes).map_err(|err| IpcError {
+                code: ErrorCode::IoError,
+                message: format!("cannot write the zip: {err}"),
+            })
+        })
+        .await?;
+        Ok(true)
     })
     .await
-    .map_err(|err| IpcError {
-        code: ErrorCode::IoError,
-        message: format!("the save dialog failed: {err}"),
-    })?;
-    let Some(picked) = picked else {
-        return Ok(false);
-    };
-    let path = picked.into_path().map_err(|_| IpcError {
-        code: ErrorCode::InvalidPath,
-        message: "the picked item is not a local file".to_owned(),
-    })?;
-    blocking(&state, move |core| {
-        core.fs.write(&path, &bytes).map_err(|err| IpcError {
-            code: ErrorCode::IoError,
-            message: format!("cannot write the zip: {err}"),
-        })
-    })
-    .await?;
-    Ok(true)
 }

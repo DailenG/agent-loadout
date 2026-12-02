@@ -629,7 +629,7 @@ pub async fn scan_import(
     state: tauri::State<'_, AppState>,
     scope: Option<ImportScope>,
 ) -> CmdResult<ImportScan> {
-    blocking(&state, move |core| scan(core, scope)).await
+    blocking(&state, "scan_import", move |core| scan(core, scope)).await
 }
 
 #[tauri::command]
@@ -638,7 +638,10 @@ pub async fn apply_import(
     state: tauri::State<'_, AppState>,
     choices: ImportChoices,
 ) -> CmdResult<ImportApplied> {
-    blocking(&state, move |core| apply_choices(core, choices)).await
+    blocking(&state, "apply_import", move |core| {
+        apply_choices(core, choices)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -647,7 +650,10 @@ pub async fn purge_import_backups(
     state: tauri::State<'_, AppState>,
     apply_id: String,
 ) -> CmdResult<BackupPurge> {
-    blocking(&state, move |core| purge_backups(core, &apply_id)).await
+    blocking(&state, "purge_import_backups", move |core| {
+        purge_backups(core, &apply_id)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -656,13 +662,19 @@ pub async fn unmanaged_summary(
     state: tauri::State<'_, AppState>,
     scope: Option<ImportScope>,
 ) -> CmdResult<UnmanagedSummary> {
-    blocking(&state, move |core| summary(core, scope, false)).await
+    blocking(&state, "unmanaged_summary", move |core| {
+        summary(core, scope, false)
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn new_unmanaged(state: tauri::State<'_, AppState>) -> CmdResult<UnmanagedSummary> {
-    blocking(&state, move |core| summary(core, None, true)).await
+    blocking(&state, "new_unmanaged", move |core| {
+        summary(core, None, true)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -671,5 +683,8 @@ pub async fn acknowledge_unmanaged(
     state: tauri::State<'_, AppState>,
     ids: Vec<String>,
 ) -> CmdResult<u32> {
-    blocking(&state, move |core| acknowledge(core, &ids)).await
+    blocking(&state, "acknowledge_unmanaged", move |core| {
+        acknowledge(core, &ids)
+    })
+    .await
 }

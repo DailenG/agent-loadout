@@ -30,7 +30,10 @@ use agent_loadout_core::{CoreError, ErrorCode, brand};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::{AppState, ApplyRun, CmdResult, Core, IpcError, blocking, client_name, scrub};
+use super::diagnostics::logged;
+use super::{
+    AppState, ApplyRun, CmdResult, Core, IpcError, blocking, client_name, run_blocking, scrub,
+};
 
 static UNC: SystemUnc = SystemUnc;
 static RUNNER: SystemRunner = SystemRunner {
@@ -953,13 +956,13 @@ pub fn restore(
 #[tauri::command]
 #[specta::specta]
 pub async fn remotes_overview(state: tauri::State<'_, AppState>) -> CmdResult<RemotesOverview> {
-    blocking(&state, overview).await
+    blocking(&state, "remotes_overview", overview).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn dismiss_backup_remote_offer(state: tauri::State<'_, AppState>) -> CmdResult<()> {
-    blocking(&state, dismiss_offer).await
+    blocking(&state, "dismiss_backup_remote_offer", dismiss_offer).await
 }
 
 /// The OS folder dialog (run from Rust; the path stays in the backend).
@@ -970,24 +973,28 @@ pub async fn pick_remote_folder(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> CmdResult<Option<PickedRemoteFolder>> {
-    use tauri_plugin_dialog::DialogExt;
-    let picked =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
-            .await
-            .map_err(|err| IpcError {
-                code: ErrorCode::IoError,
-                message: format!("the folder picker failed: {err}"),
-            })?;
-    let Some(picked) = picked else {
-        return Ok(None);
-    };
-    let folder = picked.into_path().map_err(|_| IpcError {
-        code: ErrorCode::InvalidPath,
-        message: "the picked item is not a local folder".to_owned(),
-    })?;
-    let token = state.remember_folder(folder.clone());
-    blocking(&state, move |core| {
-        picked_info(core, &folder, token).map(Some)
+    logged("pick_remote_folder", async move {
+        use tauri_plugin_dialog::DialogExt;
+        let picked = tauri::async_runtime::spawn_blocking(move || {
+            app.dialog().file().blocking_pick_folder()
+        })
+        .await
+        .map_err(|err| IpcError {
+            code: ErrorCode::IoError,
+            message: format!("the folder picker failed: {err}"),
+        })?;
+        let Some(picked) = picked else {
+            return Ok(None);
+        };
+        let folder = picked.into_path().map_err(|_| IpcError {
+            code: ErrorCode::InvalidPath,
+            message: "the picked item is not a local folder".to_owned(),
+        })?;
+        let token = state.remember_folder(folder.clone());
+        run_blocking(&state, move |core| {
+            picked_info(core, &folder, token).map(Some)
+        })
+        .await
     })
     .await
 }
@@ -1001,9 +1008,12 @@ pub async fn add_folder_remote(
     mode: FolderModeDto,
     first_run: bool,
 ) -> CmdResult<AddedRemote> {
-    let folder = state.picked_folder(&token)?;
-    blocking(&state, move |core| {
-        add_folder(core, &name, &folder, mode, first_run)
+    logged("add_folder_remote", async move {
+        let folder = state.picked_folder(&token)?;
+        run_blocking(&state, move |core| {
+            add_folder(core, &name, &folder, mode, first_run)
+        })
+        .await
     })
     .await
 }
@@ -1018,7 +1028,7 @@ pub async fn add_git_remote(
     username: Option<String>,
     first_run: bool,
 ) -> CmdResult<AddedRemote> {
-    blocking(&state, move |core| {
+    blocking(&state, "add_git_remote", move |core| {
         add_git(core, &name, &url, auth, username.as_deref(), first_run)
     })
     .await
@@ -1030,7 +1040,7 @@ pub async fn remove_remote(
     state: tauri::State<'_, AppState>,
     name: String,
 ) -> CmdResult<RemovedRemote> {
-    blocking(&state, move |core| remove(core, &name)).await
+    blocking(&state, "remove_remote", move |core| remove(core, &name)).await
 }
 
 /// The one-way token input of an `auth = token` remote.
@@ -1041,7 +1051,10 @@ pub async fn set_remote_token(
     name: String,
     token: String,
 ) -> CmdResult<()> {
-    blocking(&state, move |core| set_token(core, &name, &token)).await
+    blocking(&state, "set_remote_token", move |core| {
+        set_token(core, &name, &token)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1050,7 +1063,10 @@ pub async fn clear_remote_token(
     state: tauri::State<'_, AppState>,
     name: String,
 ) -> CmdResult<bool> {
-    blocking(&state, move |core| clear_token(core, &name)).await
+    blocking(&state, "clear_remote_token", move |core| {
+        clear_token(core, &name)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1059,7 +1075,10 @@ pub async fn push_remotes(
     state: tauri::State<'_, AppState>,
     name: Option<String>,
 ) -> CmdResult<Vec<PushEntry>> {
-    blocking(&state, move |core| push(core, name.as_deref())).await
+    blocking(&state, "push_remotes", move |core| {
+        push(core, name.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1068,7 +1087,10 @@ pub async fn pull_remotes(
     state: tauri::State<'_, AppState>,
     name: Option<String>,
 ) -> CmdResult<Vec<PullEntry>> {
-    blocking(&state, move |core| pull(core, name.as_deref())).await
+    blocking(&state, "pull_remotes", move |core| {
+        pull(core, name.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1077,8 +1099,11 @@ pub async fn list_restore_machines(
     state: tauri::State<'_, AppState>,
     source: RestoreSource,
 ) -> CmdResult<RestoreListing> {
-    let source = SourceRef::resolve(&state, source)?;
-    blocking(&state, move |core| machines(core, &source)).await
+    logged("list_restore_machines", async move {
+        let source = SourceRef::resolve(&state, source)?;
+        run_blocking(&state, move |core| machines(core, &source)).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1088,9 +1113,12 @@ pub async fn restore_from_remote(
     source: RestoreSource,
     machine_id: Option<String>,
 ) -> CmdResult<RestoreFromResult> {
-    let source = SourceRef::resolve(&state, source)?;
-    blocking(&state, move |core| {
-        restore(core, &source, machine_id.as_deref())
+    logged("restore_from_remote", async move {
+        let source = SourceRef::resolve(&state, source)?;
+        run_blocking(&state, move |core| {
+            restore(core, &source, machine_id.as_deref())
+        })
+        .await
     })
     .await
 }

@@ -11,6 +11,7 @@
 pub mod agent;
 pub mod apply;
 pub mod catalogs;
+pub mod diagnostics;
 pub mod discover;
 pub mod effective;
 pub mod history;
@@ -56,6 +57,8 @@ mod tests_sources;
 #[cfg(test)]
 mod tests_versioning;
 #[cfg(test)]
+mod tests_versions;
+#[cfg(test)]
 mod tests_watch;
 pub mod tools;
 pub mod updates;
@@ -71,12 +74,14 @@ use agent_loadout_core::apply::cache::{CachedPlan, PlanCache};
 use agent_loadout_core::apply::{
     ApplyEnv, ApplyReport, ApplyStatus, EntryPlan, EntryState, TargetResult, placeholder_path,
 };
+use agent_loadout_core::diagnostics::log::{self, Logger};
 use agent_loadout_core::model::applied::{ApplyOutcome, Scope as TargetScope};
 use agent_loadout_core::paths::{self, HomeSource, LoadoutHome};
 use agent_loadout_core::secrets::delivery::DeliveryEnv;
 use agent_loadout_core::secrets::providers::keyring::{KeyringBackend, OsKeyring};
 use agent_loadout_core::skills::install::Prepared;
 use agent_loadout_core::store::{CommitId, Store};
+use agent_loadout_core::versions::{self, NewerData, Prepared as DataFolder};
 use agent_loadout_core::{CoreError, Env, ErrorCode, Fs, Os, RealFs, brand};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -180,6 +185,9 @@ pub struct AppState {
     /// External scans in flight and update reviews' external reports
     /// (#27).
     pub(crate) scanner: scanner::ScannerState,
+    /// The data folder was written by a newer Loadout (M56): the window
+    /// shows a blocking screen and `core` is `unsupported_schema`.
+    pub(crate) newer: Option<NewerData>,
 }
 
 /// One install review, shared with the install running on a worker
@@ -202,7 +210,16 @@ impl Reviews {
 
 impl AppState {
     pub fn from_process() -> Self {
-        let core = Core::from_process().map(Arc::new);
+        let (core, newer) = match Core::from_process() {
+            Ok(core) => prepare_core(core),
+            Err(err) => (Err(err), None),
+        };
+        // SPEC 4.5: the app's lines in `logs/loadout.log`.
+        if let Ok(core) = &core
+            && let Some(logger) = Logger::for_home(&core.env, &core.home, "app")
+        {
+            log::install(logger);
+        }
         if let Ok(core) = &core {
             let core = Arc::clone(core);
             std::thread::spawn(move || {
@@ -215,6 +232,7 @@ impl AppState {
             picked: Mutex::new(HashMap::new()),
             reviews: Mutex::new(Reviews::default()),
             scanner: scanner::ScannerState::default(),
+            newer,
         }
     }
 
@@ -426,6 +444,7 @@ pub struct AppInfo {
 #[tauri::command]
 #[specta::specta]
 pub fn app_info() -> AppInfo {
+    let started = std::time::Instant::now();
     let os = if cfg!(windows) {
         Os::Windows
     } else if cfg!(target_os = "macos") {
@@ -433,6 +452,7 @@ pub fn app_info() -> AppInfo {
     } else {
         Os::Linux
     };
+    diagnostics::finished::<()>("app_info", &Ok(()), started);
     AppInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         platform: os.into(),
@@ -474,12 +494,66 @@ pub struct DataHome {
 #[tauri::command]
 #[specta::specta]
 pub fn data_home(state: tauri::State<'_, AppState>) -> CmdResult<DataHome> {
-    let core = state.core()?;
-    let home = &core.home;
-    Ok(DataHome {
-        path: placeholder_path(&core.env, &home.path, None),
-        source: home.source.into(),
+    diagnostics::logged_sync("data_home", || {
+        let core = state.core()?;
+        let home = &core.home;
+        Ok(DataHome {
+            path: placeholder_path(&core.env, &home.path, None),
+            source: home.source.into(),
+        })
     })
+}
+
+/// Refuses a data folder a newer Loadout wrote and migrates the files an
+/// older one wrote (M56), with one survey, before any command reads it. A
+/// newer folder is returned for the blocking screen, and the core becomes
+/// its `unsupported_schema` error so every command fails with it.
+pub(crate) fn prepare_core(core: Core) -> (Result<Arc<Core>, CoreError>, Option<NewerData>) {
+    match versions::prepare(&core.env, core.fs.as_ref(), &core.home, &client_name()) {
+        Ok(DataFolder::Ready(_)) => (Ok(Arc::new(core)), None),
+        Ok(DataFolder::Newer(newer)) => (Err(newer.to_error(&core.home)), Some(newer)),
+        Err(err) => (Err(err), None),
+    }
+}
+
+/// A data folder file a newer Loadout wrote: the app cannot use the folder
+/// until it is updated (M56).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NewerSchema {
+    /// Relative to the data folder (`store/servers/github.toml`).
+    pub file: String,
+    /// The schema the file says.
+    pub found: u32,
+    /// The newest schema this version reads.
+    pub supported: u32,
+}
+
+impl From<&NewerData> for NewerSchema {
+    fn from(newer: &NewerData) -> Self {
+        let number = |n: i64| u32::try_from(n).unwrap_or(u32::MAX);
+        Self {
+            file: newer.file.clone(),
+            found: number(newer.found),
+            supported: number(newer.supported),
+        }
+    }
+}
+
+/// Whether the data folder was written by a newer Loadout, checked once at
+/// startup: `null` when it can be used. The window shows a blocking screen
+/// otherwise.
+#[tauri::command]
+#[specta::specta]
+pub fn data_folder_check(state: tauri::State<'_, AppState>) -> CmdResult<Option<NewerSchema>> {
+    diagnostics::logged_sync("data_folder_check", || data_folder_check_in(&state))
+}
+
+pub(crate) fn data_folder_check_in(state: &AppState) -> CmdResult<Option<NewerSchema>> {
+    if let Some(newer) = &state.newer {
+        return Ok(Some(newer.into()));
+    }
+    state.core().map(|_| None)
 }
 
 /// Which layer a client file belongs to (SPEC 6.1).
@@ -728,12 +802,24 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
+/// [`run_blocking`] for a command that is only that call: logs `ipc.end`
+/// for the command `name` (SPEC 4.5). A command that does more wraps its
+/// whole body in [`diagnostics::logged`] and calls [`run_blocking`].
+async fn blocking<T, F>(state: &AppState, name: &'static str, f: F) -> CmdResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&Core) -> CmdResult<T> + Send + 'static,
+{
+    diagnostics::logged(name, run_blocking(state, f)).await
+}
+
 /// Runs a blocking core call off the main thread, so the window stays
 /// responsive while files are planned and written.
-async fn blocking<T: Send + 'static>(
-    state: &AppState,
-    f: impl FnOnce(&Core) -> CmdResult<T> + Send + 'static,
-) -> CmdResult<T> {
+async fn run_blocking<T, F>(state: &AppState, f: F) -> CmdResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&Core) -> CmdResult<T> + Send + 'static,
+{
     let core = state.core()?;
     tauri::async_runtime::spawn_blocking(move || f(&core))
         .await

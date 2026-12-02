@@ -193,5 +193,8 @@ pub async fn effective_matrix(
     state: tauri::State<'_, AppState>,
     project_id: String,
 ) -> CmdResult<EffectiveMatrix> {
-    blocking(&state, move |core| matrix(core, &project_id)).await
+    blocking(&state, "effective_matrix", move |core| {
+        matrix(core, &project_id)
+    })
+    .await
 }

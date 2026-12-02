@@ -44,7 +44,7 @@ pub use uv::uv_download;
 
 use super::download::Download;
 use super::process::{self, Drained, Ended, MAX_STDOUT, RunDir, passed};
-use super::{Choice, ExternalReport, NotScanned, Scanner, snyk, text};
+use super::{Choice, ExternalReport, NotScanned, Scanner, snyk_leftover, text};
 use crate::env::{Env, Os};
 use crate::error::{CoreError, ErrorCode};
 use crate::fs::Fs;
@@ -546,17 +546,14 @@ pub struct Status {
 
 pub fn status(env: &Env, fs: &dyn Fs, home: &LoadoutHome) -> Result<Status, CoreError> {
     let settings = settings(fs, home)?;
-    let snyk_settings = LocalSettings::load(fs, &home.state_dir())?
-        .snyk_agent_scan
-        .is_some();
-    let snyk_tool = snyk::Tool::pinned(home).is_ok_and(|tool| tool.installed());
+    let snyk_installed = snyk_leftover::present(fs, home)?;
     let availability = detect(env, home);
     let private = PrivateUv::for_env(env, home).ok();
     Ok(Status {
         availability,
         enabled: settings.enabled,
         timeout: settings.timeout(),
-        snyk_installed: snyk_settings || snyk_tool,
+        snyk_installed,
         private_uv: private
             .as_ref()
             .filter(|private| private.installed())
@@ -806,6 +803,7 @@ impl Runner {
         files: &SkillFiles,
         cancel: Option<&AtomicBool>,
     ) -> ExternalReport {
+        let started = std::time::Instant::now();
         let hash = content_hash(files);
         let mut report = match process::stage(home, files) {
             // The run folder goes when `run` drops.
@@ -820,6 +818,16 @@ impl Runner {
             ),
         };
         report.content_hash = Some(hash);
+        crate::diagnostics::log::event(
+            "scanner.run",
+            &[
+                ("scanner", &SCANNER.as_str()),
+                ("runtime", &self.runtime.kind.as_str()),
+                ("status", &report.status.as_str()),
+                ("findings", &report.findings.len()),
+                ("duration_ms", &started.elapsed().as_millis()),
+            ],
+        );
         report
     }
 

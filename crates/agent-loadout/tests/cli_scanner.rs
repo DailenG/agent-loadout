@@ -5,7 +5,7 @@
 //! git): detection, Prepare, the switch, scans of library skills, installs
 //! and updates for each kind of report, the gate, and what reaches the
 //! scanner (its log). `scanner remove` still cleans up a 0.7.0 Snyk Agent
-//! Scan install (`agent-scan-stub` through `LOADOUT_TEST_AGENT_SCAN`).
+//! Scan install (a fake install folder and settings table).
 //! `scanner setup` downloads a test uv archive (the stub as `uv`/`uvx`,
 //! served from a local file through `LOADOUT_TEST_UV_ARCHIVE`).
 
@@ -14,9 +14,7 @@ use std::process::Output;
 
 use agent_loadout_core::brand;
 use agent_loadout_core::paths::{HomeSource, LoadoutHome};
-use agent_loadout_core::scan::external::snyk;
 use agent_loadout_testkit::TempHome;
-use agent_loadout_testkit::agent_scan_stub::{self, AgentScanStub};
 use agent_loadout_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
 use agent_loadout_testkit::skillspector_stub::{self, SkillSpectorStub, StubConfig, output};
 use serde_json::Value;
@@ -40,8 +38,6 @@ struct Cli {
     th: TempHome,
     home: PathBuf,
     stub: SkillSpectorStub,
-    /// The 0.7.0 Snyk Agent Scan install, when a test makes one.
-    snyk: Option<AgentScanStub>,
     /// The system git, for the tests that need one (then also on `PATH`,
     /// after the stub's `bin`).
     git: Option<PathBuf>,
@@ -60,7 +56,6 @@ impl Cli {
             th,
             home,
             stub,
-            snyk: None,
             git: None,
             uv_archive: None,
         }
@@ -89,9 +84,6 @@ impl Cli {
         }
         if let Some(archive) = &self.uv_archive {
             command.env(brand::TEST_UV_ARCHIVE_ENV_VAR, archive);
-        }
-        if self.snyk.is_some() {
-            command.env(brand::TEST_AGENT_SCAN_ENV_VAR, agent_scan_stub::binary());
         }
         command
             .envs(vars.iter().copied())
@@ -164,12 +156,26 @@ impl Cli {
             .unwrap_or_default()
     }
 
-    /// Installs the 0.7.0 Snyk Agent Scan where 0.7.0 put it, turned on.
-    fn with_snyk_0_7_0(mut self) -> Self {
-        let home = self.loadout_home();
-        self.snyk = Some(AgentScanStub::install(&home));
-        snyk::set_enabled(&agent_loadout_core::fs::RealFs, &home, true).unwrap();
+    /// Leaves a 0.7.0 Snyk Agent Scan install where 0.7.0 put it, turned
+    /// on: its folder in `tools/` and its settings table.
+    fn with_snyk_0_7_0(self) -> Self {
+        let dir = self.snyk_dir().join("0.7.1");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("agent-scan"), b"not a scanner").unwrap();
+        std::fs::write(dir.join("installed.json"), b"{}").unwrap();
+        let settings = self.home.join("state").join("local-settings.toml");
+        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        std::fs::write(
+            settings,
+            "schema = 1\n\n[snyk_agent_scan]\nenabled = true\ntoken = \"keyring://loadout/snyk\"\n",
+        )
+        .unwrap();
         self
+    }
+
+    /// `<home>/tools/snyk-agent-scan`.
+    fn snyk_dir(&self) -> PathBuf {
+        self.home.join("tools").join("snyk-agent-scan")
     }
 
     /// A test uv archive to set up from, and the stub handle over the
@@ -713,18 +719,17 @@ fn provider_keys_never_reach_the_scanner() {
     );
 }
 
+/// Snyk Agent Scan's hidden `install` and `token` are gone (M54).
 #[test]
-fn install_and_token_are_refused() {
+fn install_and_token_are_gone() {
     let cli = Cli::ready();
     for args in [
         &["scanner", "install"][..],
-        &["scanner", "token", "keyring://loadout/snyk"],
         &["scanner", "token", "--clear"],
     ] {
-        cli.fails(args, "scanner_unavailable");
+        let (code, _, stderr) = cli.text(args);
+        assert_eq!(code, 2, "{args:?}: {stderr}");
     }
-    let (_, help, _) = cli.text(&["scanner", "--help"]);
-    assert!(!help.contains("Snyk Agent Scan (disabled)"), "{help}");
 }
 
 /// `scanner remove` deletes a 0.7.0 install and its settings entry;
@@ -737,12 +742,13 @@ fn remove_cleans_up_a_0_7_0_snyk_install() {
     assert!(text.contains("`loadout scanner remove`"), "{text}");
     let doc = cli.ok(&["scanner", "remove"]);
     assert_eq!(doc["removed"], true, "{doc:#}");
+    assert_eq!(doc["snyk"], true, "{doc:#}");
+    assert!(!cli.snyk_dir().exists());
+    assert!(cli.home.join("tools").exists(), "only its own folder goes");
     assert_eq!(cli.ok(&["scanner", "status"])["snyk_installed"], false);
     let text = cli.settings_text();
     assert!(!text.contains("snyk_agent_scan"), "{text}");
     assert_eq!(cli.ok(&["scanner", "remove"])["removed"], false);
-    // The 0.7.0 scanner never ran.
-    assert!(cli.snyk.as_ref().unwrap().calls().is_empty());
 }
 
 /// `skills update --external` on a git skill: a dangerous SkillSpector

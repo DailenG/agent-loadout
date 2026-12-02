@@ -19,7 +19,7 @@ use crate::remote::folder::{self, MachineEntry, Source};
 use crate::remote::sync_artifacts::Artifact;
 use crate::store::merge::{MergeOutcome, PendingMerge, RecordedConflict, write_merge_state};
 use crate::store::restore::{self, RestoreReport};
-use crate::store::{CommitId, Store, bare_store_id, export_store_id};
+use crate::store::{CommitId, Store, bare_store_id, check_bare, export_store_id};
 
 /// An apply run and its commit.
 pub type Applied = (ApplyReport, Option<CommitId>);
@@ -95,11 +95,24 @@ pub fn restore_from(
 ) -> Result<FromReport, CoreError> {
     let (env, fs, home) = (ax.env, ax.fs, ax.home);
     let mut artifacts = Vec::new();
+    // A source a newer Loadout wrote is refused before anything is created
+    // or changed.
+    let origin = format!("The restore source \"{label}\"");
     let (source_store_id, files) = match source {
-        Source::Repo { bare, head, .. } => (bare_store_id(bare, head), None),
+        Source::Repo { bare, head, .. } => {
+            check_bare(bare, head, &origin)?;
+            (bare_store_id(bare, head), None)
+        }
         export => {
             let export = folder::export_files(fs, export)?;
             artifacts = export.artifacts;
+            crate::versions::check_store_files(
+                export
+                    .files
+                    .iter()
+                    .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
+                &origin,
+            )?;
             (export_store_id(&export.files), Some(export.files))
         }
     };

@@ -26,7 +26,7 @@ use crate::error::{CoreError, ErrorCode};
 use crate::fs::Fs;
 use crate::model::ids::{self, IdKind};
 use crate::remote::config::{DEFAULT_KEEP, FolderMode, RemoteConfig, RemoteKind};
-use crate::remote::manifest::{EXPORT_FILE, ExportInfo, MachineManifest};
+use crate::remote::manifest::{EXPORT_FILE, ExportInfo, MANIFEST_SCHEMA, MachineManifest};
 use crate::remote::sync_artifacts::{Artifact, artifact_tool};
 use crate::remote::unc::{UncResolver, resolve};
 use crate::store::merge::{Files, MergeOutcome, PendingMerge, RecordedConflict, write_merge_state};
@@ -97,7 +97,7 @@ pub fn push(
         .map_err(|err| io("cannot create directory", &dir, &err))?;
     let mode = remote.folder_mode();
     let mut manifest = MachineManifest {
-        schema: 1,
+        schema: MANIFEST_SCHEMA,
         store_id: store.store_id().to_owned(),
         machine_id: machine.id.clone(),
         label: machine.label.clone(),
@@ -549,17 +549,25 @@ pub fn pull(
         let bare = sibling.dir.join(STORE_GIT);
         let mut ids: Vec<String> = vec![head.clone()];
         ids.extend(sibling.manifest.tags.values().cloned());
-        let outcome = store.import_objects(&bare, &ids).and_then(|()| {
-            report
-                .tags_imported
-                .extend(store.import_tags(&sibling.manifest.tags)?);
-            let incoming = CommitId::from_text(&head)?;
-            if report.tag.is_none() && !store.contains(&incoming) {
-                report.tag = Some(store.create_auto_tag("pre-pull")?);
-            }
-            let label = format!("{}/{}", remote.name, sibling.manifest.label);
-            store.merge_incoming(&incoming, &label)
-        });
+        let origin = format!(
+            "Machine \"{}\" on the remote \"{}\"",
+            sibling.manifest.label, remote.name
+        );
+        // A newer machine is refused before anything of it is imported.
+        let outcome = newer_manifest(&sibling.manifest, &origin)
+            .and_then(|()| store.import_objects(&bare, &ids))
+            .and_then(|()| {
+                let incoming = CommitId::from_text(&head)?;
+                store.check_incoming(&incoming, &origin)?;
+                report
+                    .tags_imported
+                    .extend(store.import_tags(&sibling.manifest.tags)?);
+                if report.tag.is_none() && !store.contains(&incoming) {
+                    report.tag = Some(store.create_auto_tag("pre-pull")?);
+                }
+                let label = format!("{}/{}", remote.name, sibling.manifest.label);
+                store.merge_incoming(&incoming, &label)
+            });
         // A sibling that did not merge this time (incomplete, or an
         // error) keeps the conflicts recorded for it before.
         if outcome.is_ok() {
@@ -582,6 +590,22 @@ pub fn pull(
     write_merge_state(fs, store.state_dir(), &attempted, &pending)?;
     report.head_after = store.head()?;
     Ok(report)
+}
+
+/// `unsupported_schema` for a `machine.json` a newer Loadout wrote.
+fn newer_manifest(manifest: &MachineManifest, origin: &str) -> Result<(), CoreError> {
+    if manifest.schema <= MANIFEST_SCHEMA {
+        return Ok(());
+    }
+    let product = crate::brand::PRODUCT_NAME;
+    Err(CoreError::new(
+        ErrorCode::UnsupportedSchema,
+        format!(
+            "{origin} was pushed by a newer {product} (schema {}; this version reads up to \
+             {MANIFEST_SCHEMA}). Update {product}.",
+            manifest.schema
+        ),
+    ))
 }
 
 /// Where a restore takes a store from (`loadout restore --from`).

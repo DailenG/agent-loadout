@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "apply_id": "01M8V1H0T63R93P9ME1R1EQAR6",
+  "trigger": "instant",
+  "started_at": "2026-12-02T09:31:45Z",
+  "finished": true,
+  "outcome": "ok",
+  "files": [
+    {
+      "clients": [
+        "claude-code"
+      ],
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.claude.json",
+      "outcome": "ok",
+      "create": 1,
+      "update": 0,
+      "remove": 0,
+      "disable": 0,
+      "written": true,
+      "backup": "@ROOT@\\home\\backups\\files\\20261202T093145Z-01M8V1H0T63R93P9ME1R1EQAR6\\L%3A%5Cprofile%5C.claude.json"
+    },
+    {
+      "clients": [
+        "cursor"
+      ],
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.cursor\\mcp.json",
+      "outcome": "ok",
+      "create": 0,
+      "update": 0,
+      "remove": 0,
+      "disable": 0,
+      "written": false
+    }
+  ]
+}

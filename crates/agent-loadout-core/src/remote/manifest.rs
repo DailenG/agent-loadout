@@ -14,6 +14,9 @@ use crate::fs::Fs;
 pub const MANIFEST_FILE: &str = "machine.json";
 /// `EXPORT.json` next to a mirror's files and inside archives.
 pub const EXPORT_FILE: &str = "EXPORT.json";
+/// The `machine.json` version this build reads and writes; a pull refuses a
+/// sibling whose manifest is newer (`unsupported_schema`).
+pub const MANIFEST_SCHEMA: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MachineManifest {

@@ -161,6 +161,35 @@ impl JsonSchema for ClientSelection {
     }
 }
 
+/// The client list a selection writes after turning `clients` on
+/// (`enabled`) or off, as the app's pill toggles and `loadout server
+/// enable|disable` do: a list keeps its order (named clients it lacks are
+/// appended, removed ones dropped, other ids kept as written, including ids
+/// this machine does not know); `all-detected` becomes the list of what it
+/// selects on this machine (`here`) with the change applied; no selection
+/// starts empty. `None` when nothing changes.
+pub fn toggle_clients(
+    current: Option<&ClientSelection>,
+    here: impl FnOnce() -> Vec<String>,
+    clients: &[String],
+    enabled: bool,
+) -> Option<Vec<String>> {
+    let start = match current {
+        Some(ClientSelection::List(ids)) => ids.clone(),
+        Some(ClientSelection::AllDetected) => here(),
+        None => Vec::new(),
+    };
+    let mut next = start.clone();
+    for client in clients {
+        if enabled && !next.contains(client) {
+            next.push(client.clone());
+        } else if !enabled {
+            next.retain(|id| id != client);
+        }
+    }
+    (next != start).then_some(next)
+}
+
 /// VS Code profiles to import: `"default"`, `"all"` or a list of profile ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProfileSelection {
@@ -330,5 +359,63 @@ impl ClientPrefsFile {
 impl Default for ClientPrefsFile {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|id| (*id).to_owned()).collect()
+    }
+
+    #[test]
+    fn toggle_clients_edits_the_written_list() {
+        let here = || panic!("a list never asks what is detected");
+        let list = ClientSelection::List(ids(&["codex", "future-client"]));
+        assert_eq!(
+            toggle_clients(Some(&list), here, &ids(&["omp", "codex"]), true),
+            Some(ids(&["codex", "future-client", "omp"]))
+        );
+        assert_eq!(
+            toggle_clients(Some(&list), here, &ids(&["codex"]), false),
+            Some(ids(&["future-client"]))
+        );
+        assert_eq!(
+            toggle_clients(Some(&list), here, &ids(&["codex"]), true),
+            None
+        );
+        assert_eq!(
+            toggle_clients(Some(&list), here, &ids(&["omp"]), false),
+            None
+        );
+        assert_eq!(
+            toggle_clients(None, here, &ids(&["omp"]), true),
+            Some(ids(&["omp"]))
+        );
+        assert_eq!(toggle_clients(None, here, &ids(&["omp"]), false), None);
+    }
+
+    #[test]
+    fn toggle_clients_turns_all_detected_into_what_it_selects_here() {
+        let all = ClientSelection::AllDetected;
+        let here = || ids(&["claude-code", "codex"]);
+        assert_eq!(
+            toggle_clients(Some(&all), here, &ids(&["codex"]), false),
+            Some(ids(&["claude-code"]))
+        );
+        assert_eq!(
+            toggle_clients(Some(&all), here, &ids(&["omp"]), true),
+            Some(ids(&["claude-code", "codex", "omp"]))
+        );
+        assert_eq!(
+            toggle_clients(Some(&all), here, &ids(&["codex"]), true),
+            None
+        );
+        assert_eq!(
+            toggle_clients(Some(&all), here, &ids(&["omp"]), false),
+            None
+        );
     }
 }
