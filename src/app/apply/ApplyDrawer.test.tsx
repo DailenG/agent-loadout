@@ -147,7 +147,7 @@ describe("ApplyDrawer", () => {
     expect(
       within(user).getByLabelText(t("apply.counts.aria", { create: 1, update: 2, remove: 0, disable: 0 })),
     ).toHaveTextContent("+1~2-0!0");
-    expect(within(project).getAllByText("Claude Code, Cursor")).toHaveLength(2);
+    expect(within(project).getAllByText("Claude Code, Grok Build")).toHaveLength(2);
     expect(within(project).getByText(/needs to be trusted/)).toBeInTheDocument();
   });
 

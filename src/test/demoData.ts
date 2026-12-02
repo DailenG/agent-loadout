@@ -2,7 +2,7 @@
 // `?dataset=demo`): three projects (one trusted, one changed since trusted
 // with a read-only shared manifest, one managed by a security installer and
 // read only for this account), store servers in mixed pill states, skills,
-// tools with omp detected and a history with applies and tags. Cursor's user
+// tools with omp detected and a history with applies and tags. Grok Build's user
 // files are read only too (M38). It gives every page and dialog content for
 // screenshots and design review. Values are synthetic: paths stay under
 // their placeholder roots and no secret value appears anywhere.
@@ -64,7 +64,7 @@ import { DEMO_USER_CATALOGS, MOCK_CATALOGS } from "@/test/catalogData";
 
 const problem = (code: IpcError["code"], message: string): IpcError => ({ code, message });
 
-/* M38 read-only contexts (#4): a security-focused installer owns Cursor's user files and the secure-portal project. */
+/* M38 read-only contexts (#4): a security-focused installer owns Grok Build's user files and the secure-portal project. */
 const ACL: ReadOnly = { kind: "acl" };
 /** User-scope files (MCP config and skill folder) per client that this account cannot write. */
 const USER_READ_ONLY: Partial<Record<string, ReadOnly>> = { cursor: ACL };
@@ -76,7 +76,7 @@ const CLIENTS: ClientInfo[] = [
   { id: "claude-code", name: "Claude Code", detected: true, supported: true },
   { id: "omp", name: "omp", detected: true, supported: true },
   { id: "codex", name: "Codex", detected: true, supported: true },
-  { id: "cursor", name: "Cursor", detected: true, supported: true },
+  { id: "cursor", name: "Grok Build", detected: true, supported: true },
   { id: "windsurf", name: "Windsurf", detected: false, supported: true },
   { id: "claude-desktop", name: "Claude Desktop", detected: true, supported: false },
 ];
@@ -87,7 +87,7 @@ const SKILL_CLIENTS: SkillClient[] = [
   { id: "codex", name: "Codex", detected: true, readOnly: null },
   { id: "pi", name: "Pi", detected: false, readOnly: null },
   { id: "copilot", name: "GitHub Copilot", detected: true, readOnly: null },
-  { id: "cursor", name: "Cursor", detected: true, readOnly: ACL },
+  { id: "cursor", name: "Grok Build", detected: true, readOnly: ACL },
 ];
 
 /** One pill per client in `CLIENTS` order; `states` maps client id to state. */
@@ -122,7 +122,7 @@ function server(
     problems: [],
     invalid: null,
     ...fields,
-    // A store server's pills write user files: Cursor's is read only.
+    // A store server's pills write user files: Grok Build's is read only.
     pills: fields.pills.map((pill) => ({ ...pill, readOnly: USER_READ_ONLY[pill.client] ?? null })),
   };
 }
@@ -745,7 +745,7 @@ const SKILL_TOOL_DIRS: ToolSkillDir[] = [
   },
   {
     client: "cursor",
-    name: "Cursor",
+    name: "Grok Build",
     dir: "~/.cursor/skills",
     exists: true,
     entries: [
@@ -993,7 +993,7 @@ const TOOLS: ToolInfo[] = [
   }),
   tool({
     id: "cursor",
-    name: "Cursor",
+    name: "Grok Build",
     tier: "b",
     userFiles: [{ path: "~/.cursor/mcp.json", exists: true, readOnly: ACL }],
     projectFiles: ["<P>/.cursor/mcp.json"],

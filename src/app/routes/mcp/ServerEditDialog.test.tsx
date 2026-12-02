@@ -264,7 +264,7 @@ describe("ServerEditDialog", () => {
     await user.click(screen.getByRole("button", { name: "Convert" }));
 
     expect(await screen.findByText(errorMessage("needs_secret_extraction"))).toBeInTheDocument();
-    expect(screen.getByText("From Cursor")).toBeInTheDocument();
+    expect(screen.getByText("From Grok Build")).toBeInTheDocument();
     expect(screen.getByLabelText("Command")).toHaveValue("");
     expect(screen.getByLabelText("ID")).toHaveValue("");
     expect(screen.queryByRole("button", { name: "Use leaky" })).toBeNull();

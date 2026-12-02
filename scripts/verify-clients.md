@@ -161,9 +161,10 @@ the Copilot CLI); the CLI checks also on Arch Linux. Use a throwaway
 | COP-10 | Detection: the Copilot CLI on `PATH` (`copilot.cmd` from npm), a `~/.copilot` dir alone, and the Copilot Chat extension dir alone. | Any of them detects `copilot`. Record the extension's directory name under `~/.vscode/extensions` (Loadout matches `github.copilot-chat-*`). | SPEC 7.7; `copilot::SPEC.detect` `[verify]` |
 | COP-11 | Project shared file: a project manifest with `docs` for `["claude-code", "copilot"]`, `claude-only` for `claude-code` and `copilot-only` for `copilot`; `loadout apply`; open `<P>` in Claude Code and in VS Code. Then remove `claude-code` from every entry and apply again. | One `<P>/.mcp.json` holds all three; each client lists every entry in the file (Copilot also sees `claude-only`, and the effective view says so). After the second apply only the Copilot entries remain. No entry has `inputs`, `envFile`, `dev` or `sandbox`. | SPEC 6.5 shared files; planner target join and clean-up (`copilot_shares_the_project_mcp_json_with_claude_code`) |
 
-## Cursor (`cursor`), gate V2
+## Grok Build desktop app, formerly Cursor (`cursor`), gate V2
 
-Machines: Windows 11 with Cursor. The adapter's assumptions are listed in
+Machines: Windows 11 with Grok Build (Cursor until its rename on 2026-11-30;
+gate V2 ran on Cursor 3.31). The adapter's assumptions are listed in
 `crates/agent-loadout-core/src/adapters/cursor.rs`.
 
 | # | Check | Expected | Clears |
@@ -176,7 +177,7 @@ Machines: Windows 11 with Cursor. The adapter's assumptions are listed in
 | CUR-6 | An SSE endpoint as `{ "type": "sse", "url": ... }` and as a bare `url`; a Streamable HTTP endpoint as a bare `url`. | All connect; record if `type` is rejected. Loadout writes `"type": "sse"` for SSE only. | SPEC 7.5 transport inference; `cursor` mapper `[verify]` |
 | CUR-7 | Servers named `verify.dotted` and `verify spaced`. | Record which load (Loadout accepts any non-empty name for Cursor). | `cursor` `valid_name` `[verify]` |
 | CUR-8 | A stdio entry with plain `"command": "npx"`. | Record whether it connects (`windows_shell_shim = false`). | SPEC 7.4 notes |
-| CUR-9 | Detection: `cursor.cmd` on `PATH`, `~/.cursor` alone, `%APPDATA%\Cursor` alone; record the uninstall entry `DisplayName` (`Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*` in a `.ps1` file). | Any probe detects Cursor; the `DisplayName` is `Cursor` or the value to put in `Probe::UninstallEntry`. | SPEC 7.7; `cursor::SPEC.detect` `[verify]` |
+| CUR-9 | Detection: `cursor.cmd` on `PATH`, `~/.cursor` alone, `%APPDATA%\Cursor` alone; record the uninstall entry `DisplayName` (`Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*` in a `.ps1` file), and again after updating to a Grok Build release (renamed app, executable and AppData folder, if any). | Any probe detects the app; the `DisplayName` is `Cursor` or the value to put in `Probe::UninstallEntry`. | SPEC 7.7; `cursor::SPEC.detect` `[verify]` |
 | CUR-10 | `"envFile": "<abs path>/verify.env"` (a `VERIFY_VALUE=verified` line) on a server that reports its environment. | The server sees `verified` (`envFile` is a passthrough field). | SPEC 7.3 `envFile`; `passthrough_of("cursor")` |
 
 ## VS Code legacy `mcp.json` (`vscode-legacy`), gate V2
@@ -268,7 +269,7 @@ Lister: Grok's MCP list command (record its name).
 | GRK-1 | Add `[mcp_servers.verify-user]` (the `grok_stdio` golden) to `~/.grok/config.toml`. | Listed and connected. | SPEC 7.3 `grok` user file `[verify]` |
 | GRK-2 | Put `verify-project` in `<P>/.grok/config.toml` and start Grok in `<P>/src/deep` (inside the same git repository). | Listed: Grok walks up to the git root. | SPEC 7.3 project file `[verify]` |
 | GRK-3 | Start Grok in `<P>` before and after trusting the folder. | Project servers load only once trusted. | SPEC 7.4 `grok` folder trust; `TrustGate::TrustedFolder` |
-| GRK-4 | Put `verify-compat` in `~/.claude.json` (top-level `mcpServers`) and in `projects["<P>"].mcpServers`, in `<P>/.cursor/mcp.json` and in `<P>/.mcp.json`, each with a different `args` marker; also put a same-named entry in `<P>/.grok/config.toml`. Remove them one at a time. Run `loadout effective <P> --client grok`. | Record which files Grok reads and which entry wins at each step (Loadout: Grok's own files first, then `~/.claude.json` top level, `.cursor/mcp.json`, `.mcp.json`; `projects[...]` not read). The effective view flags the native entry `duplicate_via_compat`. | SPEC 6.4, 7.4 `grok` compat reads; `grok::CAPS.compat_reads` `[verify]` |
+| GRK-4 | Put `verify-compat` in `~/.claude.json` (top-level `mcpServers`) and in `projects["<P>"].mcpServers`, in `~/.cursor/mcp.json`, in `<P>/.cursor/mcp.json` and in `<P>/.mcp.json`, each with a different `args` marker; also put a same-named entry in `<P>/.grok/config.toml`. Remove them one at a time. Run `loadout effective <P> --client grok`. | Record which files the Grok Build TUI reads and which entry wins at each step (Loadout: Grok's own files first, then `~/.claude.json` top level, `~/.cursor/mcp.json`, `<P>/.cursor/mcp.json`, `.mcp.json`; `projects[...]` not read). The effective view flags the native entry `duplicate_via_compat`. | SPEC 6.4, 7.4 `grok` compat reads; `grok::CAPS.compat_reads` `[verify]` |
 | GRK-5 | Add `enabled = false`, then `disabled = true`, to `verify-user`. | Record whether either disables it (Loadout: `native_disable = None`). | SPEC 7.4 `grok` native disable `[verify]` |
 | GRK-6 | Put `verify-both` in the user file and, with other `args` only, in the project file. | The project entry replaces the user one (no field merge). | SPEC 7.4 `grok` Replace; `cannot_suppress_in_project` |
 | GRK-7 | A server that reports its environment, arguments and headers with `${VERIFY_VALUE}` and `${VERIFY_UNSET:-fallback}` in `command`, `args`, `env`, `url` and a header. | `env` and header values are expanded (Loadout writes references only there); record the other fields. | SPEC 7.4 `grok` `${VAR}`, `${VAR:-d}`; `grok::CAPS.env_ref_fields` `[verify]` |

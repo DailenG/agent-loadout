@@ -9,7 +9,7 @@
 Loadout (`agent-loadout`) manages MCP servers, skills and secret references
 for AI coding clients from one versioned, offline store: omp (the
 recommended client), Claude Code, Codex, Pi, Claude Desktop, VS Code with
-GitHub Copilot, Cursor and 31 more.
+GitHub Copilot, Grok Build (formerly Cursor) and 31 more.
 
 - **One store, every client.** Define a server once, turn it on per client,
   and Loadout writes each client's native config file.
@@ -122,9 +122,9 @@ The full walk-through is [Getting started](docs/getting-started.md).
 ## Supported clients
 
 38 clients in four tiers: Tier A (omp, Claude Code, Codex, Claude
-Desktop) and Tier B (Pi, GitHub Copilot, Cursor) are the daily clients
+Desktop) and Tier B (Pi, GitHub Copilot, Grok Build) are the daily clients
 checked against the real apps; Tier C (Gemini CLI, Antigravity, OpenCode,
-Grok Build) is supported; Tier D (Windsurf, Devin Desktop and clients ported
+Grok Build TUI) is supported; Tier D (Windsurf, Devin Desktop and clients ported
 from SkillDock) is best effort. Files, formats and capabilities per client:
 [docs/adapters.md](docs/adapters.md).
 

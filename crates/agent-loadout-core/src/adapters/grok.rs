@@ -1,4 +1,6 @@
-//! Grok Build (`grok`): SPEC 7.3 and 7.4.
+//! Grok Build TUI (`grok`), the terminal product (formerly the Grok CLI;
+//! since 2026-11-30 it runs Cursor's agent harness): SPEC 7.3 and 7.4. The
+//! desktop app (formerly Cursor) is the `cursor` client.
 //!
 //! - User scope: `~/.grok/config.toml`.
 //! - Project scope: `<P>/.grok/config.toml` (Grok walks from the working
@@ -11,9 +13,11 @@
 //!   shared [`McpServersJson`] mapper writes it (the TOML editor spells
 //!   the table).
 //! - Grok also loads Claude Code's `~/.claude.json` and `<P>/.mcp.json`
-//!   and Cursor's `<P>/.cursor/mcp.json`: the effective view lists them as
-//!   `client-compat` sources and flags names Grok also has natively
-//!   (`duplicate_via_compat`).
+//!   and the desktop app's `~/.cursor/mcp.json` and `<P>/.cursor/mcp.json`
+//!   (docs.grok.com/build/agents-window/mcp, 2026-12: the global file
+//!   serves "every project you open in the editor or the Grok Build TUI"):
+//!   the effective view lists them as `client-compat` sources and flags
+//!   names Grok also has natively (`duplicate_via_compat`).
 //! - A same-named project entry replaces the user one, and nothing hides a
 //!   user server in a project (`cannot_suppress_in_project`).
 //!
@@ -21,7 +25,8 @@
 //! GRK-*): `[verify]` the user and project files and the walk to the git
 //! root (GRK-1, GRK-2), the folder trust prompt (GRK-3), the compatibility
 //! sources and their order below Grok's own files (GRK-4: `~/.claude.json`
-//! top-level `mcpServers` only, then `<P>/.cursor/mcp.json`, then
+//! top-level `mcpServers` only, then `~/.cursor/mcp.json`, then
+//! `<P>/.cursor/mcp.json`, then
 //! `<P>/.mcp.json`), that there is no native disable field (GRK-5), that
 //! a project entry replaces the user entry (GRK-6), the fields `${NAME}`
 //! and `${NAME:-default}` are expanded in (GRK-7, assumed `env` and
@@ -58,6 +63,7 @@ const CAPS: Caps = Caps {
     precedence: &[Source::Project, Source::User],
     compat_reads: &[
         CompatSource::below(claude_code::ID, Source::User),
+        CompatSource::below(cursor::ID, Source::User),
         CompatSource::below(cursor::ID, Source::Project),
         CompatSource::below(claude_code::ID, Source::Project),
     ],
@@ -91,7 +97,7 @@ static MAPPER: McpServersJson = McpServersJson {
 
 pub static SPEC: AdapterSpec = AdapterSpec {
     id: ID,
-    display_name: "Grok Build",
+    display_name: "Grok Build TUI",
     tier: Tier::C,
     detect: &[
         Probe::Path(Location::Home(".grok")),

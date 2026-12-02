@@ -66,11 +66,11 @@ How to read it:
 | `codex` | Codex | A | all | toml `mcp_servers` | `${CODEX_HOME:-~/.codex}/config.toml` | `<P>/.codex/config.toml` | none | stdio, http | `enabled: false` | `{ enabled: false }` entry | `${CODEX_HOME:-~/.codex}/skills`, `<P>/.agents/skills` |
 | `claude-desktop` | Claude Desktop | A | windows, macos | json `mcpServers` | `<AppData>/Claude/claude_desktop_config.json`; mirror: `%LOCALAPPDATA%/Packages/Claude_*/LocalCache/Roaming/Claude/claude_desktop_config.json` | none | none | stdio | none | none | none |
 | `copilot` | GitHub Copilot | B | all | json `mcpServers` | `${COPILOT_HOME:-~/.copilot}/mcp-config.json` | `<P>/.mcp.json` | none | stdio, http, sse | none | none | `${COPILOT_HOME:-~/.copilot}/skills`, `<P>/.github/skills` |
-| `cursor` | Cursor | B | all | json `mcpServers` | `~/.cursor/mcp.json` | `<P>/.cursor/mcp.json` | none | stdio, http, sse | none | none | `~/.cursor/skills`, `<P>/.cursor/skills` |
+| `cursor` | Grok Build | B | all | json `mcpServers` | `~/.cursor/mcp.json` | `<P>/.cursor/mcp.json` | none | stdio, http, sse | none | none | `~/.cursor/skills`, `<P>/.cursor/skills` |
 | `gemini` | Gemini CLI | C | all | json `mcpServers` | `~/.gemini/settings.json` | `<P>/.gemini/settings.json` | none | stdio, http, sse | none | listed in `mcp.excluded` | none |
 | `antigravity` | Antigravity | C | all | json `mcpServers` | `~/.gemini/config/mcp_config.json` | `<P>/.agents/mcp_config.json` | none | stdio, http | none | none | none |
 | `opencode` | OpenCode | C | all | jsonc `mcp` | `$XDG_CONFIG_HOME/opencode/opencode.json` or `$XDG_CONFIG_HOME/opencode/opencode.jsonc` | `<P>/opencode.json` or `<P>/opencode.jsonc` or `<P>/.opencode/opencode.json` or `<P>/.opencode/opencode.jsonc` | none | stdio, http, sse | `enabled: false` | full entry with `enabled: false` | none |
-| `grok` | Grok Build | C | all | toml `mcp_servers` | `~/.grok/config.toml` | `<P>/.grok/config.toml` | none | stdio, http | none | none | none |
+| `grok` | Grok Build TUI | C | all | toml `mcp_servers` | `~/.grok/config.toml` | `<P>/.grok/config.toml` | none | stdio, http | none | none | none |
 | `vscode-legacy` | VS Code (legacy mcp.json) | D, read only | all | jsonc `servers` | `<AppData>/Code/User/mcp.json` (computed, see notes) | `<P>/.vscode/mcp.json` | none | stdio, http, sse | none | none | none |
 | `windsurf` | Windsurf | D | all | json `mcpServers` | `~/.codeium/windsurf/mcp_config.json` | `<P>/.windsurf/mcp_config.json` | none | stdio, http, sse | `disabled: true` | none | none |
 | `devin` | Devin Desktop | D | all | json `mcpServers` | `~/.config/devin/mcp_config.json` (computed, see notes) | `<P>/.devin/mcp_config.json` | `<P>/.devin/mcp_config.local.json` | stdio, http, sse | none | none | none |
@@ -176,10 +176,11 @@ ones for users:
 - Claude Desktop starts newly added servers only after a full restart
   (quit it from the system tray or menu bar too); the apply report says so
   (`restart_required`).
-- Cursor lists servers from `<P>/.cursor/mcp.json` as disabled until you
-  turn each on once in Cursor (Customize > MCPs); Loadout reports
-  `client_enable_required`. Cursor runs a same-named user and project
-  server side by side (`duplicate_across_layers`).
+- Grok Build (the desktop app formerly named Cursor; it still reads
+  `.cursor/`) lists servers from `<P>/.cursor/mcp.json` as disabled until
+  you turn each on once in Grok Build (Customize > MCPs); Loadout reports
+  `client_enable_required`. It runs a same-named user and project server
+  side by side (`duplicate_across_layers`).
 - omp applies an entry's `timeout` (milliseconds) to server startup too, so
   a small value can stop a slow server (for example `npx` on its first run)
   from starting at all.

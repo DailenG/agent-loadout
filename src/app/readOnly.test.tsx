@@ -125,7 +125,7 @@ describe("MCP list (user scope)", () => {
     expect(within(card).getByText(t("readOnly.label"))).toBeInTheDocument();
     await user.click(within(card).getByRole("button", { name: t("mcp.card.expandAria", { name: "GitHub" }) }));
 
-    const cursor = await screen.findByRole("button", { name: /^Cursor: enabled, Read only$/ });
+    const cursor = await screen.findByRole("button", { name: /^Grok Build: enabled, Read only$/ });
     expect(cursor).toBeDisabled();
     expect(cursor).toHaveAccessibleDescription(readOnlyTooltip(ACL));
     expect(cursor.closest(".mcp-pill-wrap")).toHaveAttribute("data-tooltip", readOnlyTooltip(ACL));

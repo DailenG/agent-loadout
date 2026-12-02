@@ -39,7 +39,7 @@ repository's files. None of these is versioned or pushed.
 
 A **client** is an AI coding tool that reads MCP servers or skills from its
 own config files: omp (the recommended client), Claude Code, Codex, Pi,
-Claude Desktop, VS Code with GitHub Copilot, Cursor and 31 more. An
+Claude Desktop, VS Code with GitHub Copilot, Grok Build (formerly Cursor) and 31 more. An
 **adapter** knows one client's files, their format (JSON, JSONC, TOML, YAML,
 JSON5), where the server map lives inside the file, what the client can
 express (transports, disable flags, env references, headers) and where its
@@ -341,9 +341,9 @@ three kinds:
 - a **Git tap**: a repository of skill folders and/or a Claude Code plugin
   marketplace (`.claude-plugin/marketplace.json`), such as the built-in
   `github.com/anthropics/skills`;
-- a **link**: skills.sh, which Loadout opens in your browser; a pasted
-  `https://skills.sh/<owner>/<repo>/<skill>` address installs that skill
-  from its GitHub repository.
+- the **skills.sh search**: the built-in skills.sh catalog, whose results
+  install from the skill's GitHub repository (a pasted
+  `https://skills.sh/<owner>/<repo>/<skill>` address does the same).
 
 The list lives in `store/catalogs.toml`, so it syncs with your remotes.
 Whether this machine may contact catalogs at all is a separate,

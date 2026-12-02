@@ -1461,7 +1461,7 @@ fn cursor_runs_same_named_user_and_project_entries_side_by_side() {
             .unwrap();
         assert_eq!(
             message,
-            "Cursor runs a separate server named \"github\" from each of \
+            "Grok Build runs a separate server named \"github\" from each of \
              <P>/.cursor/mcp.json and ~/.cursor/mcp.json: same-named entries of its own \
              files do not replace each other"
         );

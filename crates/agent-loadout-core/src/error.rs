@@ -188,7 +188,7 @@ pub enum ErrorCode {
     /// tool's file it also reads (SPEC 6.4 `client-compat:`).
     DuplicateViaCompat,
     /// Warning: a client runs same-named entries of its own files as
-    /// separate servers (Cursor's user and project files, gate V2 CUR-5),
+    /// separate servers (Grok Build's user and project files, gate V2 CUR-5),
     /// so two servers of that name run (SPEC 6.4).
     DuplicateAcrossLayers,
     /// A private (local-layer) entry would go to a project file that the
@@ -214,7 +214,7 @@ pub enum ErrorCode {
     /// aliases, flow style). The target is blocked; the file is untouched.
     ReadOnlyFormat,
     /// Info: a client lists each new server of its project file as disabled
-    /// until the user enables it once in the client (Cursor > Customize >
+    /// until the user enables it once in the client (Grok Build > Customize >
     /// MCPs, gate V2 CUR-2). The toggle is the client's own state, so
     /// Loadout cannot read it; the entry is written anyway.
     ClientEnableRequired,

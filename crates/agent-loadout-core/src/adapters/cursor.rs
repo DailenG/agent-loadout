@@ -1,4 +1,8 @@
-//! Cursor (`cursor`): SPEC 7.3 and 7.4.
+//! Grok Build, the desktop app formerly named Cursor (`cursor`): SPEC 7.3
+//! and 7.4. Cursor was renamed Grok Build on 2026-11-30; the desktop app
+//! still reads `.cursor/` (MCP config, rules, skills), so the client id
+//! and every path stay as they were. The terminal product is the separate
+//! `grok` client (Grok Build TUI).
 //!
 //! - User scope: `~/.cursor/mcp.json` (every OS).
 //! - Project scope: `<P>/.cursor/mcp.json`.
@@ -57,7 +61,7 @@ const CAPS: Caps = Caps {
     // Only the order `effective` lists same-named entries in.
     precedence: &[Source::Project, Source::User],
     compat_reads: &[],
-    trust_gate: Some(TrustGate::ClientEnable("Cursor > Customize > MCPs")),
+    trust_gate: Some(TrustGate::ClientEnable("Grok Build > Customize > MCPs")),
     rewrites_file_at_runtime: false,
     restart_required: false,
     tool_filter: None,
@@ -78,14 +82,16 @@ static MAPPER: McpServersJson = McpServersJson {
 
 pub static SPEC: AdapterSpec = AdapterSpec {
     id: ID,
-    display_name: "Cursor",
+    display_name: "Grok Build",
     tier: Tier::B,
     detect: &[
         Probe::Path(Location::Home(".cursor")),
         Probe::Path(Location::AppData("Cursor")),
         Probe::Executable("cursor"),
-        // The uninstall `DisplayName`: "Cursor (User)" for the per-user
-        // installer (gate V2 CUR-9), "Cursor" for a machine-wide install.
+        // The uninstall `DisplayName` of Cursor's installers: "Cursor (User)"
+        // for the per-user one (gate V2 CUR-9), "Cursor" machine-wide.
+        // `[verify]` whether a Grok Build installer keeps them; `~/.cursor`
+        // above detects the app either way.
         Probe::UninstallEntry("Cursor"),
         Probe::UninstallEntry("Cursor (User)"),
     ],

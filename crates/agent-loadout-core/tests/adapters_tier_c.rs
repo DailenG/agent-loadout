@@ -318,14 +318,18 @@ fn tier_c_adapters_are_registered() {
     assert_eq!(servers(ANTIGRAVITY), ["mcpServers"]);
     assert_eq!(servers(OPENCODE), ["mcp"]);
     assert_eq!(servers(GROK), ["mcp_servers"]);
-    // Grok reads Claude Code's and Cursor's files as compatibility sources.
+    // Grok reads Claude Code's and the Grok Build app's (`cursor`) files as
+    // compatibility sources.
     let compat: Vec<&str> = mcp(GROK)
         .caps
         .compat_reads
         .iter()
         .map(|source| source.client)
         .collect();
-    assert_eq!(compat, [claude_code::ID, cursor::ID, claude_code::ID]);
+    assert_eq!(
+        compat,
+        [claude_code::ID, cursor::ID, cursor::ID, claude_code::ID]
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1572,7 +1576,8 @@ fn grok_compat_duplicates_are_flagged_in_the_effective_view() {
          clients = [\"grok\"]\n",
         None,
     );
-    // Claude Code's user file, its project file, and Cursor's project file.
+    // Claude Code's user file, its project file, and the Grok Build app's
+    // (`cursor`) user and project files.
     fx.write(
         &fx.claude(),
         r#"{ "mcpServers": { "claude-user": { "type": "stdio", "command": "claude-user-mcp" },
@@ -1582,6 +1587,10 @@ fn grok_compat_duplicates_are_flagged_in_the_effective_view() {
         &root.join(".mcp.json"),
         r#"{ "mcpServers": { "repo-docs": { "type": "http", "url": "https://docs.example.test/mcp" },
             "mcp-only": { "type": "stdio", "command": "mcp-only" } } }"#,
+    );
+    fx.write(
+        &fx.claude().with_file_name(".cursor").join("mcp.json"),
+        r#"{ "mcpServers": { "cursor-user": { "command": "cursor-user-mcp" } } }"#,
     );
     fx.write(
         &root.join(".cursor").join("mcp.json"),
@@ -1626,6 +1635,10 @@ fn grok_compat_duplicates_are_flagged_in_the_effective_view() {
     assert_eq!(claude_user["loaded"], true);
     assert!(warning_codes(claude_user).is_empty(), "{claude_user:#}");
     assert_eq!(
+        row(&doc, "grok", "cursor-user")["winner"]["layer"],
+        "client-compat:~/.cursor/mcp.json"
+    );
+    assert_eq!(
         row(&doc, "grok", "cursor-only")["winner"]["layer"],
         "client-compat:<P>/.cursor/mcp.json"
     );
@@ -1646,6 +1659,7 @@ fn grok_compat_duplicates_are_flagged_in_the_effective_view() {
         ("claude-code", "repo-docs"),
         ("claude-code", "claude-user"),
         ("cursor", "cursor-only"),
+        ("cursor", "cursor-user"),
     ] {
         let also = &row(&doc, client, name)["also_visible_to"];
         assert!(
