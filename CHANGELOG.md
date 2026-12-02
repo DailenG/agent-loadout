@@ -8,6 +8,8 @@ is tracked in [issues](https://github.com/DailenG/agent-loadout/issues).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-02
+
 ### Fixed
 
 - The app no longer opens console windows on Windows (#41, M59). Reviews,
@@ -802,7 +804,8 @@ Tagged but never published: both release runs failed before publishing
 anything (0.1.1 at the Linux `.deb` check). The tags are protected, so the
 first published release is 0.1.2.
 
-[Unreleased]: https://github.com/DailenG/agent-loadout/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/DailenG/agent-loadout/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/DailenG/agent-loadout/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/DailenG/agent-loadout/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/DailenG/agent-loadout/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/DailenG/agent-loadout/compare/v0.7.1...v0.8.0

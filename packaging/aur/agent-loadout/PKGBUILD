@@ -7,7 +7,7 @@
 # SKIP with its SHA-256, then `makepkg --printsrcinfo > .SRCINFO`.
 
 pkgname=agent-loadout
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc='Manage MCP servers, skills and secret references for AI coding clients'
 arch=('x86_64')
@@ -40,7 +40,7 @@ source=(
   "$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
   'agent-loadout.desktop'
 )
-sha256sums=('bb2488b65b1e89927c14412958f32a46183484e294aa50c83ba7bb5dbe5d094f'
+sha256sums=('SKIP'
             'dd9b38cdfe479ced09da8b37aa2638c1377b661d4413f40b96f815fcb3e4c044')
 
 prepare() {
