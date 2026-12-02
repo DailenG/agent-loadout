@@ -1,7 +1,7 @@
 [package]
 name = "agent-loadout-app"
 description = "Loadout desktop app (Tauri); commands are thin wrappers over agent-loadout-core"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -60,3 +60,9 @@ agent-loadout-testkit = { path = "../crates/agent-loadout-testkit" }
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# Test stubs (`agent-loadout-testkit` binaries) without debug info: on Linux
+# they are ~180 MB each otherwise, and the scanner tests pack them into
+# archives (M52).
+[profile.dev.package.agent-loadout-testkit]
+strip = "debuginfo"
