@@ -6,7 +6,7 @@
 // cannot write (M38) carries the lock, in the cell and in the chain.
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { storeQueryKeys } from "@/app/apply/changeNotice";
 import { STATE_KEYS } from "@/app/apply/labels";
 import { RefreshButton } from "@/app/apply/RefreshButton";
@@ -26,12 +26,13 @@ function cellSymbol(cell: MatrixCell) {
   return cell.loaded ? "✓" : "⊘";
 }
 
-function CellButton(props: {
+/** Memoized with a stable `onSelect`: picking a cell re-renders the two cells whose selection changed. */
+const CellButton = memo(function CellButton(props: {
   server: string;
   client: MatrixClient;
   cell: MatrixCell;
   selected: boolean;
-  onSelect: () => void;
+  onSelect: (server: string, cell: MatrixCell) => void;
 }) {
   const { server, client, cell } = props;
   const state = cell.status ? t(STATE_KEYS[cell.status]) : t(cell.loaded ? "matrix.detail.loaded" : "matrix.detail.notLoaded");
@@ -51,14 +52,14 @@ function CellButton(props: {
         }) + (cell.winner.readOnly ? `, ${t("readOnly.label")}` : "")
       }
       data-tooltip={cell.winner.readOnly ? readOnlyTooltip(cell.winner.readOnly, cell.winner.file) : undefined}
-      onClick={props.onSelect}
+      onClick={() => props.onSelect(server, cell)}
     >
       <span className="matrix-cell__layer">{LAYER_LETTERS[cell.winner.layer]}</span>
       <span className="matrix-cell__mark">{cellSymbol(cell)}</span>
       {cell.winner.readOnly ? <ReadOnlyBadge readOnly={cell.winner.readOnly} variant="mark" /> : null}
     </button>
   );
-}
+});
 
 function Provenance({ selected, clientName, onClose }: {
   selected: Selected;
@@ -143,6 +144,7 @@ export function EffectiveMatrixView({ projectId, onBack }: { projectId: string; 
     queryFn: async () => unwrap(await commands.effectiveMatrix(projectId)),
   });
   const [selected, setSelected] = useState<Selected | null>(null);
+  const select = useCallback((server: string, cell: MatrixCell) => setSelected({ server, cell }), []);
   const data = matrix.data;
   const names = new Map(data?.clients.map((client) => [client.id, client.name]) ?? []);
   const clientName = (id: string) => names.get(id) ?? id;
@@ -204,7 +206,7 @@ export function EffectiveMatrixView({ projectId, onBack }: { projectId: string; 
                                   client={client}
                                   cell={cell}
                                   selected={selected?.cell === cell}
-                                  onSelect={() => setSelected({ server: row.name, cell })}
+                                  onSelect={select}
                                 />
                               ))
                             )}

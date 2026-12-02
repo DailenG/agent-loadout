@@ -7,6 +7,8 @@
 
 import type {
   AppliedRun,
+  CatalogEntry,
+  CatalogResults,
   ClientInfo,
   ClientPill,
   EffectiveMatrix,
@@ -24,6 +26,7 @@ import type {
   ToolSkillDir,
 } from "@/ipc/bindings";
 import type { Commands } from "@/ipc/transport";
+import { MOCK_CATALOG_ENTRIES, MOCK_CATALOGS } from "@/test/catalogData";
 import { MOCK_CHANGE, MOCK_SKILL_CHANGE, ok, type MockTransportOptions } from "@/test/mockTransport";
 
 export const PERF_COUNTS = {
@@ -33,6 +36,9 @@ export const PERF_COUNTS = {
   history: 1000,
   tags: 60,
   appliedRuns: 200,
+  /** Entries per catalog (each of the 3 built-ins); a search answers pages of `catalogPage`. */
+  catalogEntries: 120,
+  catalogPage: 50,
 } as const;
 
 /** Every adapter in core table order (`adapters/mod.rs` ADAPTERS, 38). */
@@ -379,6 +385,41 @@ function buildToolSkillDirs(clients: SkillClient[], skills: SkillInfo[]): ToolSk
 }
 
 /**
+ * `PERF_COUNTS.catalogEntries` entries per built-in catalog, named
+ * `perf-<catalog>-NNN`, each a copy of the mock catalog's first entry.
+ */
+function buildCatalogEntries(): Map<string, CatalogEntry[]> {
+  return new Map(
+    MOCK_CATALOGS.map((catalog) => {
+      const template = MOCK_CATALOG_ENTRIES[catalog.id][0];
+      const entries = Array.from({ length: PERF_COUNTS.catalogEntries }, (_, n) => {
+        const id = `perf-${catalog.id}-${String(n).padStart(3, "0")}`;
+        return { ...template, id, name: id, ref: `catalog:${catalog.id}/${id}` };
+      });
+      return [catalog.id, entries];
+    }),
+  );
+}
+
+/** A catalog search over `entries`: the matches, a page at a time, the cursor the next offset. */
+function catalogPage(catalog: string, entries: CatalogEntry[], query: string, cursor: string | null): CatalogResults {
+  const needle = query.trim().toLowerCase();
+  const found = entries.filter((entry) => entry.id.includes(needle));
+  const start = cursor ? Number(cursor) : 0;
+  const end = start + PERF_COUNTS.catalogPage;
+  return {
+    catalog,
+    status: "fresh",
+    ageSecs: 0,
+    fetchedAt: null,
+    error: null,
+    entries: found.slice(start, end),
+    nextCursor: end < found.length ? String(end) : null,
+    attribution: MOCK_CATALOGS.find((c) => c.id === catalog)?.attribution ?? null,
+  };
+}
+
+/**
  * Mock transport options for the perf dataset. Server pill toggles change
  * the answer of `listServers`, so a toggle re-renders as it would against
  * the real backend.
@@ -397,6 +438,7 @@ export function buildPerfDataset(): MockTransportOptions {
   const toolSkillDirs = buildToolSkillDirs(skillClients, skills);
   const byProject = new Map(projects.map((p) => [p.id, p]));
   const notFound = (id: string) => ({ status: "error" as const, error: { code: "not_found" as const, message: `project ${id} is not in the perf dataset` } });
+  const catalogEntries = buildCatalogEntries();
 
   const commands: Partial<Commands> = {
     listServers: async () => ok({ servers, clients, warnings: [] }),
@@ -448,7 +490,15 @@ export function buildPerfDataset(): MockTransportOptions {
     listSkillToolDirs: async () => ok(toolSkillDirs),
     setSkillClients: async () => ok(MOCK_SKILL_CHANGE),
     listSecretAliases: async () => ok(Array.from({ length: 20 }, (_, i) => `perf_${i}`)),
+    searchCatalog: async (id, query, cursor) => ok(catalogPage(id, catalogEntries.get(id) ?? [], query, cursor)),
+    showCatalogEntry: async (id, entryId) => {
+      const entry = catalogEntries.get(id)?.find((item) => item.id === entryId);
+      return entry
+        ? ok({ entry, status: "fresh", ageSecs: 0, error: null })
+        : { status: "error", error: { code: "not_found", message: `${id}/${entryId} is not in the perf dataset` } };
+    },
   };
 
-  return { projects, commands };
+  // Online catalogs on, so Install > Browse searches without the opt-in question.
+  return { projects, commands, catalogs: { online: true, decided: true } };
 }

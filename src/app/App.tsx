@@ -30,20 +30,14 @@ import { AppTooltip } from "@/app/components/AppTooltip";
 import { EmptyPage } from "@/app/components/EmptyPage";
 import { HeaderToolbarProvider } from "@/app/components/HeaderSlots";
 import { NotificationProvider, useNotifications } from "@/app/components/notifications";
-import { SettingsGroup, SettingsItem, ThemePicker } from "@/app/components/SettingsGroup";
+import { SettingsGroup, SettingsItem } from "@/app/components/SettingsGroup";
 import { useThemePreference, type ThemePreference } from "@/app/components/theme";
 import type { ImportTarget } from "@/app/routes/import/model";
-import { UnmanagedNotice, UnmanagedNoticeSetting } from "@/app/routes/import/UnmanagedNotice";
-import { MigrateSection } from "@/app/routes/migrate/MigrateSection";
-import { AgentSection, useAgentSkillStartup } from "@/app/routes/settings/agent/AgentSection";
-import { SecretsSection } from "@/app/routes/settings/secrets/SecretsSection";
-import { SecuritySection } from "@/app/routes/settings/security/SecuritySection";
-import { SourcesSection } from "@/app/routes/settings/sources/SourcesSection";
-import { CatalogsSection } from "@/app/routes/settings/catalogs/CatalogsSection";
+import { UnmanagedNotice } from "@/app/routes/import/UnmanagedNotice";
+import { useAgentSkillStartup } from "@/app/routes/settings/agent/AgentSection";
 import { SkillsPage } from "@/app/routes/skills/SkillsPage";
 import { FirstRunBackupRemote } from "@/app/routes/settings/versioning/BackupRemoteStep";
-import { VersioningSection } from "@/app/routes/settings/versioning/VersioningSection";
-import { UpdatesSection, useStartupUpdateCheck } from "@/app/routes/settings/updates/UpdatesSection";
+import { useStartupUpdateCheck } from "@/app/routes/settings/updates/UpdatesSection";
 import { ActiveScopeProvider } from "@/app/scope/ActiveScope";
 import { ScopeSwitcher } from "@/app/scope/ScopeSwitcher";
 import { dataHomeSourceLabels, errorMessage, platformLabels, t, type MessageKey } from "@/i18n/en";
@@ -70,6 +64,9 @@ const ImportPage = lazy(() =>
 const McpPage = lazy(() => import("@/app/routes/mcp/McpPage").then((module) => ({ default: module.McpPage })));
 const ProjectsPage = lazy(() =>
   import("@/app/routes/projects/ProjectsPage").then((module) => ({ default: module.ProjectsPage })),
+);
+const SettingsPage = lazy(() =>
+  import("@/app/routes/settings/SettingsPage").then((module) => ({ default: module.SettingsPage })),
 );
 const ToolsPage = lazy(() => import("@/app/routes/tools/ToolsPage").then((module) => ({ default: module.ToolsPage })));
 
@@ -652,32 +649,6 @@ function WindowsWindowControls() {
           <path d="m3 3 8 8m0-8-8 8" />
         </svg>
       </button>
-    </div>
-  );
-}
-
-function SettingsPage(props: {
-  theme: ThemePreference;
-  onThemeChange: (theme: ThemePreference) => void;
-  onOpenPending: () => void;
-  onOpenImport: () => void;
-}) {
-  return (
-    <div className="placeholder-grid settings-page">
-      <SettingsGroup title={t("settings.group.preferences")}>
-        <SettingsItem label={t("settings.theme.label")} description={t("settings.theme.description")}>
-          <ThemePicker value={props.theme} onChange={props.onThemeChange} />
-        </SettingsItem>
-        <UnmanagedNoticeSetting />
-      </SettingsGroup>
-      <VersioningSection onOpenPending={props.onOpenPending} />
-      <MigrateSection onOpenImport={props.onOpenImport} />
-      <SecretsSection onOpenPending={props.onOpenPending} />
-      <SourcesSection />
-      <SecuritySection />
-      <CatalogsSection />
-      <AgentSection />
-      <UpdatesSection />
     </div>
   );
 }

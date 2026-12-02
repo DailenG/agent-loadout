@@ -7,7 +7,7 @@
 // it is rendered as plain text, and no remote icon is ever loaded.
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { OfficialBadge } from "@/app/components/TrustDialog";
 import { useNotifications } from "@/app/components/notifications";
 import { t } from "@/i18n/en";
@@ -64,6 +64,8 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Selected | null>(null);
+  // Stable, so typing in the search field does not re-render the memoized result sections.
+  const openEntry = useCallback((catalog: CatalogInfo, entry: CatalogEntry) => setSelected({ catalog, entry }), []);
   const returnFocus = useRef<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // Set when the button the user pressed goes away with the answer (the question, "Turn on").
@@ -179,7 +181,7 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
             catalog={catalog}
             query={query}
             online={data.online}
-            onOpen={(entry) => setSelected({ catalog, entry })}
+            onOpen={openEntry}
           />
         ))}
         {skillsSh.map((catalog) => (
@@ -239,11 +241,11 @@ type SectionProps = {
   catalog: CatalogInfo;
   query: string;
   online: boolean;
-  onOpen: (entry: CatalogEntry) => void;
+  onOpen: (catalog: CatalogInfo, entry: CatalogEntry) => void;
 };
 
-/** One catalog's results and status; searched on its own. */
-function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
+/** One catalog's results and status; searched on its own. Memoized: the search field's text is not its query. */
+const CatalogSection = memo(function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
   const { commands } = useTransport();
   const queryClient = useQueryClient();
   const headingId = useId();
@@ -345,7 +347,7 @@ function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
               key={entry.ref}
               entry={entry}
               ambiguous={repeated.has(entry.name)}
-              onOpen={() => onOpen(entry)}
+              onOpen={() => onOpen(catalog, entry)}
               onOpenSite={
                 catalog.kind === "skills_sh" && entry.website
                   ? () => openSite.mutate(entry.id)
@@ -382,7 +384,7 @@ function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
       ) : null}
     </section>
   );
-}
+});
 
 type ResultCardProps = {
   entry: CatalogEntry;

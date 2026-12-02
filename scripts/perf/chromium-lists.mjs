@@ -13,6 +13,8 @@
 // (`Memory.getDOMCounters`), main-thread task ms of the visit
 // (`Performance.getMetrics`), and a 3 s scripted scroll of the page's list
 // (frames counted with requestAnimationFrame, scrollTop +40 px a frame).
+// Skills and MCP also type a search one key at a time (main-thread task ms
+// per key), and the Skills load reports first contentful paint.
 // Window 1088x680, as in the baseline.
 
 import { spawn } from "node:child_process";
@@ -146,6 +148,34 @@ async function measure(cdp, selector) {
   return { ...dom, scrollFps: fps, scrollTaskMs: Math.round((await taskMs(cdp)) - before) };
 }
 
+/**
+ * Types `text` into the page's search field one key at a time (`Input.insertText`);
+ * main-thread task ms per key, each measured until 3 frames and 100 ms passed
+ * (the deferred list render included). Clears the field afterwards.
+ */
+async function typeSearch(cdp, text) {
+  await evaluate(cdp, `document.querySelector("input[type=search]").focus()`);
+  const perKey = [];
+  for (const key of text) {
+    const before = await taskMs(cdp);
+    await cdp.send("Input.insertText", { text: key });
+    await evaluate(
+      cdp,
+      `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))))`,
+    );
+    perKey.push(Math.round((await taskMs(cdp)) - before));
+  }
+  await evaluate(
+    cdp,
+    `(() => { const box = document.querySelector("input[type=search]"); box.select(); })()`,
+  );
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await sleep(500);
+  const sorted = [...perKey].sort((a, b) => a - b);
+  return { searchKeyMs: perKey, searchKeyMedianMs: sorted[Math.floor(sorted.length / 2)] };
+}
+
 async function run(variant) {
   const profile = mkdtempSync(join(tmpdir(), "loadout-perf-"));
   const browser = spawn(browserPath, [
@@ -173,10 +203,15 @@ async function run(variant) {
       await sleep(5);
     }
     const skillsLoad = await evaluate(cdp, settledScript(".skill-card", 0));
-    const skills = { load: { ...skillsLoad, taskMs: Math.round(await taskMs(cdp)) }, ...(await measure(cdp, ".skill-card")) };
+    const fcp = await evaluate(cdp, `performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null`);
+    const skills = {
+      load: { ...skillsLoad, fcpMs: fcp === null ? null : Math.round(fcp), taskMs: Math.round(await taskMs(cdp)) },
+      ...(await measure(cdp, ".skill-card")),
+      ...(await typeSearch(cdp, "skill-12")),
+    };
 
     const mcpVisit = await visit(cdp, "MCP", ".mcp-server-card");
-    const mcp = { visit: mcpVisit, ...(await measure(cdp, ".mcp-server-card")) };
+    const mcp = { visit: mcpVisit, ...(await measure(cdp, ".mcp-server-card")), ...(await typeSearch(cdp, "server-12")) };
 
     const historyVisit = await visit(cdp, "History", ".history-list > li");
     for (let page = 0; page < 20; page += 1) {

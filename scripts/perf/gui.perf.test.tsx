@@ -100,6 +100,7 @@ test("GUI baseline over the perf dataset", async () => {
     import("@/app/routes/mcp/McpPage"),
     import("@/app/routes/projects/ProjectsPage"),
     import("@/app/routes/tools/ToolsPage"),
+    import("@/app/routes/settings/SettingsPage"),
   ]);
 
   await measure("startup (mount to settled)", transport, () => {
@@ -154,6 +155,46 @@ test("GUI baseline over the perf dataset", async () => {
     await user.click(await screen.findByRole("option", { name: /project-3(?!\d)/ }));
   });
   await measure("window focus at project scope on Skills", transport, () => act(() => transport.focus()));
+
+  // Surfaces added after the 0.4.0 tree (docs/perf/2026-12-02-review.md).
+  await measure("page switch: Install (first visit)", transport, () => user.click(nav(t("app.nav.install.label"))));
+  const repoUrl = screen.getByRole("textbox", { name: t("install.repo.url") });
+  await user.type(repoUrl, "https://github.com/acme/skills");
+  await measure("skill review dialog open (Git)", transport, () =>
+    user.click(screen.getByRole("button", { name: t("install.repo.install") })),
+  );
+  await user.keyboard("{Escape}");
+  await settle(transport);
+  await measure("Install: Browse tab", transport, () =>
+    user.click(screen.getByRole("tab", { name: t("install.category.browse") })),
+  );
+  const catalogSearch = screen.getByRole("searchbox", { name: t("catalog.search.label") });
+  await user.type(catalogSearch, "perf");
+  await measure("Install: search submit (3 catalogs, 50 results each)", transport, () =>
+    user.click(screen.getByRole("button", { name: t("catalog.search.submit") })),
+  );
+  await measure("Install: typing 6 keys with 150 results shown", transport, () => user.type(catalogSearch, "-mcp-r"));
+  await measure("Install: open entry details", transport, () =>
+    user.click(screen.getAllByRole("button", { name: /^Details of / })[0]),
+  );
+  await measure("Install: back to results", transport, () =>
+    user.click(screen.getByRole("button", { name: t("catalog.back") })),
+  );
+  await measure("window focus on Install (Browse)", transport, () => act(() => transport.focus()));
+
+  await measure("page switch: Settings (first visit)", transport, () => user.click(nav(t("app.nav.settings.label"))));
+  await measure("window focus on Settings", transport, () => act(() => transport.focus()));
+
+  await user.click(nav(t("app.nav.projects.label")));
+  await settle(transport);
+  const effective = screen
+    .getAllByRole("button", { name: t("projects.action.effective") })
+    .find((button) => !button.hasAttribute("disabled"));
+  await measure("Effective view open", transport, () => user.click(effective!));
+  await measure("Effective view: select one cell", transport, () =>
+    user.click(screen.getAllByRole("button", { name: /^server-\d+ in / })[5]),
+  );
+  await measure("window focus on Effective view", transport, () => act(() => transport.focus()));
 
   const outDir = process.env.PERF_OUT ?? join(tmpdir(), "loadout-perf");
   mkdirSync(outDir, { recursive: true });

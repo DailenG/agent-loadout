@@ -37,10 +37,12 @@ use agent_loadout_core::model::clients::ClientPrefs;
 use agent_loadout_core::store::Operation;
 
 use super::history::{HistoryFilter, HistoryScope};
+use super::import::ImportScope;
 use super::skills::SkillScope;
 use super::tests::Fx;
 use super::{
-    Core, apply, effective, history, project_servers, projects, remotes, servers, skills, tools,
+    Core, apply, effective, history, import, project_servers, projects, remotes, servers, skills,
+    tools,
 };
 
 const SERVERS: usize = 200;
@@ -228,6 +230,52 @@ fn record(setup: &mut Vec<(&'static str, Duration)>, name: &'static str, started
 
 fn ms(d: Duration) -> f64 {
     (d.as_secs_f64() * 10_000.0).round() / 10.0
+}
+
+/// A command of [`startup_burst`]: its name, and a run that returns its JSON size.
+type Job<'a> = (&'static str, Box<dyn Fn() -> usize + Sync + 'a>);
+
+/// JSON bytes of `value`.
+fn json_len<T: serde::Serialize>(value: &T) -> usize {
+    serde_json::to_vec(value).map(|v| v.len()).unwrap_or(0)
+}
+
+/// The queries the app sends at once when it starts, run concurrently
+/// (as on the app's blocking pool) on a cold plan cache, 3 times. Each
+/// command's time is when it finished, counted from the common start;
+/// `all` is when the last one did. Rows are named `<label>: <command>`.
+fn startup_burst(core: &Core, out: &mut Vec<Timing>, label: &str, jobs: &[Job<'_>]) {
+    let mut finished: Vec<Vec<Duration>> = vec![Vec::new(); jobs.len() + 1];
+    let mut bytes = vec![0; jobs.len()];
+    for _ in 0..3 {
+        apply::recheck(core);
+        let start = Instant::now();
+        let done: Vec<(usize, Duration)> = std::thread::scope(|scope| {
+            let handles: Vec<_> = jobs
+                .iter()
+                .map(|(_, job)| scope.spawn(|| (job(), start.elapsed())))
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        finished[jobs.len()].push(start.elapsed());
+        for (i, (size, at)) in done.into_iter().enumerate() {
+            finished[i].push(at);
+            bytes[i] = size;
+        }
+    }
+    for (i, mut runs) in finished.into_iter().enumerate() {
+        runs.sort();
+        let name = jobs.get(i).map_or("all", |(name, _)| name);
+        eprintln!("{label} {name}: median {} ms", ms(runs[1]));
+        out.push(Timing {
+            name: format!("{label}: {name}"),
+            runs: runs.len(),
+            min: runs[0],
+            median: runs[1],
+            max: runs[2],
+            bytes: bytes.get(i).copied().unwrap_or(0),
+        });
+    }
 }
 
 #[test]
@@ -628,6 +676,12 @@ fn perf_planner() {
         let hash = projects::review(core, &trusted).unwrap().hash;
         projects::trust(core, &trusted, &hash).unwrap()
     });
+    // The not-managed notice (#9): on start, then on focus and watcher events
+    // at most once a minute, and 1 s after every store change.
+    time(&mut out, "unmanaged_summary (all scopes)", || {
+        import::summary(core, Some(ImportScope::All), false).unwrap()
+    });
+    time(&mut out, "list_tools", || tools::list(core).unwrap());
 
     eprintln!(
         "\nstore: {SERVERS} servers, {PLANNER_PROJECTS} projects, {} commits, {} clients with files",
@@ -800,6 +854,63 @@ fn perf_skills() {
         toggle += 1;
         skills::set_clients(core, "skill-002", &owned, toggle % 2 == 1, None).unwrap()
     });
+    time(&mut out, "scan_unmanaged_skills (user)", || {
+        skills::scan_unmanaged(core, &user, None).unwrap()
+    });
+    time(&mut out, "unmanaged_summary (all scopes)", || {
+        import::summary(core, Some(ImportScope::All), false).unwrap()
+    });
+    time(
+        &mut out,
+        "focus on Skills (pending_plan + list_projects + list_skills + tool_dirs)",
+        || {
+            (
+                apply::pending(core).unwrap(),
+                projects::list(core).unwrap(),
+                skills::list(core, &user).unwrap(),
+                skills::tool_dirs(core, &user).unwrap(),
+            )
+        },
+    );
+    // What the app sends when it starts on the Skills page (docs/perf/2026-12-02-review.md).
+    let jobs: Vec<Job<'_>> = vec![
+        (
+            "pending_plan",
+            Box::new(|| json_len(&apply::pending(core).unwrap())),
+        ),
+        (
+            "list_projects",
+            Box::new(|| json_len(&projects::list(core).unwrap())),
+        ),
+        (
+            "list_skills",
+            Box::new(|| json_len(&skills::list(core, &user).unwrap())),
+        ),
+        (
+            "list_skill_tool_dirs",
+            Box::new(|| json_len(&skills::tool_dirs(core, &user).unwrap())),
+        ),
+        (
+            "remotes_overview",
+            Box::new(|| json_len(&remotes::overview(core).unwrap())),
+        ),
+        (
+            "unmanaged_summary (all)",
+            Box::new(|| json_len(&import::summary(core, Some(ImportScope::All), false).unwrap())),
+        ),
+        (
+            "scan_unmanaged_skills (user)",
+            Box::new(|| json_len(&skills::scan_unmanaged(core, &user, None).unwrap())),
+        ),
+    ];
+    startup_burst(core, &mut out, "startup burst", &jobs);
+    // The same without the not-managed notice's two scans: what they add to the page's wait.
+    startup_burst(
+        core,
+        &mut out,
+        "startup burst without notice scans",
+        &jobs[..5],
+    );
 
     eprintln!(
         "\nstore: {SERVERS} servers, {} skills, {SKILL_PROJECTS} projects, {} commits, {} clients with files",

@@ -7,17 +7,19 @@
 // replaces real folders with links to the store (#3). A skill folder this account cannot write
 // (M38) shows the lock and why; Adopt and Delete are disabled, Import stays available.
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ReadOnlyBadge, ReadOnlyNote, readOnlyReason } from "@/app/components/ReadOnlyBadge";
 import { t } from "@/i18n/en";
 import type { AgentsCliList, SkillScope, ToolSkillDir, ToolSkillEntry } from "@/ipc/bindings";
 import { IpcFailure } from "@/ipc/transport";
-import { AdoptDialog } from "../import/skills/AdoptDialog";
 import { DeleteIcon } from "../mcp/icons";
 import { useSkillActions } from "./actions";
 import { FolderIcon, ImportIcon, SkillMonogram } from "./icons";
 import { displayPath } from "../projects/labels";
 import { ENTRY_CLASS_KEYS, ENTRY_CLASS_TONES, monogram } from "./labels";
+
+// Loaded on the first Adopt: the adopt panel is the Import page's, not the start page's.
+const AdoptDialog = lazy(() => import("../import/skills/AdoptDialog").then((module) => ({ default: module.AdoptDialog })));
 
 type EntryRowProps = {
   dir: ToolSkillDir;
@@ -290,17 +292,19 @@ export function ToolSkillList({ dir, scope, query, onShowManaged, confirmRename 
         )}
       </div>
       {adopting !== null ? (
-        <AdoptDialog
-          title={
-            adopting
-              ? t("skills.source.adoptDialog.title", { name: adopting })
-              : t("skills.source.adoptAllDialog.title", { tool: dir.name })
-          }
-          scope={scope}
-          client={dir.client}
-          name={adopting || undefined}
-          onClose={() => setAdopting(null)}
-        />
+        <Suspense fallback={null}>
+          <AdoptDialog
+            title={
+              adopting
+                ? t("skills.source.adoptDialog.title", { name: adopting })
+                : t("skills.source.adoptAllDialog.title", { tool: dir.name })
+            }
+            scope={scope}
+            client={dir.client}
+            name={adopting || undefined}
+            onClose={() => setAdopting(null)}
+          />
+        </Suspense>
       ) : null}
     </>
   );
