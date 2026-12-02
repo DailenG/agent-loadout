@@ -434,24 +434,35 @@ pub fn set_enabled(
     )
 }
 
+/// The host searching `catalog` contacts; `None` for a tap in a local
+/// repository (or one whose address does not parse), which contacts none.
+pub fn host(catalog: &Catalog) -> Option<String> {
+    match catalog.kind {
+        CatalogKind::GitTap => match SourceRef::from_git_url(&catalog.url) {
+            Ok(source) if source.key().starts_with("file:") => None,
+            Ok(source) => Some(
+                crate::sources::without_insecure_prefix(source.key())
+                    .split('/')
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned(),
+            ),
+            Err(_) => None,
+        },
+        _ => Some(http::host_of(&catalog.url)),
+    }
+}
+
 /// The hosts searching `catalogs` contacts (the enabled ones; a tap in a
 /// local repository contacts no host), for the sentence the app shows
 /// before turning catalogs on.
 pub fn contacts(catalogs: &[Catalog]) -> Vec<String> {
     let mut hosts: Vec<String> = Vec::new();
-    for catalog in catalogs.iter().filter(|catalog| catalog.enabled) {
-        let host = match catalog.kind {
-            CatalogKind::GitTap => match SourceRef::from_git_url(&catalog.url) {
-                Ok(source) if source.key().starts_with("file:") => continue,
-                Ok(source) => crate::sources::without_insecure_prefix(source.key())
-                    .split('/')
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned(),
-                Err(_) => continue,
-            },
-            _ => http::host_of(&catalog.url),
-        };
+    for host in catalogs
+        .iter()
+        .filter(|catalog| catalog.enabled)
+        .filter_map(host)
+    {
         if !hosts.contains(&host) {
             hosts.push(host);
         }
@@ -461,43 +472,110 @@ pub fn contacts(catalogs: &[Catalog]) -> Vec<String> {
 
 // ----------------------------------------------------------------- setting
 
-/// The "Online catalogs" switch of this machine.
+/// The hosts the built-in catalogs contacted before 0.9.0 (the Official MCP
+/// Registry and the `github.com/anthropics/skills` tap). An "on" answer
+/// saved then has no host list; it approved these (#40).
+pub const LEGACY_HOSTS: [&str; 2] = ["registry.modelcontextprotocol.io", "github.com"];
+
+/// The "Online catalogs" switch of this machine, and the hosts it allows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OnlineSetting {
     pub on: bool,
     /// The user answered once (on or off).
     pub answered: bool,
-    /// The hosts named when the user turned online catalogs on; `None`
-    /// in a file from before 0.9.0.
-    pub hosts: Option<Vec<String>>,
+    /// The approved hosts: those named when the user turned online
+    /// catalogs on or allowed since; [`LEGACY_HOSTS`] for an "on" answer
+    /// from before 0.9.0 (no list).
+    pub hosts: Vec<String>,
+    /// Hosts the user answered "Not now": never contacted, not asked about
+    /// again (Settings > Catalogs or `catalog online on` allows them).
+    pub not_now: Vec<String>,
 }
 
 impl OnlineSetting {
-    /// Whether the app does not ask again: the user answered, and an "on"
-    /// answer named every host `contacts` (from [`contacts`]) holds now.
-    /// A new host (skills.sh in 0.9.0, a catalog added or turned on) asks
-    /// again, naming it.
+    fn of(settings: &LocalSettings) -> Self {
+        let on = settings.online_catalogs == Some(true);
+        let hosts = match &settings.online_catalog_hosts {
+            Some(hosts) => hosts.clone(),
+            None if on => LEGACY_HOSTS.map(str::to_owned).to_vec(),
+            None => Vec::new(),
+        };
+        Self {
+            on,
+            answered: settings.online_catalogs.is_some(),
+            hosts,
+            not_now: settings
+                .online_catalog_hosts_not_now
+                .clone()
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Whether `host` may be contacted: online catalogs on, host approved.
+    pub fn allows(&self, host: &str) -> bool {
+        self.on && self.hosts.iter().any(|approved| approved == host)
+    }
+
+    /// The hosts of `contacts` (from [`contacts`]) not approved: catalogs
+    /// on them are not contacted.
+    pub fn unapproved(&self, contacts: &[String]) -> Vec<String> {
+        contacts
+            .iter()
+            .filter(|host| !self.hosts.contains(host))
+            .cloned()
+            .collect()
+    }
+
+    /// The hosts to ask about: while on, the unapproved ones not answered
+    /// "Not now" (skills.sh after an upgrade from before 0.9.0, a catalog
+    /// added or turned on).
+    pub fn to_ask(&self, contacts: &[String]) -> Vec<String> {
+        if !self.on {
+            return Vec::new();
+        }
+        self.unapproved(contacts)
+            .into_iter()
+            .filter(|host| !self.not_now.contains(host))
+            .collect()
+    }
+
+    /// Whether the app has nothing to ask: the user answered, and no host
+    /// waits for an answer.
     pub fn decided(&self, contacts: &[String]) -> bool {
-        self.answered
-            && (!self.on
-                || self
-                    .hosts
-                    .as_ref()
-                    .is_some_and(|hosts| contacts.iter().all(|host| hosts.contains(host))))
+        self.answered && self.to_ask(contacts).is_empty()
+    }
+
+    /// Whether `catalog` may be contacted now; the `catalogs_off` error
+    /// saying why not otherwise.
+    pub fn gate(&self, catalog: &Catalog) -> Result<(), CoreError> {
+        if !self.on {
+            return Err(off_error());
+        }
+        match host(catalog) {
+            Some(host) if !self.allows(&host) => Err(not_approved_error(&host)),
+            _ => Ok(()),
+        }
     }
 }
 
 pub fn online(fs: &dyn Fs, home: &LoadoutHome) -> Result<OnlineSetting, CoreError> {
     let settings = LocalSettings::load(fs, &home.state_dir())?;
-    Ok(OnlineSetting {
-        on: settings.online_catalogs == Some(true),
-        answered: settings.online_catalogs.is_some(),
-        hosts: settings.online_catalog_hosts,
-    })
+    Ok(OnlineSetting::of(&settings))
 }
 
-/// Turns online catalogs on or off; on, `contacts` (the hosts the user was
-/// told about, from [`contacts`]) is saved with the answer.
+/// `hosts` added to `list` (each once).
+fn with_hosts(mut list: Vec<String>, hosts: &[String]) -> Vec<String> {
+    for host in hosts {
+        if !list.contains(host) {
+            list.push(host.clone());
+        }
+    }
+    list
+}
+
+/// Turns online catalogs on or off; on approves `contacts` (the hosts the
+/// user was told about, from [`contacts`]) besides the hosts approved
+/// before, and clears their "Not now". Off keeps the lists.
 pub fn set_online(
     fs: &dyn Fs,
     home: &LoadoutHome,
@@ -506,10 +584,49 @@ pub fn set_online(
 ) -> Result<(), CoreError> {
     let state = home.state_dir();
     let mut settings = LocalSettings::load(fs, &state)?;
+    let before = OnlineSetting::of(&settings);
     settings.online_catalogs = Some(on);
     if on {
-        settings.online_catalog_hosts = Some(contacts.to_vec());
+        settings.online_catalog_hosts = Some(with_hosts(before.hosts, contacts));
+        let not_now: Vec<String> = before
+            .not_now
+            .into_iter()
+            .filter(|host| !contacts.contains(host))
+            .collect();
+        settings.online_catalog_hosts_not_now = (!not_now.is_empty()).then_some(not_now);
     }
+    settings.save(fs, &state)
+}
+
+/// The answer to "Loadout can now also search `hosts`": Allow approves
+/// them (an "on" answer from before 0.9.0 writes [`LEGACY_HOSTS`] out
+/// first); Not now records them, so they are neither contacted nor asked
+/// about again. Leaves the switch as it is.
+pub fn answer_hosts(
+    fs: &dyn Fs,
+    home: &LoadoutHome,
+    hosts: &[String],
+    allow: bool,
+) -> Result<(), CoreError> {
+    let state = home.state_dir();
+    let mut settings = LocalSettings::load(fs, &state)?;
+    let before = OnlineSetting::of(&settings);
+    let not_now = if allow {
+        settings.online_catalog_hosts = Some(with_hosts(before.hosts, hosts));
+        before
+            .not_now
+            .into_iter()
+            .filter(|host| !hosts.contains(host))
+            .collect()
+    } else {
+        let declined: Vec<String> = hosts
+            .iter()
+            .filter(|host| !before.hosts.contains(host))
+            .cloned()
+            .collect();
+        with_hosts(before.not_now, &declined)
+    };
+    settings.online_catalog_hosts_not_now = (!not_now.is_empty()).then_some(not_now);
     settings.save(fs, &state)
 }
 
@@ -518,6 +635,16 @@ fn off_error() -> CoreError {
         ErrorCode::CatalogsOff,
         "online catalogs are off on this machine, so no catalog was contacted; turn them on in \
          Install > Browse or with `loadout catalog online on`",
+    )
+}
+
+fn not_approved_error(host: &str) -> CoreError {
+    CoreError::new(
+        ErrorCode::CatalogHostWaiting,
+        format!(
+            "Loadout has not contacted {host}: it waits for your OK; allow it in Settings > \
+             Catalogs or with `loadout catalog online on`"
+        ),
     )
 }
 
@@ -797,11 +924,12 @@ struct Got<T> {
 
 /// The cache under `name`/`key` when it is younger than [`TTL`] (and
 /// `refetch` is false), else `fetch` (cached on success); a failed fetch
-/// falls back to any cached value, labeled stale. With online catalogs
-/// off, only the cache answers.
+/// falls back to any cached value, labeled stale. When `gate` says the
+/// catalog may not be contacted (online catalogs off, or its host not
+/// approved), only the cache answers.
 fn cached_or<T: Serialize + serde::de::DeserializeOwned>(
     parts: &Parts<'_>,
-    online: bool,
+    gate: &Result<(), CoreError>,
     refetch: bool,
     catalog: &str,
     name: &str,
@@ -820,15 +948,21 @@ fn cached_or<T: Serialize + serde::de::DeserializeOwned>(
         status,
         error,
     };
-    if !online {
+    if let Err(closed) = gate {
         return match hit {
-            Some(hit) => from_hit(hit, ResultStatus::Off, None),
+            // Saved results of a host that waits for the user's OK keep the
+            // reason: online catalogs are on, so "off" alone would mislead.
+            Some(hit) => {
+                let waiting =
+                    (closed.code() == ErrorCode::CatalogHostWaiting).then(|| closed.clone());
+                from_hit(hit, ResultStatus::Off, waiting)
+            }
             None => Got {
                 data: None,
                 status: ResultStatus::Off,
                 fetched_at: None,
                 age: None,
-                error: Some(off_error()),
+                error: Some(closed.clone()),
             },
         };
     }
@@ -890,13 +1024,13 @@ fn tap_key(catalog: &Catalog) -> String {
 /// A tap's index (cache or a fresh clone).
 fn tap_index(
     parts: &Parts<'_>,
-    online: bool,
+    gate: &Result<(), CoreError>,
     refetch: bool,
     catalog: &Catalog,
 ) -> Got<tap::TapIndex> {
     cached_or(
         parts,
-        online,
+        gate,
         refetch,
         &catalog.id,
         "index",
@@ -922,7 +1056,7 @@ fn with<T>(
 
 fn search_catalog(
     parts: &Parts<'_>,
-    online: bool,
+    gate: &Result<(), CoreError>,
     catalog: &Catalog,
     query: &str,
     cursor: Option<&str>,
@@ -955,7 +1089,7 @@ fn search_catalog(
             }
             let key = search_key(catalog, &needle, None);
             let name = format!("search-{}", cache::digest(&key));
-            let got = cached_or(parts, online, false, &catalog.id, &name, &key, || {
+            let got = cached_or(parts, gate, false, &catalog.id, &name, &key, || {
                 skills_sh::search(parts.http, catalog, query).map(|entries| (entries, None))
             });
             with(Results::new(catalog, ResultStatus::Fresh), got, |data| data)
@@ -974,14 +1108,14 @@ fn search_catalog(
             }
             let key = search_key(catalog, &needle, cursor);
             let name = format!("search-{}", cache::digest(&key));
-            let got = cached_or(parts, online, false, &catalog.id, &name, &key, || {
+            let got = cached_or(parts, gate, false, &catalog.id, &name, &key, || {
                 registry::search(parts.http, catalog, query, cursor)
                     .map(|page| (page.entries, page.next_cursor))
             });
             with(Results::new(catalog, ResultStatus::Fresh), got, |data| data)
         }
         CatalogKind::GitTap => {
-            let got = tap_index(parts, online, false, catalog);
+            let got = tap_index(parts, gate, false, catalog);
             with(Results::new(catalog, ResultStatus::Fresh), got, |index| {
                 let entries = index
                     .entries
@@ -1011,11 +1145,16 @@ pub fn search(
             .collect(),
     };
     let parts = Parts::of(cx);
-    let on = online(parts.fs, parts.home)?.on;
+    let setting = online(parts.fs, parts.home)?;
+    let setting = &setting;
     Ok(std::thread::scope(|scope| {
         let handles: Vec<_> = catalogs
             .iter()
-            .map(|catalog| scope.spawn(move || search_catalog(&parts, on, catalog, query, None)))
+            .map(|catalog| {
+                scope.spawn(move || {
+                    search_catalog(&parts, &setting.gate(catalog), catalog, query, None)
+                })
+            })
             .collect();
         handles
             .into_iter()
@@ -1044,8 +1183,8 @@ pub fn search_one(
 ) -> Result<Results, CoreError> {
     let catalog = find(read, catalog)?;
     let parts = Parts::of(cx);
-    let on = online(parts.fs, parts.home)?.on;
-    Ok(search_catalog(&parts, on, &catalog, query, cursor))
+    let gate = online(parts.fs, parts.home)?.gate(&catalog);
+    Ok(search_catalog(&parts, &gate, &catalog, query, cursor))
 }
 
 /// One entry, with how fresh it is.
@@ -1087,7 +1226,7 @@ pub fn show(
 ) -> Result<Shown, CoreError> {
     let catalog = find(read, catalog)?;
     let parts = Parts::of(cx);
-    let on = online(parts.fs, parts.home)?.on;
+    let gate = online(parts.fs, parts.home)?.gate(&catalog);
     match catalog.kind {
         CatalogKind::SkillsSh => {
             let hit =
@@ -1103,7 +1242,7 @@ pub fn show(
                     })?;
             let age = hit.age(parts.env.now());
             Ok(Shown {
-                status: if !on {
+                status: if gate.is_err() {
                     ResultStatus::Off
                 } else if age >= TTL {
                     ResultStatus::Stale
@@ -1112,7 +1251,9 @@ pub fn show(
                 },
                 age: Some(age),
                 entry: hit.data,
-                error: None,
+                error: gate
+                    .err()
+                    .filter(|closed| closed.code() == ErrorCode::CatalogHostWaiting),
             })
         }
         CatalogKind::McpRegistry => {
@@ -1120,7 +1261,7 @@ pub fn show(
             let name = format!("entry-{}", cache::digest(&key));
             shown(cached_or(
                 &parts,
-                on,
+                &gate,
                 false,
                 &catalog.id,
                 &name,
@@ -1129,7 +1270,7 @@ pub fn show(
             ))
         }
         CatalogKind::GitTap => {
-            let got = tap_index(&parts, on, false, &catalog);
+            let got = tap_index(&parts, &gate, false, &catalog);
             let found = got
                 .data
                 .as_ref()
@@ -1192,7 +1333,8 @@ pub fn cached_entry(
 /// (its entries come back); a registry or skills.sh is asked whether it
 /// answers, and its saved pages are dropped only then, so the next search
 /// asks again. A refresh that fails keeps what is saved (shown stale).
-/// Needs online catalogs.
+/// Needs online catalogs; a catalog whose host is not approved is left
+/// alone (status `off`, its error says why).
 pub fn refresh(
     cx: &CatalogEnv<'_>,
     read: Option<&dyn StoreRead>,
@@ -1206,7 +1348,11 @@ pub fn refresh(
             .collect(),
     };
     let parts = Parts::of(cx);
-    require_online(parts.fs, parts.home)?;
+    let setting = online(parts.fs, parts.home)?;
+    if !setting.on {
+        return Err(off_error());
+    }
+    let setting = &setting;
     Ok(std::thread::scope(|scope| {
         let handles: Vec<_> = catalogs
             .iter()
@@ -1214,6 +1360,13 @@ pub fn refresh(
                 scope.spawn(move || {
                     let sx = parts.sx();
                     let base = Results::new(catalog, ResultStatus::Fresh);
+                    if let Err(closed) = setting.gate(catalog) {
+                        return Results {
+                            status: ResultStatus::Off,
+                            error: Some(closed),
+                            ..base
+                        };
+                    }
                     let answered = match catalog.kind {
                         CatalogKind::SkillsSh => {
                             skills_sh::search(parts.http, catalog, skills_sh::PING_QUERY)
@@ -1221,7 +1374,7 @@ pub fn refresh(
                         }
                         CatalogKind::McpRegistry => registry::ping(parts.http, catalog),
                         CatalogKind::GitTap => {
-                            let got = tap_index(&parts, true, true, catalog);
+                            let got = tap_index(&parts, &Ok(()), true, catalog);
                             return with(base, got, |index| (index.entries, None));
                         }
                     };
@@ -1293,7 +1446,7 @@ fn install_entry(
             format!("the catalog {catalog_id:?} is turned off"),
         ));
     }
-    require_online(parts.fs, parts.home)?;
+    online(parts.fs, parts.home)?.gate(&catalog)?;
     match catalog.kind {
         CatalogKind::SkillsSh => {
             // No detail endpoint: the saved search result, else the id.
@@ -1314,7 +1467,7 @@ fn install_entry(
             entry.map(|entry| (catalog, entry, None))
         }
         CatalogKind::GitTap => {
-            let got = tap_index(parts, true, false, &catalog);
+            let got = tap_index(parts, &Ok(()), false, &catalog);
             let index = got
                 .data
                 .ok_or_else(|| got.error.unwrap_or_else(off_error))?;
@@ -1405,7 +1558,7 @@ pub fn mcp_handoff(
                 format!("the catalog {catalog_id:?} is turned off"),
             ));
         }
-        require_online(parts.fs, parts.home)?;
+        online(parts.fs, parts.home)?.gate(&catalog)?;
         let entry = registry::entry(parts.http, &catalog, &entry_id, version)?;
         return registry_handoff(&catalog, entry, true);
     }
@@ -1683,6 +1836,7 @@ pub(crate) fn registry_latest(
             format!("the catalog {catalog_id:?} is turned off: turn it on to check for updates"),
         ));
     }
+    online(sx.fs, sx.home)?.gate(&catalog)?;
     let http = UreqHttp::new(sx.env, HttpLimits::default());
     let entry = registry::entry(&http, &catalog, name, None)?;
     match registry_handoff(&catalog, entry, false)?.request {

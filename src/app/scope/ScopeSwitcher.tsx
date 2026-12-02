@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { AppSelect, type AppSelectOption } from "@/app/components/AppSelect";
 import { ReadOnlyBadge, readOnlyReason } from "@/app/components/ReadOnlyBadge";
 import { useAddFolderFlow } from "@/app/routes/projects/AddFolderFlow";
-import { TRUST_KEYS } from "@/app/routes/projects/labels";
+import { displayPath, TRUST_KEYS } from "@/app/routes/projects/labels";
 import { useActiveScope, useProjectList } from "@/app/scope/ActiveScope";
 import { t } from "@/i18n/en";
 import type { ProjectTrust } from "@/ipc/bindings";
@@ -91,7 +91,7 @@ export function ScopeSwitcher(props: { onExpandSidebar: () => void }) {
       const readOnly = row.readOnly
         ? t("readOnly.project.whole", { name: row.name, reason: readOnlyReason(row.readOnly.kind) })
         : null;
-      const tooltip = t("scope.projectTooltip", { path: row.path, trust: t(TRUST_KEYS[row.trust]) });
+      const tooltip = t("scope.projectTooltip", { path: displayPath(row.path), trust: t(TRUST_KEYS[row.trust]) });
       return {
         value: `${PROJECT_PREFIX}${row.id}`,
         label: row.name,

@@ -10,6 +10,8 @@ import { useId, useState } from "react";
 import { useInvalidateStore } from "@/app/apply/changeNotice";
 import { SettingsGroup, SettingsItem } from "@/app/components/SettingsGroup";
 import { useNotifications } from "@/app/components/notifications";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { displayPath } from "@/app/routes/projects/labels";
 import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type {
   EjectPlanView,
@@ -30,10 +32,10 @@ function failureText(error: unknown): string {
 function statusText(status: EjectStatusView): string {
   const since = new Date(status.since);
   const date = Number.isNaN(since.getTime()) ? status.since : since.toLocaleDateString();
-  if (status.all || !status.clients) {
+  if (status.all || !status.clientNames) {
     return t("settings.eject.status.all", { date });
   }
-  return t("settings.eject.status.clients", { date, clients: status.clients.join(", ") });
+  return t("settings.eject.status.clients", { date, clients: status.clientNames.join(", ") });
 }
 
 const SKILL_ACTIONS: Record<EjectSkillAction, MessageKey> = {
@@ -60,10 +62,10 @@ function undoneText(result: EjectRollbackView): string {
       : t("settings.eject.undone.many", { count: result.restored }),
   ];
   if (result.changedSince.length > 0) {
-    parts.push(t("settings.eject.undone.changed", { files: result.changedSince.join(", ") }));
+    parts.push(t("settings.eject.undone.changed", { files: result.changedSince.map((file) => displayPath(file)).join(", ") }));
   }
   if (result.errors.length > 0) {
-    parts.push(t("settings.eject.undone.errors", { files: result.errors.map((error) => error.file).join(", ") }));
+    parts.push(t("settings.eject.undone.errors", { files: result.errors.map((error) => displayPath(error.file)).join(", ") }));
   }
   return parts.join(" ");
 }
@@ -100,7 +102,7 @@ export function StopManagingSection() {
   const leftOver = ejected?.leftOver ?? 0;
 
   return (
-    <SettingsGroup title={t("settings.eject.title")}>
+    <SettingsGroup title={t("settings.eject.title")} tone="danger">
       {ejected ? (
         <SettingsItem readonly label={t("settings.eject.status.label")} description={statusText(ejected)}>
           <button
@@ -246,9 +248,9 @@ function StopManagingDialog(props: { keepAgentSkill: boolean; onClose: () => voi
             {result ? (
               <>
                 {result.stillNeedLoadout.length === 0 ? (
-                  <p>{t("settings.eject.after.remove", { folder: result.dataFolder })}</p>
+                  <p>{t("settings.eject.after.remove", { folder: displayPath(result.dataFolder) })}</p>
                 ) : (
-                  <p role="alert">{t("settings.eject.still.warning", { folder: result.dataFolder })}</p>
+                  <p role="alert">{t("settings.eject.still.warning", { folder: displayPath(result.dataFolder) })}</p>
                 )}
                 <p>{t("settings.eject.after.resume")}</p>
               </>
@@ -279,8 +281,8 @@ function PlanDetails({ plan }: { plan: EjectPlanView }) {
             {plan.stillNeedLoadout.map((still) => {
               const reason = t(STILL_REASONS[still.reason]);
               const text = still.entry
-                ? t("settings.eject.still.item", { client: still.clientName, entry: still.entry, file: still.file, reason })
-                : t("settings.eject.still.file", { client: still.clientName, file: still.file, reason });
+                ? t("settings.eject.still.item", { client: still.clientName, entry: still.entry, file: displayPath(still.file), reason })
+                : t("settings.eject.still.file", { client: still.clientName, file: displayPath(still.file), reason });
               return (
                 <li key={`${still.client}/${still.entry ?? ""}/${still.file}/${still.reason}`}>
                   {text}
@@ -365,7 +367,7 @@ function PlanDetails({ plan }: { plan: EjectPlanView }) {
                   entry: manual.entry,
                   field: manual.field,
                   key: manual.key,
-                  file: manual.file,
+                  file: displayPath(manual.file),
                   secret: manual.secret,
                 })}
                 {manual.conflictsWith ? `; ${t("settings.eject.manual.conflict", { other: manual.conflictsWith })}` : null}
@@ -380,10 +382,10 @@ function PlanDetails({ plan }: { plan: EjectPlanView }) {
           <p>{t("settings.eject.blocked.description")}</p>
           <ul>
             {blocked.map((file) => (
-              <li key={file.file}>{file.file}</li>
+              <li key={file.file}><PlaceholderPath path={file.file} /></li>
             ))}
             {blockedSkills.map((skill) => (
-              <li key={skill.path}>{skill.path}</li>
+              <li key={skill.path}><PlaceholderPath path={skill.path} /></li>
             ))}
           </ul>
         </section>
@@ -395,13 +397,13 @@ function PlanDetails({ plan }: { plan: EjectPlanView }) {
           <ul>
             {failedFiles.map((file) => (
               <li key={file.file}>
-                {file.file}
+                <PlaceholderPath path={file.file} />
                 {file.error ? `: ${file.error}` : null}
               </li>
             ))}
             {failedSkills.map((skill) => (
               <li key={skill.path}>
-                {skill.path}
+                <PlaceholderPath path={skill.path} />
                 {skill.error ? `: ${skill.error}` : null}
               </li>
             ))}

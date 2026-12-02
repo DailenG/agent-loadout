@@ -12,6 +12,8 @@ import { storeQueryKeys, useChangeNotice, useInvalidateStore, useUndoApply } fro
 import { STATE_KEYS, diffLineClass } from "@/app/apply/labels";
 import { RefreshButton } from "@/app/apply/RefreshButton";
 import { Modal } from "@/app/components/Modal";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { formatPlaceholderPath } from "@/app/components/placeholderPathText";
 import { ReadOnlyBadge, ReadOnlyNote, readOnlyReason } from "@/app/components/ReadOnlyBadge";
 import { useNotifications } from "@/app/components/notifications";
 import { ResolverDialog } from "@/app/resolver/ResolverDialog";
@@ -93,7 +95,13 @@ function PlannedFileItem({ file, selected, onSelect, clientName, onResolve }: Fi
       RESOLVABLE.includes(entry.state),
   );
   const { counts } = file;
-  const diffLines = file.diff ? file.diff.replace(/\n$/, "").split("\n") : [];
+  // The `--- a/` and `+++ b/` headers name the file by its placeholder path: never show `%EXTERNAL%` (#39).
+  const diffLines = file.diff
+    ? file.diff
+        .replace(/\n$/, "")
+        .split("\n")
+        .map((line) => (/^(---|\+\+\+) [ab]\//.test(line) ? line.slice(0, 6) + formatPlaceholderPath(line.slice(6)) : line))
+    : [];
 
   return (
     <li className={`apply-file${expanded ? " is-expanded" : ""}`}>
@@ -105,7 +113,7 @@ function PlannedFileItem({ file, selected, onSelect, clientName, onResolve }: Fi
           onChange={(event) => onSelect(event.target.checked)}
           aria-label={
             file.project
-              ? t("apply.file.selectInProject", { file: displayPath(file.file), project: file.project })
+              ? t("apply.file.selectInProject", { file: displayPath(file.file), project: displayPath(file.project) })
               : t("apply.file.select", { file: displayPath(file.file) })
           }
         />
@@ -116,9 +124,9 @@ function PlannedFileItem({ file, selected, onSelect, clientName, onResolve }: Fi
           aria-controls={detailId}
           onClick={() => setExpanded((current) => !current)}
         >
-          <span className="apply-file__path" title={file.project ? `${file.project}: ${displayPath(file.file)}` : displayPath(file.file)}>
-            {file.project ? <span className="apply-file__project">{file.project}</span> : null}
-            <span>{displayPath(file.file)}</span>
+          <span className="apply-file__path" title={file.project ? `${displayPath(file.project)}: ${displayPath(file.file)}` : displayPath(file.file)}>
+            {file.project ? <span className="apply-file__project"><PlaceholderPath path={file.project} focusable={false} /></span> : null}
+            <span><PlaceholderPath path={file.file} focusable={false} /></span>
           </span>
           <span className="apply-file__counts" aria-label={t("apply.counts.aria", { ...counts })}>
             <span className="apply-count apply-count--create">+{counts.create}</span>

@@ -1822,6 +1822,34 @@ export function buildDemoDataset(): MockTransportOptions {
         };
         return ok(detail);
       },
+      // #45: any snippet reads as n8n's with a header token; the draft holds a reference, the
+      // value stays in the backend under the token (the default `savePastedServer` accepts it).
+      convertSnippet: async () =>
+        ok([
+          {
+            name: "n8n-mcp",
+            sourceClient: "claude-code",
+            draft: {
+              id: "n8n-mcp",
+              displayName: null,
+              description: null,
+              transport: "http",
+              command: null,
+              args: [],
+              url: "https://n8n.example.test/mcp-server/http",
+              cwd: null,
+              env: [],
+              headers: [{ key: "Authorization", value: "Bearer ${secret:N8N_MCP_AUTHORIZATION}" }],
+              clients: { allDetected: false, clients: [] },
+              delivery: null,
+              toolsAllow: [],
+              toolsDeny: [],
+            },
+            problem: null,
+            secrets: [{ field: "headers.Authorization", alias: "N8N_MCP_AUTHORIZATION", reason: "sensitive_key", placeholder: false }],
+            token: "paste-demo",
+          },
+        ]),
       planSkilldockMigration: async () => ok(MIGRATION),
       pendingPlan: async () => ok(PENDING_PLAN),
       pendingStoreChanges: async () => ok([{ entity: "server/context7", kind: "changed" }]),
@@ -1915,8 +1943,9 @@ export function buildDemoDataset(): MockTransportOptions {
       saveMcpSourceDrafts: async (_token, picks) =>
         ok({ ids: picks.map((pick) => pick.draft.id), change: MOCK_CHANGE, scan: MCP_REVIEW.scan }),
       checkMcpSourceUpdate: async (id) => ok({ ...MCP_UPDATE, id }),
-      // Settings > Stop managing (M57): the mock plan plus a Cursor entry that cannot be rewritten
-      // and a read-only Cursor file; run, status, resume and undo keep the mock's state.
+      // Settings > Stop managing (M57): the mock plan plus a Grok Build entry that cannot be rewritten
+      // and a read-only Grok Build file (the demo's client `cursor`); run, status, resume and undo keep
+      // the mock's state.
       ejectPreview: async (args) =>
         ok({
           ...MOCK_EJECT_PLAN,
@@ -1925,7 +1954,7 @@ export function buildDemoDataset(): MockTransportOptions {
             ...MOCK_EJECT_PLAN.clients,
             {
               id: "cursor",
-              name: "Cursor",
+              name: "Grok Build",
               kept: ["linear", "notes"],
               rewritten: [],
               needsEnv: [],
@@ -1943,19 +1972,19 @@ export function buildDemoDataset(): MockTransportOptions {
             ? MOCK_EJECT_PLAN.skills.map((skill) => (skill.skillId === "loadout" ? { ...skill, action: "copy" } : skill))
             : MOCK_EJECT_PLAN.skills,
           conflicts: [
-            { name: "API_KEY", secrets: ["openai", "anthropic"], entries: ["codex: openai-tools", "codex: claude-tools"] },
+            { name: "API_KEY", secrets: ["openai", "anthropic"], entries: ["Codex: openai-tools", "Codex: claude-tools"] },
           ],
           stillNeedLoadout: [
             {
               client: "cursor",
-              clientName: "Cursor",
+              clientName: "Grok Build",
               entry: "jira",
               file: "~/.cursor/mcp.json",
               reason: "manual",
               detail: "cannot rewrite this entry without changing other fields",
             },
-            { client: "cursor", clientName: "Cursor", entry: "notes", file: "~/.cursor/mcp.json", reason: "uses_data_folder", detail: null },
-            { client: "cursor", clientName: "Cursor", entry: null, file: "~/.cursor/mcp.json", reason: "blocked", detail: null },
+            { client: "cursor", clientName: "Grok Build", entry: "notes", file: "~/.cursor/mcp.json", reason: "uses_data_folder", detail: null },
+            { client: "cursor", clientName: "Grok Build", entry: null, file: "~/.cursor/mcp.json", reason: "blocked", detail: null },
           ],
         }),
       agentSkillStatus: async () =>

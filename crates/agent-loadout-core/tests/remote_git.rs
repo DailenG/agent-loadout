@@ -800,3 +800,67 @@ fn a_newer_remote_head_is_refused_and_moved_tags_are_still_reported() {
     assert!(!b.home.store_dir().join("servers/newer.toml").exists());
     assert!(!b.home.state_dir().join("merge").exists());
 }
+
+/// In a process that hides console windows (the app), git's ssh runs in
+/// batch mode unless the user chose an ssh command; never in the CLI.
+#[test]
+fn ssh_runs_in_batch_mode_only_without_a_console_and_without_the_users_own_command() {
+    let base = Invocation {
+        program: PathBuf::from("C:/Program Files/Git/cmd/git.exe"),
+        args: vec![
+            "fetch".into(),
+            "--progress".into(),
+            "git@example.com:o/r.git".into(),
+        ],
+        env: vec![("PATH".into(), "/usr/bin".into())],
+        cwd: PathBuf::from("store"),
+    };
+    let batch = Some((
+        OsString::from("GIT_SSH_COMMAND"),
+        OsString::from("ssh -o BatchMode=yes"),
+    ));
+    assert_eq!(git::SSH_BATCH_COMMAND, "ssh -o BatchMode=yes");
+
+    // The app, nothing configured.
+    assert_eq!(git::ssh_batch_mode(true, &base, || Some(false)), batch);
+    let unix = Invocation {
+        program: PathBuf::from("/usr/bin/git"),
+        ..base.clone()
+    };
+    assert_eq!(git::ssh_batch_mode(true, &unix, || Some(false)), batch);
+
+    // The CLI: never, and git's config is not even asked.
+    assert_eq!(
+        git::ssh_batch_mode(false, &base, || panic!("asked without hiding")),
+        None
+    );
+    // Not git.
+    let gh = Invocation {
+        program: PathBuf::from("gh.exe"),
+        ..base.clone()
+    };
+    assert_eq!(
+        git::ssh_batch_mode(true, &gh, || panic!("asked for gh")),
+        None
+    );
+    // The user's own command, in the environment (any case) or the arguments.
+    for name in ["GIT_SSH_COMMAND", "git_ssh_command", "GIT_SSH"] {
+        let mut own = base.clone();
+        own.env.push((name.into(), "plink".into()));
+        assert_eq!(
+            git::ssh_batch_mode(true, &own, || panic!("asked with {name}")),
+            None,
+            "{name}"
+        );
+    }
+    let mut own = base.clone();
+    own.args.insert(0, "core.sshCommand=ssh -i key".into());
+    own.args.insert(0, "-c".into());
+    assert_eq!(
+        git::ssh_batch_mode(true, &own, || panic!("asked with -c")),
+        None
+    );
+    // core.sshCommand in git's config, or git could not say.
+    assert_eq!(git::ssh_batch_mode(true, &base, || Some(true)), None);
+    assert_eq!(git::ssh_batch_mode(true, &base, || None), None);
+}

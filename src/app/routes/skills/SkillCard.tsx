@@ -10,6 +10,8 @@ import { memo, useEffect, useRef, useState, type FormEvent, type KeyboardEvent a
 import { createPortal } from "react-dom";
 import { orderByRecommended } from "@/app/clients";
 import { Modal } from "@/app/components/Modal";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { displayPath } from "@/app/routes/projects/labels";
 import { toolLogoUrl } from "@/app/components/ToolLogo";
 import { errorMessage, t } from "@/i18n/en";
 import type { SkillClient, SkillInfo, SkillProject, SkillUpdateCheck } from "@/ipc/bindings";
@@ -334,7 +336,7 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
           {source?.path ? (
             <div>
               <dt>{t("skill.card.sourcePath")}</dt>
-              <dd className="detail-grid__single-line">{source.path}</dd>
+              <dd className="detail-grid__single-line"><PlaceholderPath path={source.path} /></dd>
             </div>
           ) : null}
           {source?.gitRef ? (
@@ -369,7 +371,7 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
             {skill.links.map((link) => (
               <div key={`${link.client}-${link.path}`}>
                 <dt>{`${clients.find((client) => client.id === link.client)?.name ?? link.client} · ${t(LINK_METHOD_KEYS[link.method])}`}</dt>
-                <dd className="detail-grid__single-line" data-tooltip={link.path}>{link.path}</dd>
+                <dd className="detail-grid__single-line" data-tooltip={displayPath(link.path)}><PlaceholderPath path={link.path} /></dd>
               </div>
             ))}
           </dl>

@@ -94,6 +94,9 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ["--warning-text", "--warning-soft"],
   ["--danger-text", "--surface"],
   ["--danger", "--surface"],
+  // M60: Stop managing's title on the page and its buttons' hover (surface-colored text on a --danger fill).
+  ["--danger-text", "--app-bg"],
+  ["--surface", "--danger"],
 ];
 
 const UI_PAIRS: Array<[string, string]> = [
@@ -102,6 +105,9 @@ const UI_PAIRS: Array<[string, string]> = [
   ["--focus-ring", "--surface"],
   ["--focus-ring", "--app-bg"],
   ["--accent-text", "--surface"],
+  // M60: Stop managing's section border and button outline.
+  ["--danger", "--surface"],
+  ["--danger", "--app-bg"],
 ];
 
 describe.each<Theme>(["light", "dark"])("%s theme tokens", (theme) => {

@@ -272,7 +272,7 @@ fn status_when_ready_through_uvx() {
     assert_eq!(doc["version_tested"], true, "{doc:#}");
     assert!(doc["note"].is_null(), "{doc:#}");
     assert_eq!(doc["enabled"], false, "{doc:#}");
-    assert_eq!(doc["timeout_secs"], 120, "{doc:#}");
+    assert_eq!(doc["timeout_secs"], 600, "{doc:#}");
     assert!(
         doc["sends"].as_str().unwrap().contains("OSV.dev"),
         "{doc:#}"
@@ -492,9 +492,19 @@ fn run_on_a_library_skill() {
     let scan = cli.stub.scans().pop().expect("a scan");
     assert_eq!(scan.files, vec!["SKILL.md".to_owned()], "{scan:?}");
     assert_eq!(scan.stdin_bytes, 0, "{scan:?}");
-    let (code, text, _) = cli.text(&["scanner", "run", "one"]);
+    let (code, text, stderr) = cli.text(&["scanner", "run", "one"]);
     assert_eq!(code, 0);
     assert!(text.contains("SkillSpector: clean (0 findings)"), "{text}");
+    // One line up front: a scan can take minutes (#42).
+    assert!(
+        stderr.contains(
+            "Running SkillSpector on one; a scan can take a few minutes (limit 10:00)..."
+        ),
+        "{stderr}"
+    );
+    let (_, doc, stderr) = cli.json(&["scanner", "run", "one"]);
+    assert_eq!(doc["external"]["status"], "scanned", "{doc:#}");
+    assert!(!stderr.contains("Running SkillSpector"), "{stderr}");
 
     // Dangerous: reported (exit 0), never gated here.
     cli.stub.answer(&output("do-not-install.json"), 1);
@@ -602,7 +612,12 @@ fn a_dangerous_report_gates_skills_add() {
     let (code, text, stderr) = cli.text(&["skills", "add", &cli.folder("bad")]);
     assert_eq!(code, 8, "{text}\n{stderr}");
     assert!(text.contains("SkillSpector: dangerous ("), "{text}");
-    assert!(stderr.contains("Running SkillSpector on bad"), "{stderr}");
+    assert!(
+        stderr.contains(
+            "Running SkillSpector on bad; a scan can take a few minutes (limit 10:00)..."
+        ),
+        "{stderr}"
+    );
 
     let doc = cli.ok(&["skills", "add", &cli.folder("bad"), "--allow-dangerous"]);
     assert_eq!(doc["skill"]["id"], "bad", "{doc:#}");

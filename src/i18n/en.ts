@@ -180,6 +180,7 @@ const messages = {
   "skills.source.details.managementStatus": "Management status",
   "skills.source.details.storeSkill": "Store skill",
   "path.inProject": "{path} in the project folder",
+  "path.external": "Outside your home folder",
   "skills.source.folder": "Skill folder: {path}",
   "skills.source.folderMissing": "{tool} has no skill folder here yet: {path}",
   "skills.source.success.imported": "Imported {name} to the store.",
@@ -619,6 +620,16 @@ const messages = {
   "mcp.dialog.paste.from": "From {client}",
   "mcp.dialog.paste.use": "Use",
   "mcp.dialog.paste.useAria": "Use {name}",
+  "mcp.dialog.paste.secrets.aria": "Secrets of {name}",
+  "mcp.dialog.paste.secrets.intro":
+    "These values may be secrets, so the form holds a secret reference in their place. Choose where each value goes; nothing is stored until you save.",
+  "mcp.dialog.paste.secret.aliasAria": "Alias for {field}",
+  "mcp.dialog.paste.secret.later": "Leave empty for now",
+  "mcp.dialog.paste.secret.keyringHint": "The pasted value goes to the OS keyring when you save. It is never shown again.",
+  "mcp.dialog.paste.secret.laterHint": "Set its value in Settings > Secrets.",
+  "mcp.dialog.paste.secret.placeholder": "A placeholder, not a secret. Set its value in Settings > Secrets.",
+  "mcp.dialog.paste.secret.badAlias": "Use 1 to 64 letters, digits and underscores, not starting with a digit.",
+  "mcp.dialog.paste.secret.aliasTwice": "Another value of this server already uses this alias.",
   "mcp.dialog.toml.label": "Server file",
   "mcp.dialog.toml.hint": "Edits here and in the Form tab follow each other when you switch tabs; Save keeps both.",
   "mcp.dialog.toml.createNote": "The TOML file exists once the server is saved. Use the Form tab to create it.",
@@ -1888,6 +1899,12 @@ const messages = {
   "catalog.offNotice":
     "Online catalogs are off, so nothing is contacted: you see only results saved on this computer.",
   "catalog.turnOn": "Turn on online catalogs",
+  "catalog.newHosts.title": "Loadout can now also search {hosts}. Allow it?",
+  "catalog.newHosts.sentence":
+    "Until you allow it, Loadout does not contact {hosts} and searches only the catalogs you already allowed. You can allow it later in Settings > Catalogs.",
+  "catalog.newHosts.allow": "Allow",
+  "catalog.newHosts.notNow": "Not now",
+  "catalog.status.waiting": "Not searched: {catalog} waits for your OK. Allow it in Settings > Catalogs.",
   "catalog.search.label": "Search catalogs",
   "catalog.search.placeholder": "weather, pdf, github…",
   "catalog.search.submit": "Search",
@@ -2012,6 +2029,9 @@ const messages = {
   "settings.catalogs.online.on":
     "On: Browse contacts {hosts} when you open it, search, open an entry or install. Never in the background.",
   "settings.catalogs.online.off": "Off: nothing is contacted; Browse shows only results saved on this computer.",
+  "settings.catalogs.online.waiting":
+    "On: Browse contacts {hosts} when you open it, search, open an entry or install. Waiting for your OK: {waiting}.",
+  "settings.catalogs.allow": "Allow {hosts}",
   "settings.catalogs.list.label": "Catalogs Browse searches",
   "settings.catalogs.list.description":
     "Built-in catalogs can be turned off. Add any MCP registry or a Git repository of skills (a tap). The list is synced with your store.",
@@ -2146,7 +2166,9 @@ const messages = {
   "external.scanner": "{scanner} {version}",
   "external.localNote":
     "SkillSpector runs on this computer; only dependency names and versions may go to OSV.dev. Turn it off in Settings > Security.",
-  "external.running": "Scanning with SkillSpector on this computer (up to {seconds} seconds)…",
+  "external.running": "Scanning with SkillSpector on this computer: {elapsed} so far, limit {limit}.",
+  "external.runningNoLimit": "Scanning with SkillSpector on this computer: {elapsed} so far.",
+  "external.runningNote": "A scan can take a few minutes; the first one after setup takes the longest.",
   "external.checking": "Checking whether SkillSpector is on…",
   "external.unknown": "SkillSpector status unknown, not scanned.",
   "external.live.running": "Scanning with SkillSpector…",
@@ -2287,6 +2309,8 @@ const errorMessages: Record<ErrorCode, string> = {
     "This server's local copy of its repository is out of date: restore it from the server's details on the MCP page.",
   folder_on_other_machine: "This server was added from a folder on another machine; it does not run here.",
   catalogs_off: "Online catalogs are off, so nothing was contacted. Turn them on in Settings > Catalogs.",
+  catalog_host_waiting:
+    "Loadout has not contacted this catalog's host yet: it waits for your OK. Allow it in Settings > Catalogs.",
   catalog_unreachable: "A catalog could not be reached or answered with an error.",
   scanner_unavailable:
     "SkillSpector can't be used: it's off, or it isn't set up on this computer yet. Turn it on or set it up in Settings > Security (or run loadout scanner status).",

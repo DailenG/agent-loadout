@@ -13,6 +13,7 @@ import {
   type MockTransportOptions,
 } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 import { InstallPage } from "./InstallPage";
 
 function renderPage(commands: MockTransportOptions["commands"] = {}) {
@@ -201,6 +202,28 @@ describe("InstallPage", () => {
     expect(transport.invocations).toContainEqual({ command: "reviewLocalSkill", args: ["folder-1"] });
     await user.click(within(review).getByRole("button", { name: "Install" }));
     await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", "notes", false, false, null, null]]));
+  });
+
+  it("shows a picked folder outside the home folder as its name, never %EXTERNAL% (#39)", async () => {
+    const { user } = renderPage({
+      pickSkillSource: async () =>
+        ok({ token: "folder-1", path: "%EXTERNAL%/autotask-email-ticket-latency", name: "autotask-email-ticket-latency" }),
+      reviewLocalSkill: async () =>
+        ok({
+          ...MOCK_SKILL_REVIEW,
+          source: { kind: "local", url: null, path: "%EXTERNAL%/autotask-email-ticket-latency", gitRef: null, commit: null },
+          trust: { ...MOCK_TRUST_ASK, display: "%EXTERNAL%/autotask-email-ticket-latency", scopes: [] },
+        }),
+    });
+    await user.click(screen.getByRole("tab", { name: "Local" }));
+    await user.click(screen.getByRole("button", { name: "Choose folder" }));
+    const selected = await screen.findByText("…\\autotask-email-ticket-latency");
+    expect(within(selected.closest("button")!).getByRole("img", { name: "Outside your home folder" })).toBeInTheDocument();
+    expectNoExternalToken();
+    await user.click(screen.getByRole("button", { name: "Review and install" }));
+    const review = await screen.findByRole("dialog", { name: "Review repo-notes" });
+    expect(within(review).getAllByText("…\\autotask-email-ticket-latency").length).toBeGreaterThan(0);
+    expectNoExternalToken();
   });
 
   it("opens the MCP form and the paste box", async () => {

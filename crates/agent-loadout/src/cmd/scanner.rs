@@ -480,7 +480,12 @@ pub(super) fn wanted(
 /// the command (exit 130).
 fn scan(ctx: &Context, runner: &Runner, files: &SkillFiles, name: &str) -> ExternalReport {
     if !ctx.json {
-        eprintln!("Running SkillSpector on {name}...");
+        let limit = runner.timeout().as_secs();
+        eprintln!(
+            "Running SkillSpector on {name}; a scan can take a few minutes (limit {}:{:02})...",
+            limit / 60,
+            limit % 60
+        );
     }
     let busy = Busy::start();
     let report = runner.scan_files(&ctx.env, &ctx.home, files, Some(busy.flag()));

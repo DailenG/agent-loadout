@@ -486,3 +486,129 @@ fn turning_catalogs_on_before_skills_sh_asks_again() {
             .decided(&contacts)
     );
 }
+
+/// A `local-settings.toml` from before 0.9.0: online catalogs on, no host
+/// list.
+fn pre_0_9(fx: &Fx) {
+    fx.write(
+        &fx.home.state_dir().join("local-settings.toml"),
+        &format!(
+            "schema = {}\nonline_catalogs = true\n",
+            agent_loadout_core::model::SCHEMA_VERSION
+        ),
+    );
+}
+
+fn search_in(fx: &Fx, store: &Store<'_>, http: &Fake, catalog: &str) -> catalog::Results {
+    let env = env_at(fx, 0);
+    let sx = sx(fx, &env);
+    let cx = CatalogEnv { sx: &sx, http };
+    catalog::search_one(&cx, Some(store), catalog, "pdf tools", None).unwrap()
+}
+
+/// #40: the hosts of before 0.9.0 count as approved; only skills.sh is
+/// asked about, and it is not contacted meanwhile.
+#[test]
+fn an_answer_from_before_0_9_asks_only_about_skills_sh() {
+    let fx = Fx::new();
+    let store = fx.store();
+    let contacts = catalog::contacts(&catalog::list(Some(&store)).unwrap());
+    pre_0_9(&fx);
+    let setting = catalog::online(&fx.fs, &fx.home).unwrap();
+    assert_eq!(setting.to_ask(&contacts), ["skills.sh"]);
+    assert_eq!(setting.unapproved(&contacts), ["skills.sh"]);
+    assert!(setting.allows("registry.modelcontextprotocol.io") && setting.allows("github.com"));
+    assert!(!setting.allows("skills.sh"));
+
+    let http = Fake::new(200, ANSWER);
+    let waiting = search_in(&fx, &store, &http, "skills-sh");
+    assert_eq!(waiting.status, ResultStatus::Off);
+    let error = waiting.error.unwrap();
+    assert_eq!(error.code(), ErrorCode::CatalogHostWaiting);
+    assert!(error.message().contains("skills.sh"), "{error}");
+    assert!(http.asked().is_empty(), "skills.sh is not contacted");
+    // The registry, approved then, is still searched.
+    search_in(&fx, &store, &http, "mcp-registry");
+    assert!(
+        http.asked()
+            .iter()
+            .all(|url| url.starts_with("https://registry.modelcontextprotocol.io/")),
+        "{:?}",
+        http.asked()
+    );
+    assert!(!http.asked().is_empty());
+}
+
+/// #40: Not now is remembered per host (no question, skills.sh unused,
+/// the other catalogs searched); Allow approves it later.
+#[test]
+fn not_now_is_remembered_and_allow_approves_the_host() {
+    let fx = Fx::new();
+    let store = fx.store();
+    let contacts = catalog::contacts(&catalog::list(Some(&store)).unwrap());
+    pre_0_9(&fx);
+    let skills_sh = ["skills.sh".to_owned()];
+
+    catalog::answer_hosts(&fx.fs, &fx.home, &skills_sh, false).unwrap();
+    let setting = catalog::online(&fx.fs, &fx.home).unwrap();
+    assert!(setting.decided(&contacts), "not asked again");
+    assert!(setting.to_ask(&contacts).is_empty());
+    assert_eq!(setting.unapproved(&contacts), skills_sh);
+    assert_eq!(setting.not_now, skills_sh);
+    let http = Fake::new(200, ANSWER);
+    assert_eq!(
+        search_in(&fx, &store, &http, "skills-sh").status,
+        ResultStatus::Off
+    );
+    assert!(http.asked().is_empty(), "skills.sh is not contacted");
+    search_in(&fx, &store, &http, "mcp-registry");
+    assert!(!http.asked().is_empty(), "the registry is searched");
+
+    catalog::answer_hosts(&fx.fs, &fx.home, &skills_sh, true).unwrap();
+    let setting = catalog::online(&fx.fs, &fx.home).unwrap();
+    assert!(setting.decided(&contacts) && setting.unapproved(&contacts).is_empty());
+    assert!(setting.not_now.is_empty());
+    let saved = fx.read(&fx.home.state_dir().join("local-settings.toml"));
+    for host in [
+        "registry.modelcontextprotocol.io",
+        "github.com",
+        "skills.sh",
+    ] {
+        assert!(
+            saved.contains(host),
+            "the legacy hosts are written out: {saved}"
+        );
+    }
+    let http = Fake::new(200, ANSWER);
+    let found = search_in(&fx, &store, &http, "skills-sh");
+    assert_eq!(found.status, ResultStatus::Fresh, "{:?}", found.error);
+    assert!(http.asked().iter().any(|url| url.contains("skills.sh")));
+
+    // Saved pages of a host that waits again (a pre-0.9 file written back):
+    // answered from the cache, not contacted, and the reason is kept.
+    pre_0_9(&fx);
+    let http = Fake::new(200, ANSWER);
+    let saved = search_in(&fx, &store, &http, "skills-sh");
+    assert_eq!(saved.status, ResultStatus::Off);
+    assert!(!saved.entries.is_empty(), "the saved page answers");
+    assert_eq!(
+        saved.error.map(|err| err.code()),
+        Some(ErrorCode::CatalogHostWaiting)
+    );
+    assert!(http.asked().is_empty());
+}
+
+/// Turning catalogs on again approves every host named, a "Not now" one
+/// included.
+#[test]
+fn turning_catalogs_on_again_approves_a_host_answered_not_now() {
+    let fx = Fx::new();
+    let store = fx.store();
+    let contacts = catalog::contacts(&catalog::list(Some(&store)).unwrap());
+    pre_0_9(&fx);
+    catalog::answer_hosts(&fx.fs, &fx.home, &["skills.sh".to_owned()], false).unwrap();
+    catalog::set_online(&fx.fs, &fx.home, true, &contacts).unwrap();
+    let setting = catalog::online(&fx.fs, &fx.home).unwrap();
+    assert!(setting.allows("skills.sh") && setting.not_now.is_empty());
+    assert!(setting.unapproved(&contacts).is_empty());
+}

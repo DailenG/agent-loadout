@@ -7,6 +7,7 @@ import { t } from "@/i18n/en";
 import type { PickedFolder, ProjectRow, TrustReview } from "@/ipc/bindings";
 import { MOCK_CHANGE, ok, type MockTransportOptions } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 
 function ScopeProbe() {
   const { scope } = useActiveScope();
@@ -103,6 +104,22 @@ describe("ProjectsPage", () => {
     expect(within(changed).getByRole("button", { name: t("projects.action.review") })).toBeEnabled();
     // An untrusted project does not apply.
     expect(within(changed).getByRole("button", { name: t("projects.action.apply") })).toBeDisabled();
+    // A folder outside the home folder: its name with the marker, never %EXTERNAL% (#39).
+    expect(within(changed).getByText("…\\home-lab")).toBeInTheDocument();
+    expect(within(changed).getByRole("img", { name: t("path.external") })).toBeInTheDocument();
+    expectNoExternalToken();
+  });
+
+  it("names read-only files of an external project under its folder name (#39)", async () => {
+    renderPage({
+      commands: {
+        listProjects: async () =>
+          ok([{ ...CHANGED, readOnlyFiles: [{ file: "<P>/.mcp.json", kind: "acl" }] }]),
+      },
+    });
+    const card = await screen.findByRole("article", { name: "home-lab" });
+    expect(within(card).getByText("…\\home-lab\\.mcp.json")).toBeInTheDocument();
+    expectNoExternalToken();
   });
 
   it("offers Init for a folder without a manifest, Private preselected", async () => {
@@ -182,6 +199,8 @@ describe("ProjectsPage", () => {
     expect(diff).toHaveTextContent('-command = "docs-mcp"');
     expect(within(dialog).getByText(t("projects.review.change.changed"))).toBeInTheDocument();
     expect(transport.calls).not.toContain("trustProject");
+    expect(within(dialog).getByText("…\\home-lab")).toBeInTheDocument();
+    expectNoExternalToken();
 
     await user.click(within(dialog).getByRole("button", { name: t("projects.review.trust") }));
     await waitFor(() =>

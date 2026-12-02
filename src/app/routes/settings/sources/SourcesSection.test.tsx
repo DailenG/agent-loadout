@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { SourceRecordInfo } from "@/ipc/bindings";
 import { MOCK_TRUST_ASK, ok } from "@/test/mockTransport";
+import { expectNoExternalToken } from "@/test/noExternal";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { SourcesSection } from "./SourcesSection";
 
@@ -75,6 +76,16 @@ describe("SourcesSection", () => {
     confirm = screen.getByRole("alertdialog", { name: "Block github.com/anthropics/*?" });
     await user.click(within(confirm).getByRole("button", { name: "Block" }));
     await waitFor(() => expect(transport.invocations).toContainEqual({ command: "blockSource", args: ["id-official"] }));
+  });
+
+  it("names a local source outside the home folder without %EXTERNAL% (#39)", async () => {
+    const local: SourceRecordInfo = { ...RECORDS[1], id: "id-local", display: "%EXTERNAL%/weather", lapse: null };
+    const { user } = renderWithProviders(<SourcesSection />, { commands: { listSources: async () => ok([local]) } });
+    const list = await screen.findByRole("list", { name: "Source decisions" });
+    expect(within(list).getByText("…\\weather")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Revoke trust in …\\weather" }));
+    screen.getByRole("alertdialog", { name: "Revoke trust in …\\weather?" });
+    expectNoExternalToken();
   });
 
   it("blocks a source by URL at the chosen scope", async () => {

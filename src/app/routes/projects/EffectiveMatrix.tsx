@@ -12,6 +12,7 @@ import { STATE_KEYS } from "@/app/apply/labels";
 import { RefreshButton } from "@/app/apply/RefreshButton";
 import { HeaderToolbar } from "@/app/components/HeaderSlots";
 import { ReadOnlyBadge, readOnlyTooltip } from "@/app/components/ReadOnlyBadge";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { LAYER_KEYS, LAYER_LETTERS, displayPath, failureText } from "@/app/routes/projects/labels";
 import { errorMessage, t } from "@/i18n/en";
 import type { MatrixCell, MatrixClient } from "@/ipc/bindings";
@@ -79,7 +80,7 @@ function Provenance({ selected, clientName, onClose }: {
         <dt>{t("matrix.detail.winner")}</dt>
         <dd>
           <span className="matrix-detail__layer">{t(LAYER_KEYS[cell.winner.layer])}</span>{" "}
-          <code>{displayPath(cell.winner.file)}</code>{" "}
+          <code><PlaceholderPath path={cell.winner.file} /></code>{" "}
           <ReadOnlyBadge readOnly={cell.winner.readOnly} path={cell.winner.file} />
         </dd>
         <dt>{t("matrix.detail.source")}</dt>
@@ -99,7 +100,7 @@ function Provenance({ selected, clientName, onClose }: {
             <ul className="matrix-detail__chain" aria-label={t("matrix.detail.shadowed")}>
               {cell.shadowed.map((entry, index) => (
                 <li key={index}>
-                  {t(LAYER_KEYS[entry.layer])} <code>{entry.file}</code>{" "}
+                  {t(LAYER_KEYS[entry.layer])} <code><PlaceholderPath path={entry.file} /></code>{" "}
                   <ReadOnlyBadge readOnly={entry.readOnly} path={entry.file} />
                 </li>
               ))}
@@ -160,7 +161,7 @@ export function EffectiveMatrixView({ projectId, onBack }: { projectId: string; 
       <section className="projects-section">
         <div className="matrix-head">
           <h3>{t("matrix.title", { name: data?.projectName ?? projectId })}</h3>
-          {data ? <span className="project-card__path">{data.path}</span> : null}
+          {data ? <span className="project-card__path" title={displayPath(data.path)}><PlaceholderPath path={data.path} /></span> : null}
         </div>
         {matrix.isPending ? <p className="tools-note">{t("matrix.loading")}</p> : null}
         {matrix.isError ? (

@@ -14,6 +14,7 @@ import {
   type MockTransportOptions,
 } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 import { ScopeDriver, driveProject } from "@/test/ScopeDriver";
 import { SkillsPage } from "./SkillsPage";
 
@@ -436,6 +437,24 @@ describe("SkillsPage", () => {
         expect(element.getAttribute(name) ?? "").not.toContain("<P>");
       }
     }
+  });
+
+  it("shows a skill folder outside the home folder without %EXTERNAL% (#39)", async () => {
+    const externalDir: ToolSkillDir = {
+      ...CLAUDE_DIR,
+      dir: "%EXTERNAL%/skills",
+      entries: [
+        { name: "hand-made", path: "%EXTERNAL%/skills/hand-made", class: "unmanaged", linkTarget: "%EXTERNAL%/other/hand-made", skillId: null, description: "Made by hand." },
+      ],
+      readOnly: { kind: "acl" },
+    };
+    const { user } = renderPage({ listSkillToolDirs: async () => ok([externalDir]) });
+    await user.click(await screen.findByRole("tab", { name: /Claude Code/ }));
+    expect(screen.getByText("Skill folder: …\\skills")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: /hand-made/, expanded: false })[0]!);
+    expect(await screen.findByText("…\\skills\\hand-made")).toBeInTheDocument();
+    expect(screen.getByText("…\\other\\hand-made")).toBeInTheDocument();
+    expectNoExternalToken();
   });
 
   it("follows the sidebar to a project: lists project-enabled skills and turns one on with the shown hash", async () => {

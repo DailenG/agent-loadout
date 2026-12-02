@@ -57,4 +57,28 @@ describe("CatalogsSection", () => {
     await waitFor(() => expect(invoked(transport, "removeCatalog")).toEqual([["team-skills"]]));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Team skills" })).toBeNull());
   });
+
+  it("shows a host waiting for the user's OK instead of a plain On, and allows it (#40)", async () => {
+    const { user, transport } = renderWithProviders(<CatalogsSection />, {
+      catalogs: {
+        online: true,
+        decided: true,
+        approved: ["registry.modelcontextprotocol.io", "github.com"],
+        notNow: ["skills.sh"],
+      },
+    });
+    expect(
+      await screen.findByText(
+        "On: Browse contacts registry.modelcontextprotocol.io, github.com when you open it, search, open an entry or install. Waiting for your OK: skills.sh.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Online catalogs" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Allow skills.sh" }));
+    await waitFor(() => expect(invoked(transport, "answerCatalogHosts")).toEqual([[["skills.sh"], true]]));
+    expect(await screen.findByText(/^On: Browse contacts registry\.modelcontextprotocol\.io, github\.com, skills\.sh /)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Allow skills.sh" })).toBeNull();
+    // The button is gone with the answer: focus moves to the switch.
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Online catalogs" })).toHaveFocus());
+    expect(transport.calls).not.toContain("setOnlineCatalogs");
+  });
 });

@@ -37,7 +37,7 @@ export type BrowsePanelProps = {
 
 type Selected = { catalog: CatalogInfo; entry: CatalogEntry };
 
-/** The overview (local: never contacts a catalog) and the online switch. */
+/** The overview (local: never contacts a catalog), the online switch and the answer about new hosts. */
 export function useCatalogsOverview() {
   const { commands } = useTransport();
   const queryClient = useQueryClient();
@@ -46,21 +46,29 @@ export function useCatalogsOverview() {
     queryKey: catalogQueryKeys.overview,
     queryFn: async () => unwrap(await commands.catalogsOverview()),
   });
+  const updated = (data: CatalogsOverview) => {
+    queryClient.setQueryData(catalogQueryKeys.overview, data);
+    // Results answered while off said "saved results only"; search again with the new setting.
+    void queryClient.invalidateQueries({ queryKey: catalogQueryKeys.search });
+    void queryClient.invalidateQueries({ queryKey: catalogQueryKeys.show });
+  };
   const setOnline = useMutation({
     mutationFn: async (on: boolean) => unwrap(await commands.setOnlineCatalogs(on)),
-    onSuccess: (data: CatalogsOverview) => {
-      queryClient.setQueryData(catalogQueryKeys.overview, data);
-      // Results answered while off said "saved results only"; search again with the new setting.
-      void queryClient.invalidateQueries({ queryKey: catalogQueryKeys.search });
-      void queryClient.invalidateQueries({ queryKey: catalogQueryKeys.show });
-    },
+    onSuccess: updated,
     onError: (error) => notify({ tone: "error", message: failureText(error) }),
   });
-  return { overview, setOnline };
+  // #40: Allow or Not now for hosts added since the user turned catalogs on (skills.sh after an upgrade).
+  const answerHosts = useMutation({
+    mutationFn: async ({ hosts, allow }: { hosts: string[]; allow: boolean }) =>
+      unwrap(await commands.answerCatalogHosts(hosts, allow)),
+    onSuccess: updated,
+    onError: (error) => notify({ tone: "error", message: failureText(error) }),
+  });
+  return { overview, setOnline, answerHosts };
 }
 
 export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) {
-  const { overview, setOnline } = useCatalogsOverview();
+  const { overview, setOnline, answerHosts } = useCatalogsOverview();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Selected | null>(null);
@@ -113,7 +121,7 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
     body = <p className="dialog-error" role="alert">{failureText(overview.error)}</p>;
   } else if (!data) {
     body = <p className="catalog-muted" role="status">{t("catalog.loading")}</p>;
-  } else if (!data.decided) {
+  } else if (!data.decided && !data.online) {
     body = (
       <OptInCard
         contacts={data.contacts}
@@ -138,6 +146,14 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
     const skillsSh = searchable.filter((catalog) => catalog.kind === "skills_sh");
     body = (
       <>
+        {data.online && data.ask.length > 0 ? (
+          <NewHostsCard
+            hosts={data.ask}
+            busy={answerHosts.isPending}
+            // The note goes away with the answer: focus moves to the search field.
+            onAnswer={(allow) => answerHosts.mutate({ hosts: data.ask, allow }, { onSuccess: () => setFocusSearch(true) })}
+          />
+        ) : null}
         {data.online ? null : (
           <div className="catalog-notice" role="note">
             <p>{t("catalog.offNotice")}</p>
@@ -175,15 +191,20 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
         {searchable.length === 0 ? (
           <p className="catalog-muted">{t("catalog.noneEnabled")}</p>
         ) : null}
-        {searchable.map((catalog) => (
-          <CatalogSection
-            key={catalog.id}
-            catalog={catalog}
-            query={query}
-            online={data.online}
-            onOpen={openEntry}
-          />
-        ))}
+        {searchable.map((catalog) =>
+          // A catalog whose host the user has not allowed yet is not contacted (#40): it says so instead.
+          data.online && !catalog.approved ? (
+            <WaitingSection key={catalog.id} catalog={catalog} />
+          ) : (
+            <CatalogSection
+              key={catalog.id}
+              catalog={catalog}
+              query={query}
+              online={data.online}
+              onOpen={openEntry}
+            />
+          ),
+        )}
         {skillsSh.map((catalog) => (
           <SkillsShCard
             key={catalog.id}
@@ -232,6 +253,47 @@ function OptInCard(props: { contacts: string[]; busy: boolean; onAnswer: (on: bo
         <button className="primary-button" type="button" disabled={props.busy} onClick={() => props.onAnswer(true)}>
           {t("catalog.optIn.yes")}
         </button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Hosts added since the user turned catalogs on (#40: skills.sh for an answer from before 0.9): a
+ * short question on top of the search. Meanwhile the catalogs already allowed are searched.
+ */
+function NewHostsCard(props: { hosts: string[]; busy: boolean; onAnswer: (allow: boolean) => void }) {
+  const titleId = useId();
+  const hosts = props.hosts.join(", ");
+  return (
+    <section className="catalog-notice catalog-new-hosts" aria-labelledby={titleId}>
+      <div>
+        <h3 id={titleId}>{t("catalog.newHosts.title", { hosts })}</h3>
+        <p>{t("catalog.newHosts.sentence", { hosts })}</p>
+      </div>
+      <div className="catalog-opt-in__actions">
+        <button className="secondary-button secondary-button--compact" type="button" disabled={props.busy} onClick={() => props.onAnswer(false)}>
+          {t("catalog.newHosts.notNow")}
+        </button>
+        <button className="primary-button" type="button" disabled={props.busy} onClick={() => props.onAnswer(true)}>
+          {t("catalog.newHosts.allow")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** A catalog Loadout may not contact yet: not searched, and where to allow it. */
+function WaitingSection({ catalog }: { catalog: CatalogInfo }) {
+  const headingId = useId();
+  return (
+    <section className="catalog-section" aria-labelledby={headingId}>
+      <div className="catalog-section__head">
+        <h3 id={headingId}>{catalog.title}</h3>
+        {catalog.official ? <OfficialBadge /> : null}
+        <p className="catalog-status catalog-status--neutral" role="status">
+          {t("catalog.status.waiting", { catalog: catalog.title })}
+        </p>
       </div>
     </section>
   );

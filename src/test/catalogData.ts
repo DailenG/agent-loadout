@@ -30,6 +30,7 @@ export const MOCK_CATALOGS: CatalogInfo[] = [
     builtin: true,
     official: false,
     attribution: REGISTRY_ATTRIBUTION,
+    approved: true,
   },
   {
     id: "anthropic-skills",
@@ -41,6 +42,7 @@ export const MOCK_CATALOGS: CatalogInfo[] = [
     builtin: true,
     official: true,
     attribution: null,
+    approved: true,
   },
   {
     id: "skills-sh",
@@ -52,6 +54,7 @@ export const MOCK_CATALOGS: CatalogInfo[] = [
     builtin: true,
     official: false,
     attribution: null,
+    approved: true,
   },
 ];
 
@@ -67,6 +70,7 @@ export const DEMO_USER_CATALOGS: CatalogInfo[] = [
     builtin: false,
     official: false,
     attribution: null,
+    approved: true,
   },
   {
     id: "acme",
@@ -78,6 +82,7 @@ export const DEMO_USER_CATALOGS: CatalogInfo[] = [
     builtin: false,
     official: false,
     attribution: null,
+    approved: true,
   },
 ];
 
@@ -337,6 +342,13 @@ export type CatalogMockState = {
   offAgeSecs: number;
   /** Catalogs with saved results while online catalogs are off (default the Anthropic tap). */
   offSaved: string[];
+  /**
+   * Hosts the user approved (#40); `null` (the default) approves every host contacted. An upgrade
+   * from before 0.9 is `["registry.modelcontextprotocol.io", "github.com"]`.
+   */
+  approved: string[] | null;
+  /** Hosts answered "Not now". */
+  notNow: string[];
 };
 
 function ok<T>(data: T): CommandResult<T> {
@@ -355,6 +367,7 @@ export function catalogCommands(
   Commands,
   | "catalogsOverview"
   | "setOnlineCatalogs"
+  | "answerCatalogHosts"
   | "addCatalog"
   | "removeCatalog"
   | "setCatalogEnabled"
@@ -365,18 +378,27 @@ export function catalogCommands(
   | "reviewCatalogSkill"
   | "openCatalogLink"
 > {
-  const overview = (): CatalogsOverview => ({
-    online: state.online,
-    decided: state.decided,
-    contacts: [
-      ...new Set(
-        state.catalogs
-          .filter((catalog) => catalog.enabled)
-          .map((catalog) => new URL(catalog.url).host),
-      ),
-    ],
-    catalogs: state.catalogs,
-  });
+  const hostOf = (catalog: CatalogInfo) => new URL(catalog.url).host;
+  const isApproved = (host: string) => state.approved === null || state.approved.includes(host);
+  const overview = (): CatalogsOverview => {
+    const contacts = [...new Set(state.catalogs.filter((catalog) => catalog.enabled).map(hostOf))];
+    const waiting = state.online ? contacts.filter((host) => !isApproved(host)) : [];
+    const ask = waiting.filter((host) => !state.notNow.includes(host));
+    return {
+      online: state.online,
+      decided: state.decided && ask.length === 0,
+      contacts,
+      ask,
+      waiting,
+      catalogs: state.catalogs.map((catalog) => ({ ...catalog, approved: isApproved(hostOf(catalog)) })),
+    };
+  };
+  const approve = (hosts: string[]) => {
+    if (state.approved !== null) {
+      state.approved = [...new Set([...state.approved, ...hosts])];
+    }
+    state.notNow = state.notNow.filter((host) => !hosts.includes(host));
+  };
   const find = (id: string) => state.catalogs.find((catalog) => catalog.id === id);
 
   function results(id: string, query: string): CatalogResults {
@@ -401,6 +423,14 @@ export function catalogCommands(
       (catalog.kind === "skills_sh" && query.trim().length < 2)
     ) {
       return { ...base, status: "query_too_short" };
+    }
+    if (state.online && !isApproved(hostOf(catalog))) {
+      // As the core: a host the user has not allowed is never contacted.
+      return {
+        ...base,
+        status: "off",
+        error: { code: "catalog_host_waiting", message: `Loadout has not contacted ${hostOf(catalog)}: it waits for your OK` },
+      };
     }
     if (!state.online) {
       // Off: whatever is saved, of any age.
@@ -432,6 +462,17 @@ export function catalogCommands(
     setOnlineCatalogs: async (on) => {
       state.online = on;
       state.decided = true;
+      if (on) {
+        approve(overview().contacts);
+      }
+      return ok(overview());
+    },
+    answerCatalogHosts: async (hosts, allow) => {
+      if (allow) {
+        approve(hosts);
+      } else {
+        state.notNow = [...new Set([...state.notNow, ...hosts.filter((host) => !isApproved(host))])];
+      }
       return ok(overview());
     },
     addCatalog: async (kind, url, id, gitRef, title) => {
@@ -441,7 +482,7 @@ export function catalogCommands(
       }
       state.catalogs = [
         ...state.catalogs,
-        { id: newId, kind, title: title ?? url, url, gitRef, enabled: true, builtin: false, official: false, attribution: null },
+        { id: newId, kind, title: title ?? url, url, gitRef, enabled: true, builtin: false, official: false, attribution: null, approved: true },
       ];
       return ok(overview());
     },
@@ -532,5 +573,7 @@ export function defaultCatalogState(): CatalogMockState {
     behavior: {},
     offAgeSecs: 3 * 86_400,
     offSaved: ["anthropic-skills"],
+    approved: null,
+    notNow: [],
   };
 }

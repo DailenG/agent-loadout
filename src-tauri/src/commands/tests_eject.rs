@@ -52,7 +52,8 @@ fn the_preview_writes_nothing_and_shows_placeholder_paths_only() {
     assert_eq!(claude.rewritten, ["fake"]);
     assert_eq!(claude.needs_env, ["fake"]);
     assert_eq!(plan.env.len(), 1, "{:?}", plan.env);
-    assert_eq!(plan.env[0].entries, ["claude-code: fake"]);
+    // Display names in the app; the CLI's JSON keeps ids.
+    assert_eq!(plan.env[0].entries, ["Claude Code: fake"]);
     assert!(
         plan.files
             .iter()
@@ -181,4 +182,5 @@ fn a_client_filter_is_a_partial_eject() {
     let shown = status(&fx.core).unwrap().expect("ejected");
     assert!(!shown.all);
     assert_eq!(shown.clients, Some(vec!["claude-code".to_owned()]));
+    assert_eq!(shown.client_names, Some(vec!["Claude Code".to_owned()]));
 }

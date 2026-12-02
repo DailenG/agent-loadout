@@ -13,6 +13,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { storeQueryKeys, useChangeNotice } from "@/app/apply/changeNotice";
 import { Modal } from "@/app/components/Modal";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { formatPlaceholderPathsIn } from "@/app/components/placeholderPathText";
 import { DangerousGate, isDangerous, ScanFindings } from "@/app/components/ScanFindings";
 import { TrustSummary, useTrustPrompt } from "@/app/components/TrustDialog";
 import { useNotifications } from "@/app/components/notifications";
@@ -74,7 +76,7 @@ export function RunsRepoCodeNote() {
  */
 export function LaunchLines({ lines }: { lines: McpLaunchLine[] }) {
   if (lines.length === 1 && lines[0].os === null) {
-    return <code className="mcp-draft__launch">{lines[0].line}</code>;
+    return <code className="mcp-draft__launch">{formatPlaceholderPathsIn(lines[0].line)}</code>;
   }
   return (
     <dl className="mcp-launch-lines">
@@ -86,7 +88,7 @@ export function LaunchLines({ lines }: { lines: McpLaunchLine[] }) {
               : t("mcp.launch.os", { os: platformLabels[entry.os as Platform] ?? entry.os })}
           </dt>
           <dd>
-            <code className="mcp-draft__launch">{entry.line}</code>
+            <code className="mcp-draft__launch">{formatPlaceholderPathsIn(entry.line)}</code>
           </dd>
         </div>
       ))}
@@ -222,7 +224,7 @@ export function McpSourcePanel() {
                 {t("install.mcpSource.chooseFolder")}
               </button>
               <span className="mcp-source-folder__path">
-                {folder ? <code>{folder.path}</code> : t("install.mcpSource.noFolder")}
+                {folder ? <code><PlaceholderPath path={folder.path} /></code> : t("install.mcpSource.noFolder")}
               </span>
             </div>
           )}
@@ -532,7 +534,7 @@ function SourceFacts({ review }: { review: McpSourceReview }) {
                 : "install.mcpSource.kind.folder",
           )}
         </dt>
-        <dd><code>{source.url ?? source.folder}</code></dd>
+        <dd><code>{source.url ?? (source.folder ? <PlaceholderPath path={source.folder} /> : null)}</code></dd>
       </div>
       {source.catalog ? (
         <div>
@@ -549,7 +551,7 @@ function SourceFacts({ review }: { review: McpSourceReview }) {
       {source.path ? (
         <div>
           <dt>{t("install.review.path")}</dt>
-          <dd><code>{source.path}</code></dd>
+          <dd><code><PlaceholderPath path={source.path} /></code></dd>
         </div>
       ) : null}
       {source.gitRef ? (
@@ -639,7 +641,7 @@ function DraftNeeds({ draft }: { draft: McpDraft }) {
         <li>
           {t("install.mcpSource.setup")}
           {draft.setup.map((step) => (
-            <code key={step} className="mcp-draft__setup">{step}</code>
+            <code key={step} className="mcp-draft__setup">{formatPlaceholderPathsIn(step)}</code>
           ))}
         </li>
       ) : null}

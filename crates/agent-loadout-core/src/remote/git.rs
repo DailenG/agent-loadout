@@ -17,7 +17,11 @@
 //! No token is ever put in git's environment or arguments. Git's own
 //! prompts are off (`GIT_TERMINAL_PROMPT=0`; stdin is closed anyway);
 //! credential managers with their own windows still work. A git that
-//! prints nothing for [`IDLE_TIMEOUT`] is stopped.
+//! prints nothing for [`IDLE_TIMEOUT`] is stopped. In a process that hides
+//! console windows (the app, [`crate::process::hide_console_windows`]),
+//! ssh runs in batch mode unless the user set their own ssh command
+//! ([`ssh_batch_mode`]): a passphrase or host-key prompt nobody could see
+//! fails at once instead of hanging until the idle timeout.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -31,6 +35,7 @@ use crate::brand;
 use crate::env::{Env, Os};
 use crate::error::{CoreError, ErrorCode};
 use crate::fs::Fs;
+use crate::process::{self, hide_window};
 use crate::remote::config::{RemoteConfig, RemoteKind, check_name};
 use crate::remote::folder::{PullReport, SiblingPull};
 use crate::store::merge::{MergeOutcome, PendingMerge, RecordedConflict, write_merge_state};
@@ -185,16 +190,79 @@ impl Default for SystemRunner {
     }
 }
 
+/// The ssh command git runs from a process without console windows.
+pub const SSH_BATCH_COMMAND: &str = "ssh -o BatchMode=yes";
+
+/// `GIT_SSH_COMMAND=`[`SSH_BATCH_COMMAND`] for a git started without a
+/// console window (`hiding`): ssh then fails at once ("Host key
+/// verification failed.", "Permission denied (publickey).") where it
+/// would ask for a passphrase or a new host key on a console nobody sees.
+/// Keys in ssh-agent still work. `None` when `hiding` is off, the program
+/// is not git, or the user chose an ssh command of their own
+/// (`GIT_SSH_COMMAND` or `GIT_SSH` in the environment, `core.sshCommand` in
+/// the arguments, or `configured()` saying git's config sets it; an
+/// unknown answer counts as set). `configured` runs only when needed.
+pub fn ssh_batch_mode(
+    hiding: bool,
+    invocation: &Invocation,
+    configured: impl FnOnce() -> Option<bool>,
+) -> Option<(OsString, OsString)> {
+    let git = invocation
+        .program
+        .file_stem()
+        .is_some_and(|stem| stem.eq_ignore_ascii_case("git"));
+    if !hiding || !git {
+        return None;
+    }
+    let own_env = invocation.env.iter().any(|(name, _)| {
+        name.eq_ignore_ascii_case("GIT_SSH_COMMAND") || name.eq_ignore_ascii_case("GIT_SSH")
+    });
+    let own_arg = invocation.args.iter().any(|arg| {
+        arg.to_string_lossy()
+            .to_ascii_lowercase()
+            .contains("core.sshcommand")
+    });
+    if own_env || own_arg || configured() != Some(false) {
+        return None;
+    }
+    Some(("GIT_SSH_COMMAND".into(), SSH_BATCH_COMMAND.into()))
+}
+
+/// Whether git's config, as `invocation`'s git sees it in its folder, sets
+/// `core.sshCommand` (`git config --get` exits 1 when it is unset); `None`
+/// when git could not answer.
+fn ssh_command_configured(invocation: &Invocation) -> Option<bool> {
+    let status = hide_window(&mut Command::new(&invocation.program))
+        .args(["config", "--get", "core.sshCommand"])
+        .env_clear()
+        .envs(invocation.env.iter().map(|(k, v)| (k, v)))
+        .current_dir(&invocation.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .ok()?;
+    match status.code() {
+        Some(0) => Some(true),
+        Some(1) => Some(false),
+        _ => None,
+    }
+}
+
 impl Runner for SystemRunner {
     fn run(
         &self,
         invocation: &Invocation,
         progress: &mut dyn FnMut(&str),
     ) -> io::Result<RunOutput> {
-        let mut child = Command::new(&invocation.program)
+        let batch = ssh_batch_mode(process::hiding_console_windows(), invocation, || {
+            ssh_command_configured(invocation)
+        });
+        let mut child = hide_window(&mut Command::new(&invocation.program))
             .args(&invocation.args)
             .env_clear()
             .envs(invocation.env.iter().map(|(k, v)| (k, v)))
+            .envs(batch)
             .current_dir(&invocation.cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -305,12 +373,14 @@ fn kill_tree(invocation: &Invocation, child: &mut std::process::Child) {
                 || PathBuf::from(r"C:\Windows"),
                 |(_, value)| PathBuf::from(value),
             );
-        let _ = Command::new(root.join("System32").join("taskkill.exe"))
-            .args(["/T", "/F", "/PID", &child.id().to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        let _ = hide_window(&mut Command::new(
+            root.join("System32").join("taskkill.exe"),
+        ))
+        .args(["/T", "/F", "/PID", &child.id().to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
     }
     let _ = child.kill();
 }

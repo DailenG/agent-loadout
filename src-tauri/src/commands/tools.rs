@@ -266,7 +266,7 @@ pub(super) fn os_open(target: &OsStr) -> Result<(), CoreError> {
     } else {
         "xdg-open"
     };
-    std::process::Command::new(program)
+    agent_loadout_core::process::hide_window(&mut std::process::Command::new(program))
         .arg(target)
         .spawn()
         .map(drop)

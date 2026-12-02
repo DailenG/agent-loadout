@@ -30,9 +30,9 @@
 //! client file, a 1Password reference or an environment variable);
 //! without one the variant is skipped (`needs_secret_extraction`), so no
 //! value that may be a secret reaches the store. Non-sensitive literals
-//! (`LOG_LEVEL = "info"`) are imported as written. Other store edits of
-//! native entries ([`server_from_native`]: "import their change", pasted
-//! snippets) still refuse sensitive literals.
+//! (`LOG_LEVEL = "info"`) are imported as written. A pasted snippet
+//! ([`pasted_server`]) is extracted the same way. "Import their change"
+//! ([`server_from_native`]) still refuses sensitive literals.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
@@ -96,6 +96,24 @@ pub fn server_from_native(
         )),
         None => Ok(def),
     }
+}
+
+/// A pasted snippet's entry (SPEC 13.2, #45) as the fields of store server
+/// `id`: [`read_native`] with each sensitive literal replaced by a
+/// `${secret:<alias>}` reference (aliases from `aliases`), returned with
+/// its value for the caller to route (the OS keyring, a reference, or an
+/// alias left without a value). The values stay in memory.
+pub fn pasted_server(
+    spec: &AdapterSpec,
+    key: &str,
+    value: &NativeValue,
+    id: &str,
+    aliases: &mut Aliases,
+) -> Result<(ImportedDef, Vec<Extracted>), CoreError> {
+    let mut def = read_native(spec, key, value)?;
+    let mut extractor = Extractor::new(id, aliases);
+    extractor.fields(&mut def.fields)?;
+    Ok((def, extractor.finish()))
 }
 
 /// [`server_from_native`] with sensitive literals kept as they are, for an
@@ -916,18 +934,7 @@ pub fn variant_server(
     let first = sources[0].def.as_ref().map_err(Clone::clone)?;
     let mut fields = first.fields.clone();
     let mut extractor = Extractor::new(id, aliases);
-    if let Some(args) = fields.args.take() {
-        fields.args = Some(extractor.args(args));
-    }
-    if let Some(url) = fields.url.take() {
-        fields.url = Some(extractor.url(url)?);
-    }
-    if let Some(env) = fields.env.take() {
-        fields.env = Some(extractor.map("env", env));
-    }
-    if let Some(headers) = fields.headers.take() {
-        fields.headers = Some(extractor.map("headers", headers));
-    }
+    extractor.fields(&mut fields)?;
     let extracted = extractor.finish();
     let mut server = Server::new(id.to_owned());
     set_fields(&mut server, &fields, first.tools.clone());

@@ -151,8 +151,10 @@ fn store_add(store: &Store<'_>, id: &str, kind: CatalogSourceKind, url: &str) {
     catalog::add(store, &new).unwrap();
 }
 
-fn online(fx: &Fx) {
-    catalog::set_online(&fx.fs, &fx.home, true, &[]).unwrap();
+/// Online catalogs on, approving the hosts `store`'s catalogs contact.
+fn online(fx: &Fx, store: &Store<'_>) {
+    let contacts = catalog::contacts(&catalog::list(Some(store)).unwrap());
+    catalog::set_online(&fx.fs, &fx.home, true, &contacts).unwrap();
 }
 
 fn at(seconds: u64) -> SystemTime {
@@ -295,7 +297,7 @@ fn with_online_catalogs_off_nothing_is_contacted() {
     assert_eq!(stub.hits(), 0, "online catalogs off: zero requests");
 
     // Turned off again after use: the cache answers, still no request.
-    online(&fx);
+    online(&fx, &store);
     catalog::search(&cx, Some(&store), "weather", None).unwrap();
     assert_eq!(stub.hits(), 1);
     catalog::set_online(&fx.fs, &fx.home, false, &[]).unwrap();
@@ -318,7 +320,7 @@ fn registry_results_are_cached_for_a_day_and_stale_ones_labeled_offline() {
         registry_fixture("search-weather.json"),
     );
     let store = store_with(&fx, &[("acme", CatalogSourceKind::McpRegistry, &stub.url)]);
-    online(&fx);
+    online(&fx, &store);
     let env = env_at(&fx, 0);
     let sx0 = sx(&fx, &env);
     let http = http(&env);
@@ -416,7 +418,7 @@ fn one_slow_catalog_does_not_hold_the_others() {
             ("slow", CatalogSourceKind::McpRegistry, &slow.url),
         ],
     );
-    online(&fx);
+    online(&fx, &store);
     let env = env_at(&fx, 0);
     let sx = sx(&fx, &env);
     let limits = HttpLimits {
@@ -456,7 +458,7 @@ fn a_registry_entry_installs_through_the_m41_review_and_updates() {
     );
     stub.route("weather-gone", 200, registry_fixture("entry-deleted.json"));
     let store = store_with(&fx, &[("acme", CatalogSourceKind::McpRegistry, &stub.url)]);
-    online(&fx);
+    online(&fx, &store);
     let env = env_at(&fx, 0);
     let sx = sx(&fx, &env);
     let http = http(&env);
@@ -581,7 +583,7 @@ fn a_registry_entry_installs_through_the_m41_review_and_updates() {
 
     // Online again, but the catalog turned off, or removed and added again
     // at another address: nothing is contacted.
-    online(&fx);
+    online(&fx, &store);
     catalog::set_enabled(&store, "acme", false).unwrap();
     let check = mcp_source::check_update(&store, &sx, &id).unwrap();
     assert_eq!(check.status, UpdateStatus::Unreachable);
@@ -609,7 +611,7 @@ fn a_pinned_registry_version_is_not_followed() {
         registry_fixture("entry-weather-1.2.0.json"),
     );
     let store = store_with(&fx, &[("acme", CatalogSourceKind::McpRegistry, &stub.url)]);
-    online(&fx);
+    online(&fx, &store);
     let env = env_at(&fx, 0);
     let sx = sx(&fx, &env);
     let http = http(&env);
@@ -689,7 +691,7 @@ fn a_tap_is_indexed_like_anthropics_skills_with_every_plugin_source_kind() {
     let bare = tap_repo(&fx, &git);
     let url = bare.to_string_lossy().into_owned();
     let store = store_with(&fx, &[("tap", CatalogSourceKind::GitTap, &url)]);
-    online(&fx);
+    online(&fx, &store);
     let stub = Stub::start(Duration::ZERO);
     let http = http(&env);
     let cx = CatalogEnv {
@@ -831,7 +833,7 @@ fn tap_entries_install_through_the_existing_reviews_with_provenance() {
     let bare = tap_repo(&fx, &git);
     let url = bare.to_string_lossy().into_owned();
     let store = store_with(&fx, &[("tap", CatalogSourceKind::GitTap, &url)]);
-    online(&fx);
+    online(&fx, &store);
     let http = http(&env);
     let cx = CatalogEnv {
         sx: &sx,
@@ -982,7 +984,7 @@ fn a_pinned_tap_reads_its_commit() {
         title: None,
     };
     catalog::add(&store, &new).unwrap();
-    online(&fx);
+    online(&fx, &store);
     let http = http(&env);
     let cx = CatalogEnv {
         sx: &sx,
@@ -1020,7 +1022,7 @@ fn a_catalog_added_again_at_another_address_never_serves_the_old_cache() {
         registry_fixture("search-weather.json"),
     );
     let store = store_with(&fx, &[("acme", CatalogSourceKind::McpRegistry, &old.url)]);
-    online(&fx);
+    online(&fx, &store);
     let env = env_at(&fx, 0);
     let sx = sx(&fx, &env);
     let http = http(&env);
@@ -1061,7 +1063,7 @@ fn old_cache_files_and_left_over_clones_are_pruned() {
         registry_fixture("search-weather.json"),
     );
     let store = store_with(&fx, &[("acme", CatalogSourceKind::McpRegistry, &stub.url)]);
-    online(&fx);
+    online(&fx, &store);
     let root = fx.home.cache_dir().join("catalogs");
     // An interrupted index, and a page nobody asked for in weeks.
     let clone = root.join(".tmp-00000000000000000000000000");
@@ -1394,7 +1396,7 @@ fn a_remote_tap_pinned_behind_its_tip_fetches_the_full_commit() {
     new.git_ref = Some(pinned.clone());
     catalog::add(&store, &new).unwrap();
 
-    online(&fx);
+    online(&fx, &store);
     let http = http(&env);
     let cx = CatalogEnv {
         sx: &sx,

@@ -12,6 +12,7 @@ import {
   failureText,
   formatTime,
 } from "@/app/routes/history/labels";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { displayPath } from "@/app/routes/projects/labels";
 import { errorMessage, t } from "@/i18n/en";
 import type { BackupRunEntry, FileRestoreEntry } from "@/ipc/bindings";
@@ -99,7 +100,7 @@ export function FileBackupsTab() {
                 return (
                   <li key={file} className="history-backup-file">
                     <span className="history-mono history-backup-file__path" title={displayPath(file)}>
-                      {displayPath(file)}
+                      <PlaceholderPath path={file} />
                     </span>
                     {outcome ? (
                       <span className={`status-badge ${FILE_RESTORE_TONES[outcome.outcome]}`}>
@@ -112,7 +113,7 @@ export function FileBackupsTab() {
                     <button
                       className="ghost-button history-backup-file__restore"
                       type="button"
-                      aria-label={t("history.backups.restoreFileAria", { file })}
+                      aria-label={t("history.backups.restoreFileAria", { file: displayPath(file) })}
                       disabled={restore.isPending}
                       onClick={() => restore.mutate({ run, file })}
                     >

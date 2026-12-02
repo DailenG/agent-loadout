@@ -562,4 +562,59 @@ describe("BrowsePanel", () => {
     expect(within(detail).queryByRole("button", { name: "Open the website of Weather in your browser" })).toBeNull();
     expect(within(detail).getByRole("button", { name: "Open the repository of Weather in your browser" })).toBeInTheDocument();
   });
+
+  describe("after an upgrade from before 0.9 (#40)", () => {
+    // An "on" answer from 0.6 to 0.8 approved the catalogs of its time, not skills.sh.
+    const UPGRADED: Partial<CatalogMockState> = {
+      online: true,
+      decided: true,
+      approved: ["registry.modelcontextprotocol.io", "github.com"],
+    };
+    const SHORT = "Loadout can now also search skills.sh. Allow it?";
+    const searched = (transport: Parameters<typeof invoked>[0]) =>
+      invoked(transport, "searchCatalog").map((args) => args[0]);
+
+    it("asks only about skills.sh, in short, and searches the approved catalogs meanwhile", async () => {
+      const { user, transport } = renderBrowse(UPGRADED);
+      expect(await screen.findByRole("heading", { name: SHORT })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Turn on online catalogs?" })).toBeNull();
+      expect(within(section("skills.sh")).getByText(/^Not searched: skills\.sh waits for your OK/)).toBeInTheDocument();
+      await search(user, "pdf");
+      await waitFor(() => expect(searched(transport)).toContain("mcp-registry"));
+      expect(searched(transport)).toContain("anthropic-skills");
+      expect(searched(transport)).not.toContain("skills-sh");
+    });
+
+    it("Not now keeps skills.sh unused and does not ask again", async () => {
+      const { user, transport } = renderBrowse(UPGRADED);
+      const question = await screen.findByRole("region", { name: SHORT });
+      await user.click(within(question).getByRole("button", { name: "Not now" }));
+      await waitFor(() => expect(invoked(transport, "answerCatalogHosts")).toEqual([[["skills.sh"], false]]));
+      await waitFor(() => expect(screen.queryByRole("heading", { name: SHORT })).toBeNull());
+      expect(transport.calls).not.toContain("setOnlineCatalogs");
+      await search(user, "pdf");
+      await waitFor(() => expect(searched(transport)).toContain("mcp-registry"));
+      expect(searched(transport)).not.toContain("skills-sh");
+      expect(within(section("skills.sh")).getByText(/^Not searched/)).toBeInTheDocument();
+    });
+
+    it("does not ask about a host answered Not now on an earlier visit", async () => {
+      renderBrowse({ ...UPGRADED, notNow: ["skills.sh"] });
+      expect(await screen.findByRole("searchbox", { name: "Search catalogs" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: SHORT })).toBeNull();
+      expect(within(section("skills.sh")).getByText(/^Not searched/)).toBeInTheDocument();
+    });
+
+    it("Allow searches skills.sh too", async () => {
+      const { user, transport } = renderBrowse(UPGRADED);
+      await user.click(await screen.findByRole("button", { name: "Allow" }));
+      await waitFor(() => expect(invoked(transport, "answerCatalogHosts")).toEqual([[["skills.sh"], true]]));
+      await waitFor(() => expect(screen.queryByRole("heading", { name: SHORT })).toBeNull());
+      // The note is gone with the answer: focus moves to the search field.
+      await waitFor(() => expect(screen.getByRole("searchbox", { name: "Search catalogs" })).toHaveFocus());
+      await search(user, "pdf");
+      await waitFor(() => expect(searched(transport)).toContain("skills-sh"));
+      expect(await within(section("skills.sh")).findByRole("button", { name: "Details of pdf-forms" })).toBeInTheDocument();
+    });
+  });
 });

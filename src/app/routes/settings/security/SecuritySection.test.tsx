@@ -89,8 +89,8 @@ describe("SecuritySection (SkillSpector)", () => {
     const { transport, user } = renderWithProviders(<SecuritySection />, { scanner: SCANNER_READY });
     expect(await screen.findByText("SkillSpector 2.13.7 runs through uvx with Python 3.13.")).toBeInTheDocument();
     expect(screen.getByText("Ready")).toBeInTheDocument();
-    expect(screen.getByText("120 s")).toBeInTheDocument();
-    expect(screen.getByText(/Each scan stops after 120 seconds and then says Not scanned \(timed out\)/)).toBeInTheDocument();
+    expect(screen.getByText("600 s")).toBeInTheDocument();
+    expect(screen.getByText(/Each scan stops after 600 seconds and then says Not scanned \(timed out\)/)).toBeInTheDocument();
     expect(screen.queryByText(/is not tested with this Loadout/)).toBeNull();
     expect(screen.queryByText(/Set up SkillSpector/)).toBeNull();
     const enable = screen.getByRole("checkbox", { name: SWITCH });

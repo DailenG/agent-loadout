@@ -77,6 +77,37 @@ To make it permanent for the menu entry, copy the desktop file to
 `Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 agent-loadout-app`. Loadout does
 not apply this setting by itself yet.
 
+### Console windows flash open on Windows (1.0.0)
+
+Loadout 1.0.0's app opened a console window, briefly, for each program it
+started: git while it cloned a skill or MCP source for a review, checked
+for updates, refreshed a catalog or pushed to a remote, and 1Password's
+`op`. Nothing ran that you didn't ask for. 1.0.1 starts every one of them
+without a window. The `loadout` command line runs in your terminal, and
+the git and `op` it starts keep using it (an ssh prompt appears there, and
+Ctrl+C stops git).
+
+### An SSH remote or Git source fails in the app with "Permission denied (publickey)" or "Host key verification failed" (1.0.1)
+
+The app starts git without a console window, so nobody could answer an
+ssh prompt. Since 1.0.1 its git runs ssh in batch mode (`ssh -o
+BatchMode=yes`): instead of waiting two minutes for an answer, ssh fails
+at once when it would ask for a key's passphrase or about a host it does
+not know yet. Either:
+
+- load the key into the ssh agent your git's ssh uses, so no passphrase is
+  asked (Git for Windows' own ssh finds its agent through `SSH_AUTH_SOCK`;
+  the Windows OpenSSH uses the "OpenSSH Authentication Agent" service);
+- connect once from a terminal (`ssh -T git@github.com`) and accept the
+  host key; or
+- run the same thing with the `loadout` command, which shows ssh's
+  prompts in your terminal.
+
+If you set your own ssh command (`GIT_SSH_COMMAND`, `GIT_SSH`, or git's
+`core.sshCommand`, which Git for Windows sets when you choose the
+Windows OpenSSH), Loadout leaves it as it is; a prompt from it then waits
+until git's two-minute idle timeout stops it.
+
 ## Servers and clients
 
 ### Manage or the MCP page shows 0 servers, but my client has some
@@ -444,6 +475,16 @@ Installing a skill from a Git tap's own repository, or with
 `loadout skills add https://skills.sh/...`, is a plain git install and
 does not need online catalogs.
 
+### `catalog_host_waiting`
+
+Online catalogs are on, but you have not allowed this catalog's host yet
+("Loadout has not contacted skills.sh: it waits for your OK"): a catalog
+added since you turned them on, or skills.sh after an upgrade from before
+0.9. Nothing was contacted; searches answer from saved results only
+(`loadout catalog search` labels them "not contacted yet"). Allow it with
+**Allow** in Install > Browse or Settings > Catalogs, or with
+`loadout catalog online on`.
+
 ### `catalog_unreachable`, "Timed out" or "Offline"
 
 The catalog did not answer, or answered with an error: no network, a time
@@ -599,12 +640,23 @@ is read defensively: anything Loadout cannot read is "not understood",
 never clean. To match, `pipx install --force skillspector==2.13.7 --python
 3.13`, or use uv (`loadout scanner prepare`), which pins 2.13.7.
 
+### A SkillSpector scan takes minutes
+
+That is normal for a skill with scripts and a dependency manifest: an
+ordinary one took about 4 minutes on its first scan and about 2 after that.
+Most of it is SkillSpector starting up (loading its Python libraries) and
+its pattern analyzers; the OSV.dev lookups take about a second. The
+review shows the time so far and the limit, and installing waits for the
+scan or for **Cancel scan**. On the command line, `scanner run` and
+installs say so before they start.
+
 ### Not scanned (timed out)
 
-A scan ran longer than its limit (120 s by default) and was stopped.
-The first scan after Prepare is slower (Python compiles its files once).
-Raise `timeout_secs` under `[skillspector]` in `state/local-settings.toml`
-in Loadout's data folder (Settings > Security shows the current limit).
+A scan ran longer than its limit (600 s, 10 minutes, by default; 120 s
+before 1.0.1) and was stopped. The first scan after Prepare is the slowest
+(Python compiles its files once). Raise `timeout_secs` under
+`[skillspector]` in `state/local-settings.toml` in Loadout's data folder
+(up to 3540, 59 minutes; Settings > Security shows the current limit).
 
 ### A finding "OSV.dev unreachable"
 

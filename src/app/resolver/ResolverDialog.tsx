@@ -9,7 +9,7 @@ import { useChangeNotice } from "@/app/apply/changeNotice";
 import { STATE_KEYS } from "@/app/apply/labels";
 import { Modal } from "@/app/components/Modal";
 import { useNotifications } from "@/app/components/notifications";
-import { failureText } from "@/app/routes/projects/labels";
+import { displayPath, failureText } from "@/app/routes/projects/labels";
 import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type { EntryRef, ResolveAction } from "@/ipc/bindings";
 import { unwrap, useTransport } from "@/ipc/transport";
@@ -101,7 +101,7 @@ export function ResolverDialog({ entry, clientName, onClose }: ResolverDialogPro
           <p>
             {t("resolver.subtitle", {
               client: clientName(entry.client),
-              file: data?.project ? `${data.project}: ${data.file}` : entry.file.file,
+              file: data?.project ? `${displayPath(data.project)}: ${displayPath(data.file)}` : displayPath(entry.file.file),
             })}
             {data ? (
               <span className="status-badge tone-warning resolver-dialog__state">

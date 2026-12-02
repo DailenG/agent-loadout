@@ -15,6 +15,7 @@ use crate::apply::ApplyEnv;
 use crate::brand;
 use crate::error::{CoreError, ErrorCode};
 use crate::model::ids::{self, IdKind};
+use crate::model::server::ServerFields;
 use crate::secrets::SecretValue;
 use crate::secrets::catalog::{self, AliasUpdate, SetScope};
 use crate::secrets::classify::{
@@ -240,6 +241,24 @@ impl<'a> Extractor<'a> {
             out.insert(name, value);
         }
         out
+    }
+
+    /// Every sensitive literal of `fields` (`args`, the URL, `env` and
+    /// `headers` values) replaced by a reference, in that order.
+    pub fn fields(&mut self, fields: &mut ServerFields) -> Result<(), CoreError> {
+        if let Some(args) = fields.args.take() {
+            fields.args = Some(self.args(args));
+        }
+        if let Some(url) = fields.url.take() {
+            fields.url = Some(self.url(url)?);
+        }
+        if let Some(env) = fields.env.take() {
+            fields.env = Some(self.map("env", env));
+        }
+        if let Some(headers) = fields.headers.take() {
+            fields.headers = Some(self.map("headers", headers));
+        }
+        Ok(())
     }
 }
 

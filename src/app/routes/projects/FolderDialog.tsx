@@ -7,7 +7,8 @@ import { useId, useState } from "react";
 import { useChangeNotice } from "@/app/apply/changeNotice";
 import { Modal } from "@/app/components/Modal";
 import { useNotifications } from "@/app/components/notifications";
-import { LAYOUT_KEYS, failureText } from "@/app/routes/projects/labels";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { LAYOUT_KEYS, displayPath, failureText } from "@/app/routes/projects/labels";
 import { t } from "@/i18n/en";
 import type { PickedFolder, ProjectChange } from "@/ipc/bindings";
 import { unwrap, useTransport } from "@/ipc/transport";
@@ -63,7 +64,7 @@ export function FolderDialog({ folder, intent, onClose, onDone }: FolderDialogPr
           <h3 id={titleId}>
             {t(intent === "init" ? "projects.folder.titleInit" : "projects.folder.titleAdd")}
           </h3>
-          <p title={folder.path}>{folder.path}</p>
+          <p title={displayPath(folder.path)}><PlaceholderPath path={folder.path} /></p>
         </div>
         <button className="tool-manage-dialog__close" type="button" onClick={onClose} aria-label={t("projects.cancel")}>
           ×

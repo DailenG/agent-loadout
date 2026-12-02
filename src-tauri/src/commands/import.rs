@@ -347,7 +347,7 @@ pub struct BackupPurgeFailure {
     pub error: IpcError,
 }
 
-fn destination_of(target: ImportSecretTarget) -> Result<SecretDestination, CoreError> {
+pub(super) fn destination_of(target: ImportSecretTarget) -> Result<SecretDestination, CoreError> {
     Ok(match target {
         ImportSecretTarget::Keyring => SecretDestination::Keyring,
         ImportSecretTarget::Onepassword { reference } => {

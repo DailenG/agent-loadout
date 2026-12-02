@@ -12,11 +12,12 @@ import { RefreshButton } from "@/app/apply/RefreshButton";
 import { HeaderToolbar } from "@/app/components/HeaderSlots";
 import { Modal } from "@/app/components/Modal";
 import { useNotifications } from "@/app/components/notifications";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { ReadOnlyBadge, ReadOnlyNote, readOnlyReason } from "@/app/components/ReadOnlyBadge";
 import { DiscoverProjectsSection } from "@/app/routes/import/projects/DiscoverProjectsSection";
 import { useAddFolderFlow } from "@/app/routes/projects/AddFolderFlow";
 import { EffectiveMatrixView } from "@/app/routes/projects/EffectiveMatrix";
-import { LAYOUT_KEYS, TRUST_KEYS, failureText, projectRelativePath } from "@/app/routes/projects/labels";
+import { LAYOUT_KEYS, TRUST_KEYS, displayPath, failureText, projectRelativePath } from "@/app/routes/projects/labels";
 import { useActiveScope, useProjectList } from "@/app/scope/ActiveScope";
 import { errorMessage, t } from "@/i18n/en";
 import type { ProjectRow, ProjectTrust } from "@/ipc/bindings";
@@ -51,8 +52,8 @@ function ProjectCard({ project, busy, onOpen, onEffective, onApply, onRemove, on
     <article className="panel-card project-card" aria-label={project.name}>
       <div className="project-card__head">
         <strong className="project-card__name">{project.name}</strong>
-        <span className="project-card__path" title={project.path}>
-          {project.path}
+        <span className="project-card__path" title={displayPath(project.path)}>
+          <PlaceholderPath path={project.path} />
         </span>
       </div>
       <div className="project-card__meta">
@@ -75,7 +76,7 @@ function ProjectCard({ project, busy, onOpen, onEffective, onApply, onRemove, on
             const shown = projectRelativePath(entry.file, project.path);
             return (
               <li key={entry.file}>
-                <span>{shown}</span>
+                <span><PlaceholderPath path={entry.file} root={project.path} /></span>
                 <ReadOnlyBadge readOnly={entry} path={shown} />
               </li>
             );

@@ -11,13 +11,14 @@ import { useRecheckTargets } from "@/app/apply/driftTriggers";
 import { recommendedFirst } from "@/app/clients";
 import { HeaderToolbar } from "@/app/components/HeaderSlots";
 import { useNotifications } from "@/app/components/notifications";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { useEventCallback } from "@/app/components/useEventCallback";
 import { ReadOnlyBadge } from "@/app/components/ReadOnlyBadge";
 import { RecommendedBadge } from "@/app/components/RecommendedBadge";
 import { ToolLogo } from "@/app/components/ToolLogo";
 import type { ImportTarget } from "@/app/routes/import/model";
 import { unmanagedByClient, useScopeUnmanaged } from "@/app/routes/import/UnmanagedSection";
-import { projectRelativePath } from "@/app/routes/projects/labels";
+import { displayPath, projectRelativePath } from "@/app/routes/projects/labels";
 import { ToolManageDialog } from "@/app/routes/tools/ToolManageDialog";
 import { useActiveScope } from "@/app/scope/ActiveScope";
 import { errorMessage, t } from "@/i18n/en";
@@ -182,10 +183,10 @@ const ToolCard = memo(function ToolCard({ tool, project, unmanagedCount, isOpeni
                 <li
                   key={file.path}
                   className={`tool-card__path-value${file.exists ? "" : " is-missing"}${file.readOnly ? " has-read-only" : ""}`}
-                  title={file.path}
+                  title={displayPath(file.path)}
                 >
                   <span className="tools-path-text">
-                    {file.path}
+                    <PlaceholderPath path={file.path} />
                     {file.exists ? null : (
                       <span className="tools-path-missing">{` (${t("tools.fileMissing")})`}</span>
                     )}
@@ -225,8 +226,8 @@ const ToolCard = memo(function ToolCard({ tool, project, unmanagedCount, isOpeni
                 // The active project's read-only files (M38) use the same `<P>/...` form.
                 const readOnly = project?.readOnlyFiles.find((entry) => entry.file === path) ?? null;
                 return (
-                  <li key={path} className={`tool-card__path-value${readOnly ? " has-read-only" : ""}`} title={shown}>
-                    <span className="tools-path-text">{shown}</span>
+                  <li key={path} className={`tool-card__path-value${readOnly ? " has-read-only" : ""}`} title={displayPath(shown)}>
+                    <span className="tools-path-text"><PlaceholderPath path={shown} /></span>
                     <ReadOnlyBadge readOnly={readOnly} path={shown} />
                   </li>
                 );

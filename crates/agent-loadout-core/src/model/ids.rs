@@ -143,6 +143,19 @@ pub fn new_ulid(time: SystemTime) -> Result<String, CoreError> {
     Ok(encode_ulid(time, random))
 }
 
+/// An unguessable handle: 16 bytes from the operating system's random
+/// source, in lower-case hex (32 characters).
+pub fn new_token() -> Result<String, CoreError> {
+    let mut random = [0u8; 16];
+    getrandom::fill(&mut random).map_err(|err| {
+        CoreError::new(
+            ErrorCode::IoError,
+            format!("cannot read random bytes for a token: {err}"),
+        )
+    })?;
+    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 fn encode_ulid(time: SystemTime, random: [u8; 10]) -> String {
     let millis = time
         .duration_since(UNIX_EPOCH)

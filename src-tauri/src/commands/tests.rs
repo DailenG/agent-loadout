@@ -333,18 +333,21 @@ fn paste_anything_detects_the_client_shape() {
         Some("https://fake.example.test/mcp")
     );
 
-    // A literal under a sensitive name is not taken as it is.
+    // A literal under a sensitive name becomes a reference (#45); the
+    // value stays in the backend under the token.
     let literal = "not-a-real-credential-0001";
     let secret = servers::convert(
         &fx.core,
         &format!(r#"{{ "mcpServers": {{ "fake": {{ "command": "fake", "env": {{ "API_TOKEN": "{literal}" }} }} }} }}"#),
     )
     .unwrap();
-    assert!(secret[0].draft.is_none());
+    assert!(secret[0].problem.is_none());
     assert_eq!(
-        secret[0].problem.as_ref().unwrap().code,
-        agent_loadout_core::ErrorCode::NeedsSecretExtraction
+        secret[0].draft.as_ref().unwrap().env[0].value,
+        "${secret:FAKE_API_TOKEN}"
     );
+    assert_eq!(secret[0].secrets[0].field, "env.API_TOKEN");
+    assert!(secret[0].token.is_some());
     assert!(!serde_json::to_string(&secret).unwrap().contains(literal));
 
     // A flagged argument is named by its position, never by its value.
@@ -353,17 +356,11 @@ fn paste_anything_detects_the_client_shape() {
         &format!(r#"{{ "mcpServers": {{ "fake": {{ "command": "fake", "args": ["--stdio", "--api-key={literal}"] }} }} }}"#),
     )
     .unwrap();
-    assert!(argument[0].draft.is_none());
-    let problem = argument[0].problem.as_ref().unwrap();
     assert_eq!(
-        problem.code,
-        agent_loadout_core::ErrorCode::NeedsSecretExtraction
+        argument[0].draft.as_ref().unwrap().args,
+        ["--stdio", "--api-key=${secret:FAKE_API_KEY}"]
     );
-    assert!(
-        problem.message.contains("argument 2"),
-        "{}",
-        problem.message
-    );
+    assert_eq!(argument[0].secrets[0].field, "args[2]");
     assert!(!serde_json::to_string(&argument).unwrap().contains(literal));
 
     let err = servers::convert(&fx.core, "{ not: [config").unwrap_err();

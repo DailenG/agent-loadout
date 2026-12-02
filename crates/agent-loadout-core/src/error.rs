@@ -258,6 +258,12 @@ pub enum ErrorCode {
     /// contacted. The user turns them on (Install > Browse, or
     /// `loadout catalog online on`).
     CatalogsOff,
+    /// Online catalogs are on, but the catalog's host is not approved yet
+    /// (M60, #40: a host added since the user turned catalogs on, such as
+    /// skills.sh after an upgrade from before 0.9): nothing was contacted.
+    /// The user allows it (Settings > Catalogs, Install > Browse, or
+    /// `loadout catalog online on`).
+    CatalogHostWaiting,
     /// A catalog could not be reached or answered with an error (timeout,
     /// HTTP status, rate limit, a body too large or not JSON).
     CatalogUnreachable,
@@ -360,6 +366,7 @@ impl ErrorCode {
             ErrorCode::CheckoutOutOfDate => "checkout_out_of_date",
             ErrorCode::FolderOnOtherMachine => "folder_on_other_machine",
             ErrorCode::CatalogsOff => "catalogs_off",
+            ErrorCode::CatalogHostWaiting => "catalog_host_waiting",
             ErrorCode::CatalogUnreachable => "catalog_unreachable",
             ErrorCode::ScannerUnavailable => "scanner_unavailable",
             ErrorCode::ScannerDownloadFailed => "scanner_download_failed",

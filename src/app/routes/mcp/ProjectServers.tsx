@@ -11,6 +11,7 @@ import { useState } from "react";
 import { storeQueryKeys, useChangeNotice } from "@/app/apply/changeNotice";
 import { useNotifications } from "@/app/components/notifications";
 import { ReadOnlyBadge, ReadOnlyNote, readOnlyReason } from "@/app/components/ReadOnlyBadge";
+import { displayPath } from "@/app/routes/projects/labels";
 import { TrustReviewDialog } from "@/app/routes/projects/TrustReviewDialog";
 import { errorMessage, t } from "@/i18n/en";
 import type {
@@ -200,7 +201,7 @@ export function ProjectServersView({ projectId, query, onOpenPending, dialog, on
   return (
     <>
       <p className="skills-scope-note" role="note">
-        {t("mcp.project.note", { name: project.name, path: project.path })}
+        {t("mcp.project.note", { name: project.name, path: displayPath(project.path) })}
       </p>
       {untrusted ? (
         <div className="mcp-page-warning mcp-project-trust" role="alert">

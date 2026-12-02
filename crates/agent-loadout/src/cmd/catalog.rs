@@ -123,7 +123,9 @@ pub fn run(ctx: &Context, args: &CatalogArgs) -> Result<u8, CoreError> {
                 title: title.clone(),
             };
             let (id, commit) = catalog::add(&store, &new)?;
-            changed(ctx, &format!("Added catalog {id}"), &id, commit.as_ref())
+            let code = changed(ctx, &format!("Added catalog {id}"), &id, commit.as_ref())?;
+            note_waiting_host(ctx, &store, &id)?;
+            Ok(code)
         }
         CatalogCommand::Rm { id } => {
             let store = require_store(ctx, "there is no catalog to remove")?;
@@ -136,7 +138,11 @@ pub fn run(ctx: &Context, args: &CatalogArgs) -> Result<u8, CoreError> {
             let store = ctx.open_store_for_change()?;
             let commit = catalog::set_enabled(&store, id, enabled)?;
             let verb = if enabled { "Turned on" } else { "Turned off" };
-            changed(ctx, &format!("{verb} catalog {id}"), id, commit.as_ref())
+            let code = changed(ctx, &format!("{verb} catalog {id}"), id, commit.as_ref())?;
+            if enabled {
+                note_waiting_host(ctx, &store, id)?;
+            }
+            Ok(code)
         }
         CatalogCommand::Online { state } => online(ctx, *state),
         CatalogCommand::Search {
@@ -173,6 +179,25 @@ fn guess_kind(url: &str) -> KindArg {
     } else {
         KindArg::Registry
     }
+}
+
+/// One line when online catalogs are on and catalog `id`'s host still waits
+/// for the user's OK (#40): searches leave it alone until then.
+fn note_waiting_host(ctx: &Context, read: &dyn StoreRead, id: &str) -> Result<(), CoreError> {
+    if ctx.json {
+        return Ok(());
+    }
+    let setting = catalog::online(ctx.fs(), &ctx.home)?;
+    let host = catalog::list(Some(read))?
+        .iter()
+        .find(|catalog| catalog.id == id)
+        .and_then(catalog::host);
+    if let Some(host) = host.filter(|host| setting.on && !setting.allows(host)) {
+        println!(
+            "Loadout does not contact {host} until you allow it: `loadout catalog online on`."
+        );
+    }
+    Ok(())
 }
 
 fn changed(
@@ -221,11 +246,13 @@ fn list(ctx: &Context) -> Result<u8, CoreError> {
             "online": setting.on,
             "decided": setting.decided(&contacts),
             "contacts": contacts,
+            "waiting": waiting(&setting, &contacts),
+            "ask": setting.to_ask(&contacts),
             "catalogs": catalogs.iter().map(catalog_json).collect::<Vec<_>>(),
         }));
         return Ok(0);
     }
-    println!("Online catalogs: {}", on_text(setting.on));
+    println!("Online catalogs: {}", online_text(&setting, &contacts));
     for catalog in &catalogs {
         let mut notes = Vec::new();
         notes.push(catalog.kind.as_str().to_owned());
@@ -252,11 +279,28 @@ fn list(ctx: &Context) -> Result<u8, CoreError> {
     Ok(0)
 }
 
-fn on_text(on: bool) -> &'static str {
-    if on {
-        "on"
+/// The hosts not contacted until the user allows them, while catalogs are
+/// on (#40); none while off.
+fn waiting(setting: &catalog::OnlineSetting, contacts: &[String]) -> Vec<String> {
+    if setting.on {
+        setting.unapproved(contacts)
     } else {
-        "off (nothing is contacted; turn on with `loadout catalog online on`)"
+        Vec::new()
+    }
+}
+
+fn online_text(setting: &catalog::OnlineSetting, contacts: &[String]) -> String {
+    if !setting.on {
+        return "off (nothing is contacted; turn on with `loadout catalog online on`)".to_owned();
+    }
+    let waiting = waiting(setting, contacts);
+    if waiting.is_empty() {
+        "on".to_owned()
+    } else {
+        format!(
+            "on (waiting for your OK: {}; allow with `loadout catalog online on`)",
+            waiting.join(", ")
+        )
     }
 }
 
@@ -274,13 +318,20 @@ fn online(ctx: &Context, state: Option<OnOff>) -> Result<u8, CoreError> {
             "online": setting.on,
             "decided": setting.decided(&contacts),
             "contacts": contacts,
+            "waiting": waiting(&setting, &contacts),
+            "ask": setting.to_ask(&contacts),
         }));
     } else {
-        println!("Online catalogs: {}", on_text(setting.on));
-        if setting.on {
+        println!("Online catalogs: {}", online_text(&setting, &contacts));
+        let allowed: Vec<String> = contacts
+            .iter()
+            .filter(|host| setting.allows(host))
+            .cloned()
+            .collect();
+        if !allowed.is_empty() {
             println!(
                 "Searches, refreshes and catalog installs contact: {}.",
-                contacts.join(", ")
+                allowed.join(", ")
             );
         }
     }
@@ -394,13 +445,23 @@ fn installs_text(count: u64) -> String {
     format!("{grouped} {noun}")
 }
 
+/// The label of results answered from the cache without a request: with
+/// online catalogs on, the host waits for the user's OK (#40).
+fn off_text(error: Option<&CoreError>, age: Duration) -> String {
+    if error.is_some_and(|err| err.code() == ErrorCode::CatalogHostWaiting) {
+        format!("not contacted yet: cached {}", age_text(age))
+    } else {
+        format!("online catalogs off: cached {}", age_text(age))
+    }
+}
+
 fn print_results(results: &Results) {
     let status = match (results.status, results.age) {
         (ResultStatus::Cached, Some(age)) => format!("cached, {}", age_text(age)),
         (ResultStatus::Stale, Some(age)) => {
             format!("offline: results from {}", age_text(age))
         }
-        (ResultStatus::Off, Some(age)) => format!("online catalogs off: cached {}", age_text(age)),
+        (ResultStatus::Off, Some(age)) => off_text(results.error.as_ref(), age),
         (status, _) => status.as_str().replace('_', " "),
     };
     println!("== {} ({status})", results.catalog);
@@ -529,9 +590,7 @@ fn show(ctx: &Context, text: &str) -> Result<u8, CoreError> {
     print_entry(&shown.entry);
     match (shown.status, shown.age) {
         (ResultStatus::Stale, Some(age)) => println!("(offline: from {})", age_text(age)),
-        (ResultStatus::Off, Some(age)) => {
-            println!("(online catalogs off: cached {})", age_text(age))
-        }
+        (ResultStatus::Off, Some(age)) => println!("({})", off_text(shown.error.as_ref(), age)),
         _ => {}
     }
     if let Some(err) = &shown.error {

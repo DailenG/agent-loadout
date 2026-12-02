@@ -8,7 +8,8 @@
 import { useId } from "react";
 import { orderByRecommended } from "@/app/clients";
 import { ReadOnlyBadge, readOnlyReason } from "@/app/components/ReadOnlyBadge";
-import { projectRelativePath } from "@/app/routes/projects/labels";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { displayPath, projectRelativePath } from "@/app/routes/projects/labels";
 import { useActiveScope } from "@/app/scope/ActiveScope";
 import { t } from "@/i18n/en";
 import type { UnmanagedGroup, UnmanagedSummary } from "@/ipc/bindings";
@@ -83,7 +84,7 @@ export function UnmanagedSection({ summary, clientNames, client, onImport }: Unm
                   group.readOnly
                     ? t("readOnly.import.source", {
                         file: group.files
-                          .map((file) => projectRelativePath(file, project?.id === group.projectId ? project?.path : undefined))
+                          .map((file) => displayPath(projectRelativePath(file, project?.id === group.projectId ? project?.path : undefined)))
                           .join(", "),
                         reason: readOnlyReason(group.readOnly.kind),
                       })
@@ -93,8 +94,8 @@ export function UnmanagedSection({ summary, clientNames, client, onImport }: Unm
             </div>
             <ul className="import-unmanaged__files" aria-label={t("import.unmanaged.filesAria", { name: title })}>
               {group.files.map((file) => (
-                <li key={file} title={file}>
-                  {projectRelativePath(file, project?.id === group.projectId ? project?.path : undefined)}
+                <li key={file} title={displayPath(projectRelativePath(file, project?.id === group.projectId ? project?.path : undefined))}>
+                  <PlaceholderPath path={projectRelativePath(file, project?.id === group.projectId ? project?.path : undefined)} />
                 </li>
               ))}
             </ul>

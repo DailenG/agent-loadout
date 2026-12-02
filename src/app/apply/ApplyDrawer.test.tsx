@@ -14,6 +14,7 @@ import {
   type MockTransportOptions,
 } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 
 const USER_FILE: PlannedFile = {
   // The backend sends placeholder paths, never the profile path.
@@ -295,6 +296,47 @@ describe("ApplyDrawer", () => {
         false,
       ]),
     );
+  });
+
+  it("names files and projects outside the home folder without %EXTERNAL% (#39)", async () => {
+    const external: PlannedFile = {
+      ...USER_FILE,
+      file: "%EXTERNAL%/mcp.json",
+      diff: '--- a/%EXTERNAL%/mcp.json\n+++ b/%EXTERNAL%/mcp.json\n@@ -1 +1 @@\n-{}\n+{"a":1}\n',
+    };
+    const inExternalProject: PlannedFile = { ...PROJECT_FILE, project: "%EXTERNAL%/home-lab", problem: null };
+    const { user } = renderDrawer({
+      commands: {
+        pendingPlan: async () => ok({ ...PLAN, files: [external, inExternalProject] }),
+        listAppliedRuns: async () => ok(RUNS),
+        undoApply: async (applyId) =>
+          ok({
+            applyId,
+            restored: [],
+            tag: "auto/pre-rollback/mock",
+            commit: null,
+            apply: MOCK_APPLY_RUN,
+            unavailableOriginals: ["%EXTERNAL%/mcp.json"],
+          }),
+      },
+    });
+    expect(await screen.findByText("…\\mcp.json")).toBeInTheDocument();
+    expect(screen.getByText("…\\home-lab")).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /…\\mcp\.json/ });
+    // No tab stop nested in the row's button: the hint shows on the button's focus.
+    for (const icon of within(row).getAllByRole("img", { name: "Outside your home folder" })) {
+      expect(icon).not.toHaveAttribute("tabindex");
+    }
+    await user.click(row);
+    // The diff headers name the file the same way.
+    expect(await screen.findByText("+++ b/…\\mcp.json")).toBeInTheDocument();
+    expect(screen.getByText("--- a/…\\mcp.json")).toBeInTheDocument();
+    expectNoExternalToken();
+    await user.click(screen.getAllByRole("button", { name: t("apply.undo.action") })[0]);
+    expect(
+      await screen.findByText(t("apply.undo.doneUnavailable", { id: RUNS[0].applyId, files: "…\\mcp.json" })),
+    ).toBeInTheDocument();
+    expectNoExternalToken();
   });
 
   it("asks before undoing when later applies changed the same entries", async () => {

@@ -8,6 +8,63 @@ is tracked in [issues](https://github.com/DailenG/agent-loadout/issues).
 
 ## [Unreleased]
 
+### Fixed
+
+- The app no longer opens console windows on Windows (#41, M59). Reviews,
+  update checks, catalog refreshes, remotes and 1Password lookups briefly
+  showed a console window for each git or `op` call; every program the app
+  starts now runs without one. Without a console nobody could answer an
+  ssh prompt, so the app's git runs ssh in batch mode (unless you set your
+  own ssh command): a key passphrase or an unknown host key fails at once
+  with ssh's message instead of waiting two minutes. The `loadout` command
+  line is unchanged: its git and `op` keep your terminal.
+- SkillSpector scans no longer stop after 2 minutes (#42, M59). An
+  ordinary skill with scripts and a dependency manifest took about 4
+  minutes on its first scan and about 2 after that, so it ended "Not
+  scanned (timed out)". The default limit is now 600 s (`timeout_secs`
+  under `[skillspector]` still changes it). The review and **Scan with
+  SkillSpector** show the time so far against the limit and say a first
+  scan can take a few minutes; `loadout scanner run` and installs that run
+  SkillSpector say so before they start.
+- The app no longer shows a raw `%EXTERNAL%` (on Linux and macOS
+  `$EXTERNAL`) for folders outside your home folder (#39, M60). Such a
+  path, a folder you just picked included (Install > Skill > Local, MCP
+  **From Git or folder**, adding a project), is shown as a folder icon and
+  its last part (`…\my-skill`) with the tooltip "Outside your home
+  folder", on every screen. The diagnostic report keeps the placeholder.
+- Upgrading from before 0.9 no longer asks "Turn on online catalogs?"
+  again (#40, M60). That earlier answer now counts for the catalogs of its
+  time (registry.modelcontextprotocol.io and github.com), and Browse asks
+  only about skills.sh, with a short note above the search ("Loadout can
+  now also search skills.sh. Allow it?", **Allow** or **Not now**). Until
+  you allow a new host, Loadout doesn't contact it and searches the
+  catalogs you already allowed; **Not now** is remembered.
+  **Settings > Catalogs** shows the host as waiting for your OK with an
+  **Allow** button, `loadout catalog online` names it (`waiting` in
+  `--json`), `catalog add` and `catalog enable` say when a catalog's host
+  still needs your OK, and `loadout catalog online on` allows it. Requests
+  refused for that reason report the new error code `catalog_host_waiting`
+  instead of `catalogs_off`.
+- Stop managing names clients by their display names in the app ("read by
+  Claude Code: github", and the clients of a partial eject); the CLI's
+  `--json` keeps client ids (M60).
+- Pasting a server snippet whose header, environment variable, argument or
+  URL holds a token no longer stops at "This entry may hold secrets;
+  extract them before importing." with no way forward (#45, M60). The form
+  gets a `${secret:ALIAS}` reference in its place (for example `Bearer
+  ${secret:N8N_MCP_AUTHORIZATION}`), and the paste box offers Import's
+  choices for each value: OS keyring (default; the value goes there when
+  you save and never comes back to the window), 1Password reference,
+  environment variable, or leave it empty for now. The alias can be
+  changed. An obvious placeholder such as `<YOUR_ACCESS_TOKEN_HERE>` becomes
+  an alias without a value, to set in Settings > Secrets.
+
+### Changed
+
+- **Settings > Stop managing** is set apart from the sections above it: a
+  red border, a red heading bar and red action buttons, in both themes
+  (M60).
+
 ## [1.0.0] - 2026-12-02
 
 ### Added

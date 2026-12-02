@@ -165,7 +165,7 @@ fn status_follows_availability() {
     assert_eq!(status.availability, ScannerAvailability::NotAvailable);
     assert_eq!((status.runtime, status.version.as_deref()), (None, None));
     assert!(status.version_tested && !status.enabled && !status.snyk_installed);
-    assert_eq!(status.timeout_secs, 120);
+    assert_eq!(status.timeout_secs, 600);
     assert!(!status.private_uv_present);
     assert_eq!(
         (status.uv_source, status.private_uv.as_deref()),
@@ -195,7 +195,7 @@ fn status_follows_availability() {
         "\"scanner\":\"skillspector\"",
         "\"testedVersion\"",
         "\"versionTested\":true",
-        "\"timeoutSecs\":120",
+        "\"timeoutSecs\":600",
         "\"snykInstalled\":false",
         "\"availability\":\"ready\"",
         "\"runtime\":\"uvx\"",

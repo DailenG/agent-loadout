@@ -141,10 +141,12 @@ describe("App shell", () => {
     ]);
     expect(within(options[1]).getByRole("img", { name: t("projects.trust.trusted") })).toBeInTheDocument();
     expect(within(options[2]).getByRole("img", { name: t("projects.trust.untrusted") })).toBeInTheDocument();
+    // A folder outside the home folder reads as its name, never the backend's %EXTERNAL% (#39).
     expect(options[2]).toHaveAttribute(
       "data-tooltip",
-      t("scope.projectTooltip", { path: "%EXTERNAL%/home-lab", trust: t("projects.trust.untrusted") }),
+      t("scope.projectTooltip", { path: "…\\home-lab", trust: t("projects.trust.untrusted") }),
     );
+    expect(listbox.outerHTML).not.toMatch(/EXTERNAL/);
 
     // An untrusted project can be selected.
     await user.click(options[2]);

@@ -11,6 +11,7 @@ import { useChangeNotice } from "@/app/apply/changeNotice";
 import { DangerousGate, isDangerous, ScanFindings } from "@/app/components/ScanFindings";
 import { TrustSummary, useTrustPrompt } from "@/app/components/TrustDialog";
 import { useNotifications } from "@/app/components/notifications";
+import { formatPlaceholderPathsIn } from "@/app/components/placeholderPathText";
 import { SettingsDialog } from "@/app/routes/settings/SettingsDialog";
 import { errorMessage, t } from "@/i18n/en";
 import type { McpCheckoutReview, McpUpdateCheck } from "@/ipc/bindings";
@@ -267,10 +268,10 @@ export function McpSourceUpdateDialog({ check, name, onUpdate, onClose }: McpSou
                   <tr key={change.field}>
                     <th scope="row"><code>{change.field}</code></th>
                     <td className="mcp-update-diff__old">
-                      {change.old === null ? <em>{t("mcp.sourceUpdate.unset")}</em> : <code>{change.old}</code>}
+                      {change.old === null ? <em>{t("mcp.sourceUpdate.unset")}</em> : <code>{formatPlaceholderPathsIn(change.old)}</code>}
                     </td>
                     <td className="mcp-update-diff__new">
-                      {change.new === null ? <em>{t("mcp.sourceUpdate.unset")}</em> : <code>{change.new}</code>}
+                      {change.new === null ? <em>{t("mcp.sourceUpdate.unset")}</em> : <code>{formatPlaceholderPathsIn(change.new)}</code>}
                     </td>
                   </tr>
                 ))}
@@ -289,7 +290,7 @@ export function McpSourceUpdateDialog({ check, name, onUpdate, onClose }: McpSou
           <section>
             <h4>{t("mcp.sourceUpdate.setup")}</h4>
             {check.setup.map((step) => (
-              <code key={step} className="mcp-draft__setup">{step}</code>
+              <code key={step} className="mcp-draft__setup">{formatPlaceholderPathsIn(step)}</code>
             ))}
           </section>
         ) : null}

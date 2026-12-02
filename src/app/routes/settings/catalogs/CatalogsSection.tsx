@@ -5,7 +5,7 @@
 // Nothing here contacts a catalog.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { SettingsGroup, SettingsItem } from "@/app/components/SettingsGroup";
 import { OfficialBadge } from "@/app/components/TrustDialog";
 import { useNotifications } from "@/app/components/notifications";
@@ -21,9 +21,11 @@ export function CatalogsSection() {
   const { commands } = useTransport();
   const queryClient = useQueryClient();
   const { notify } = useNotifications();
-  const { overview, setOnline } = useCatalogsOverview();
+  const { overview, setOnline, answerHosts } = useCatalogsOverview();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CatalogInfo | null>(null);
+  // The Allow button goes away with the answer: focus moves to the switch.
+  const onlineSwitch = useRef<HTMLInputElement>(null);
 
   const setEnabled = useMutation({
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) =>
@@ -44,26 +46,48 @@ export function CatalogsSection() {
 
   const data = overview.data;
   const hosts = data && data.contacts.length > 0 ? data.contacts.join(", ") : t("catalog.optIn.noHosts");
+  // #40: hosts added since the user turned catalogs on and not allowed yet (asked about, or answered Not now).
+  const waiting = data?.online ? data.waiting : [];
+  const allowed = data ? data.contacts.filter((host) => !waiting.includes(host)) : [];
+  let description;
+  if (!data) {
+    description = overview.isError ? failureText(overview.error) : t("catalog.loading");
+  } else if (!data.online) {
+    description = t("settings.catalogs.online.off");
+  } else if (waiting.length > 0) {
+    description = t("settings.catalogs.online.waiting", {
+      hosts: allowed.length > 0 ? allowed.join(", ") : t("catalog.optIn.noHosts"),
+      waiting: waiting.join(", "),
+    });
+  } else {
+    description = t("settings.catalogs.online.on", { hosts });
+  }
 
   return (
     <SettingsGroup title={t("settings.catalogs.title")}>
-      <SettingsItem
-        label={t("settings.catalogs.online.label")}
-        description={
-          data
-            ? t(data.online ? "settings.catalogs.online.on" : "settings.catalogs.online.off", { hosts })
-            : overview.isError
-              ? failureText(overview.error)
-              : t("catalog.loading")
-        }
-      >
-        <input
-          type="checkbox"
-          checked={data?.online ?? false}
-          disabled={!data || setOnline.isPending}
-          aria-label={t("settings.catalogs.online.label")}
-          onChange={(event) => setOnline.mutate(event.target.checked)}
-        />
+      <SettingsItem label={t("settings.catalogs.online.label")} description={description}>
+        <div className="sources-list__actions">
+          {waiting.length > 0 ? (
+            <button
+              className="secondary-button secondary-button--compact"
+              type="button"
+              disabled={answerHosts.isPending}
+              onClick={() =>
+                answerHosts.mutate({ hosts: waiting, allow: true }, { onSuccess: () => onlineSwitch.current?.focus() })
+              }
+            >
+              {t("settings.catalogs.allow", { hosts: waiting.join(", ") })}
+            </button>
+          ) : null}
+          <input
+            ref={onlineSwitch}
+            type="checkbox"
+            checked={data?.online ?? false}
+            disabled={!data || setOnline.isPending}
+            aria-label={t("settings.catalogs.online.label")}
+            onChange={(event) => setOnline.mutate(event.target.checked)}
+          />
+        </div>
       </SettingsItem>
       <SettingsItem readonly label={t("settings.catalogs.list.label")} description={t("settings.catalogs.list.description")}>
         <button className="secondary-button secondary-button--compact" type="button" onClick={() => setAdding(true)}>

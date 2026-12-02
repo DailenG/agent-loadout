@@ -11,10 +11,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { storeQueryKeys, useInvalidateImports, useInvalidateStore } from "@/app/apply/changeNotice";
 import { orderByRecommended } from "@/app/clients";
 import { useNotifications } from "@/app/components/notifications";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { ReadOnlyBadge, readOnlyReason } from "@/app/components/ReadOnlyBadge";
 import { reasonText } from "@/app/routes/import/skills/labels";
 import { useAddFolderFlow } from "@/app/routes/projects/AddFolderFlow";
-import { LAYOUT_KEYS, TRUST_KEYS, failureText } from "@/app/routes/projects/labels";
+import { LAYOUT_KEYS, TRUST_KEYS, displayPath, failureText } from "@/app/routes/projects/labels";
 import { t } from "@/i18n/en";
 import type { DiscoveredProject, DiscoveredProjectsAdded } from "@/ipc/bindings";
 import { unwrap, useTransport } from "@/ipc/transport";
@@ -47,8 +48,8 @@ function ProjectRowItem(props: {
         />
         <span>
           <strong>{project.manifest?.name ?? project.name}</strong>
-          <span className="adopt-path" title={project.path}>
-            {project.path}
+          <span className="adopt-path" title={displayPath(project.path)}>
+            <PlaceholderPath path={project.path} focusable={false} />
           </span>
         </span>
       </label>
@@ -82,7 +83,7 @@ function AddedView(props: {
   const { result, candidates, onReview, onAgain } = props;
   const nameOf = (candidate: string, path: string) => {
     const found = candidates.find((entry) => entry.id === candidate);
-    return found?.manifest?.name ?? found?.name ?? path;
+    return found?.manifest?.name ?? found?.name ?? displayPath(path);
   };
   return (
     <div className="adopt-result">
@@ -94,8 +95,8 @@ function AddedView(props: {
               <li key={added.id} className="discover-added">
                 <span className="discover-added__copy">
                   <strong>{nameOf(added.candidate, added.path)}</strong>
-                  <span className="adopt-path" title={added.path}>
-                    {added.path}
+                  <span className="adopt-path" title={displayPath(added.path)}>
+                    <PlaceholderPath path={added.path} />
                   </span>
                   <span className="project-dialog__hint">
                     {t(TRUST_KEYS[added.trust])}
@@ -122,8 +123,8 @@ function AddedView(props: {
             {result.failed.map((failed) => (
               <li key={failed.candidate} className="adopt-result-row">
                 <strong>{nameOf(failed.candidate, failed.path)}</strong>
-                <span className="adopt-path" title={failed.path}>
-                  {failed.path}
+                <span className="adopt-path" title={displayPath(failed.path)}>
+                  <PlaceholderPath path={failed.path} />
                 </span>
                 <span className="adopt-reason">{reasonText(failed.error)}</span>
               </li>

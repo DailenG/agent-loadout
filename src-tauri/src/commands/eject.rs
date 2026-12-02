@@ -140,7 +140,7 @@ pub struct EjectEnvView {
     pub name: String,
     /// The catalog alias it stands for.
     pub secret: Option<String>,
-    /// `client: entry` names.
+    /// `Client name: entry` labels (the CLI's JSON keeps client ids).
     pub entries: Vec<String>,
 }
 
@@ -168,7 +168,7 @@ pub struct EjectManualView {
 pub struct EjectConflictView {
     pub name: String,
     pub secrets: Vec<String>,
-    /// `client: entry` names.
+    /// `Client name: entry` labels (the CLI's JSON keeps client ids).
     pub entries: Vec<String>,
 }
 
@@ -246,8 +246,10 @@ pub struct EjectStatusView {
     pub since: String,
     /// The whole machine was handed back.
     pub all: bool,
-    /// The clients handed back; `None` when every client was.
+    /// The clients handed back (ids); `None` when every client was.
     pub clients: Option<Vec<String>>,
+    /// Their display names, in the same order.
+    pub client_names: Option<Vec<String>>,
     /// Owned entries and skill links still held by handed-back clients
     /// (blocked or failed): "Finish handing back".
     pub left_over: u32,
@@ -275,6 +277,15 @@ pub struct EjectFileError {
 
 fn client_name(id: &str) -> String {
     adapter(id).map_or(id, |spec| spec.display_name).to_owned()
+}
+
+/// Core's `client: entry` label with the client's display name (client
+/// ids are adapter ids, which hold no `:`).
+fn entry_label(label: &str) -> String {
+    match label.split_once(": ") {
+        Some((client, entry)) => format!("{}: {entry}", client_name(client)),
+        None => label.to_owned(),
+    }
 }
 
 fn order(id: &str) -> usize {
@@ -386,7 +397,7 @@ fn view_of(core: &Core, report: &EjectReport) -> EjectPlanView {
             .map(|summary| EjectEnvView {
                 name: summary.name,
                 secret: summary.secret,
-                entries: summary.entries,
+                entries: summary.entries.iter().map(|e| entry_label(e)).collect(),
             })
             .collect(),
         manual: report
@@ -409,7 +420,7 @@ fn view_of(core: &Core, report: &EjectReport) -> EjectPlanView {
             .map(|conflict| EjectConflictView {
                 name: conflict.name,
                 secrets: conflict.secrets,
-                entries: conflict.entries,
+                entries: conflict.entries.iter().map(|e| entry_label(e)).collect(),
             })
             .collect(),
         still_need_loadout: report
@@ -485,6 +496,9 @@ pub fn status(core: &Core) -> CmdResult<Option<EjectStatusView>> {
             .min()
             .unwrap_or_default(),
         all: ejected.all(),
+        client_names: clients
+            .as_ref()
+            .map(|ids| ids.iter().map(|id| client_name(id)).collect()),
         clients,
         left_over: u32::try_from(left_over).unwrap_or(u32::MAX),
     }))

@@ -198,7 +198,7 @@ export function defaultScannerState(): ScannerMockState {
     runtime: null,
     version: null,
     enabled: false,
-    timeoutSecs: 120,
+    timeoutSecs: 600,
     snykInstalled: false,
     uvSource: null,
     privateUv: null,

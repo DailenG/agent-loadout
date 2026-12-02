@@ -2,16 +2,23 @@
 // Settings group, form row and theme picker markup ported from
 // DailenG/skilldock@181b52b src/app/routes/settings.tsx (`SettingsRoute`, `ThemeIcon`).
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { ThemePreference } from "@/app/components/theme";
 import { t, type MessageKey } from "@/i18n/en";
 
-export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * One Settings section, named by its heading. `tone="danger"` sets a section apart like a "Danger Zone"
+ * (Stop managing, M60): an error-colored border, heading bar and action buttons, more space above.
+ */
+export function SettingsGroup({ title, tone, children }: { title: string; tone?: "danger"; children: ReactNode }) {
+  const titleId = useId();
   return (
-    <section className="settings-group">
+    <section className={tone ? `settings-group settings-group--${tone}` : "settings-group"} aria-labelledby={titleId}>
       <div className="settings-group__heading">
         <span className="settings-group__bar" aria-hidden="true" />
-        <h2 className="settings-group__title">{title}</h2>
+        <h2 className="settings-group__title" id={titleId}>
+          {title}
+        </h2>
       </div>
       <div className="panel-card placeholder-panel settings-panel settings-panel--module">
         <div className="settings-form-list">{children}</div>

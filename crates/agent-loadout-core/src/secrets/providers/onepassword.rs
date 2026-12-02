@@ -24,6 +24,7 @@ use serde::Deserialize;
 
 use crate::env::{Env, KnownFolder, Os};
 use crate::fs::Fs;
+use crate::process::hide_window;
 use crate::secrets::SecretValue;
 use crate::secrets::providers::{ProviderInfo, ProviderKind, ProviderState};
 use crate::secrets::status::{Resolution, SecretStatus};
@@ -329,7 +330,7 @@ pub fn locate(env: &Env, fs: &dyn Fs) -> Option<PathBuf> {
 }
 
 fn run(env: &Env, path: &Path, args: &[&str]) -> std::io::Result<Output> {
-    Command::new(path)
+    hide_window(&mut Command::new(path))
         .args(args)
         .env_clear()
         .envs(

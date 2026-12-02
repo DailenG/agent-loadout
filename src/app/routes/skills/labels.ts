@@ -1,6 +1,7 @@
 // Catalog keys of the Skills page enums, and the text of a change's link
 // notes (SPEC 12.2 statuses).
 
+import { displayPath } from "@/app/routes/projects/labels";
 import { failureSentence, t, type MessageKey } from "@/i18n/en";
 import type {
   SkillEntryClass,
@@ -76,7 +77,7 @@ export function syncMessage(sync: SkillSync, message: string): string {
       message,
       notes: notes
         // A folder this account cannot write (M38) says so instead of "blocked".
-        .map((note) => `${note.client} ${note.path}: ${note.readOnly ? t("readOnly.skills.linkBlocked") : t(LINK_STATUS_KEYS[note.status])}`)
+        .map((note) => `${note.client} ${displayPath(note.path)}: ${note.readOnly ? t("readOnly.skills.linkBlocked") : t(LINK_STATUS_KEYS[note.status])}`)
         .join("; "),
     });
   }

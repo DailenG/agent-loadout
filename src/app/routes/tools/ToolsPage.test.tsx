@@ -14,6 +14,7 @@ import {
 } from "@/test/mockTransport";
 import { renderWithProviders, type RenderOptions } from "@/test/renderWithProviders";
 import { ScopeDriver, driveProject } from "@/test/ScopeDriver";
+import { expectNoExternalToken } from "@/test/noExternal";
 
 const CURSOR: ToolInfo = {
   id: "cursor",
@@ -338,6 +339,23 @@ describe("ToolsPage", () => {
     ).toBeInTheDocument();
     // The page renders no scope select of its own.
     expect(screen.queryByRole("combobox", { name: /scope/i })).not.toBeInTheDocument();
+  });
+
+  it("names client files and project files outside the home folder without %EXTERNAL% (#39)", async () => {
+    const { user } = renderPage({
+      listTools: async () =>
+        ok([{ ...CLAUDE, userFiles: [{ path: "%EXTERNAL%/.claude.json", exists: true, readOnly: { kind: "acl" } }] }]),
+      listProjects: async () => ok([{ ...PROJECT, path: "%EXTERNAL%/web" }]),
+    });
+    const claude = within((await screen.findAllByRole("article"))[0]);
+    const userFiles = claude.getByRole("list", { name: t("tools.userFilesAria", { name: "Claude Code" }) });
+    expect(within(userFiles).getByText("…\\.claude.json")).toBeInTheDocument();
+    expect(within(userFiles).getByRole("img", { name: t("path.external") })).toBeInTheDocument();
+    expectNoExternalToken();
+    await user.click(screen.getByRole("button", { name: driveProject(PROJECT.id) }));
+    const projectFiles = claude.getByRole("list", { name: t("tools.projectFilesAria", { name: "Claude Code" }) });
+    expect(await within(projectFiles).findByText("…\\web\\.mcp.json")).toBeInTheDocument();
+    expectNoExternalToken();
   });
 
   it("toggles the client in a project's manifest entry with the shown hash", async () => {

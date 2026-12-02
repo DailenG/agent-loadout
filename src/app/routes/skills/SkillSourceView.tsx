@@ -8,6 +8,7 @@
 // (M38) shows the lock and why; Adopt and Delete are disabled, Import stays available.
 
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { ReadOnlyBadge, ReadOnlyNote, readOnlyReason } from "@/app/components/ReadOnlyBadge";
 import { t } from "@/i18n/en";
 import type { AgentsCliList, SkillScope, ToolSkillDir, ToolSkillEntry } from "@/ipc/bindings";
@@ -204,12 +205,12 @@ function EntryRow({ dir, entry, scope, expanded, onExpandedChange, onShowManaged
             </div>
             <div>
               <dt>{t("skills.source.details.localPath")}</dt>
-              <dd className="detail-grid__single-line" data-tooltip={displayPath(entry.path)}>{displayPath(entry.path)}</dd>
+              <dd className="detail-grid__single-line" data-tooltip={displayPath(entry.path)}><PlaceholderPath path={entry.path} /></dd>
             </div>
             {entry.linkTarget ? (
               <div>
                 <dt>{t("skills.source.details.linkTarget")}</dt>
-                <dd className="detail-grid__single-line" data-tooltip={displayPath(entry.linkTarget)}>{displayPath(entry.linkTarget)}</dd>
+                <dd className="detail-grid__single-line" data-tooltip={displayPath(entry.linkTarget)}><PlaceholderPath path={entry.linkTarget} /></dd>
               </div>
             ) : null}
             {entry.skillId ? (
@@ -351,8 +352,8 @@ export function AgentsCliListView({ list, query, confirmRename }: AgentsCliListV
 
   return (
     <>
-      <p className="skills-source-folder" title={list.dir}>
-        {t("skills.agents.description", { path: list.dir })}
+      <p className="skills-source-folder" title={displayPath(list.dir)}>
+        {t("skills.agents.description", { path: displayPath(list.dir) })}
       </p>
       {!list.cliFound ? <p className="mcp-page-warning" role="note">{t("skills.agents.cliMissing")}</p> : null}
       <div className="card-list">

@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ExternalScanSection, formatClock, type ExternalRun, type ReviewScan } from "@/app/components/ExternalScan";
 import { SkillReviewDialog } from "@/app/routes/install/SkillReviewDialog";
 import { SkillExternalScanButton, SkillExternalScanDialog } from "@/app/routes/skills/SkillExternalScan";
 import { SkillUpdateDialog } from "@/app/routes/skills/SkillFileDialog";
@@ -232,7 +233,8 @@ describe("SkillSpector in the install review", () => {
   it("keeps Install off while it scans, says how long it may take and keeps focus on Cancel scan / Scan again", async () => {
     const { user, transport } = renderReview({ scanner: on(EXTERNAL_CLEAN, { scanMs: 300 }) });
     const cancel = await screen.findByRole("button", { name: "Cancel scan" });
-    expect(screen.getByText("Scanning with SkillSpector on this computer (up to 120 seconds)…")).toBeInTheDocument();
+    expect(screen.getByText("Scanning with SkillSpector on this computer: 00:00 so far, limit 10:00.")).toBeInTheDocument();
+    expect(screen.getByText("A scan can take a few minutes; the first one after setup takes the longest.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Install" })).toBeDisabled();
     expect(await liveStatus()).toHaveTextContent("Scanning with SkillSpector…");
     await user.click(cancel);
@@ -473,5 +475,60 @@ describe("The mock backend (M50)", () => {
     await commands.cancelExternalScan("run-a");
     const secondResult = await second;
     expect(secondResult.status === "ok" && secondResult.data.status).toBe("scanned");
+  });
+});
+
+describe("Elapsed time while SkillSpector scans (#42)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function review(running: boolean, timeoutSecs: number | null): ReviewScan {
+    const scan: ExternalRun = { running, result: null, error: null, run: () => {}, cancel: () => {} };
+    return {
+      phase: "on",
+      scan,
+      timeoutSecs,
+      version: "2.13.7",
+      unavailableReason: null,
+      busy: running,
+      needsScan: false,
+      shown: null,
+    };
+  }
+
+  it("formats seconds as mm:ss", () => {
+    expect(formatClock(0)).toBe("00:00");
+    expect(formatClock(65)).toBe("01:05");
+    expect(formatClock(600)).toBe("10:00");
+    expect(formatClock(59 * 60 + 59.9)).toBe("59:59");
+  });
+
+  it("counts each second against the limit, announces only start and end, and starts again at 00:00", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<ExternalScanSection review={review(true, 600)} />);
+    expect(screen.getByText("Scanning with SkillSpector on this computer: 00:00 so far, limit 10:00.")).toBeInTheDocument();
+    expect(screen.getByText("A scan can take a few minutes; the first one after setup takes the longest.")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getByText("Scanning with SkillSpector on this computer: 00:01 so far, limit 10:00.")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(134_000);
+    });
+    expect(screen.getByText("Scanning with SkillSpector on this computer: 02:15 so far, limit 10:00.")).toBeInTheDocument();
+    // The live region says it runs, never the seconds.
+    expect(screen.getByRole("status")).toHaveTextContent(/^Scanning with SkillSpector…$/);
+
+    rerender(<ExternalScanSection review={review(false, 600)} />);
+    expect(screen.queryByText(/so far/)).toBeNull();
+    expect(screen.queryByText(/first one after setup/)).toBeNull();
+
+    rerender(<ExternalScanSection review={review(true, null)} />);
+    expect(screen.getByText("Scanning with SkillSpector on this computer: 00:00 so far.")).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    expect(screen.getByText("Scanning with SkillSpector on this computer: 00:03 so far.")).toBeInTheDocument();
   });
 });

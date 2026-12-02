@@ -5,6 +5,7 @@ import { errorMessage, t } from "@/i18n/en";
 import type { EffectiveMatrix, MatrixCell } from "@/ipc/bindings";
 import { ok } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 
 const GITHUB_CLAUDE: MatrixCell = {
   client: "claude-code",
@@ -111,5 +112,27 @@ describe("EffectiveMatrixView", () => {
     expect(warnings).toHaveTextContent(errorMessage("duplicate_via_compat"));
     expect(warnings).toHaveTextContent("from <P>/.mcp.json");
     expect(within(grok).getByText(t("matrix.layer.clientCompat"))).toBeInTheDocument();
+  });
+
+  it("names an external project and files without %EXTERNAL% (#39)", async () => {
+    const cell: MatrixCell = {
+      ...SLACK_CLAUDE,
+      winner: { layer: "system", file: "%EXTERNAL%/claude.json", readOnly: { kind: "acl" } },
+      shadowed: [{ layer: "system", file: "%EXTERNAL%/old.json", readOnly: null }],
+    };
+    const { user } = renderWithProviders(<EffectiveMatrixView projectId="app-a1b2" onBack={() => undefined} />, {
+      commands: {
+        effectiveMatrix: async () =>
+          ok({ ...MATRIX, path: "%EXTERNAL%/app", rows: [{ name: "slack", cells: [cell] }] }),
+      },
+    });
+    expect(await screen.findByText("…\\app")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /slack in Claude Code/ }));
+    const detail = screen.getByRole("complementary", {
+      name: t("matrix.detail.title", { server: "slack", client: "Claude Code" }),
+    });
+    expect(within(detail).getByText("…\\claude.json")).toBeInTheDocument();
+    expect(within(detail).getByText("…\\old.json")).toBeInTheDocument();
+    expectNoExternalToken();
   });
 });

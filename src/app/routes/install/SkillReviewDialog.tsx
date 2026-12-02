@@ -7,6 +7,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { ExternalScanSection, gateDescription, isExternalDangerous, useReviewScan } from "@/app/components/ExternalScan";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { DangerousGate, isDangerous, ScanFindings } from "@/app/components/ScanFindings";
 import { TrustSummary } from "@/app/components/TrustDialog";
 import { SettingsDialog } from "@/app/routes/settings/SettingsDialog";
@@ -92,7 +93,7 @@ export function SkillReviewDialog({ review, origin = null, isInstalling, onInsta
           {source.path ? (
             <div>
               <dt>{t("install.review.path")}</dt>
-              <dd><code>{source.path}</code></dd>
+              <dd><code><PlaceholderPath path={source.path} /></code></dd>
             </div>
           ) : null}
           {source.gitRef ? (

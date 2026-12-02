@@ -4,6 +4,7 @@ import { t } from "@/i18n/en";
 import type { DiscoveredProjectsAdded, ProjectDiscovery, ToolInfo } from "@/ipc/bindings";
 import { MOCK_TOOLS, ok } from "@/test/mockTransport";
 import { renderWithProviders, type RenderOptions } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 import { DiscoverProjectsSection } from "./DiscoverProjectsSection";
 
 // Paths arrive under their placeholder roots, as the backend sends them.
@@ -88,6 +89,9 @@ describe("DiscoverProjectsSection", () => {
     const broken = within(list).getByRole("checkbox", { name: /broken/ });
     expect(broken).toBeDisabled();
     expect(broken).toHaveAccessibleDescription(/The manifest is not valid TOML\./);
+    // A folder outside the home folder reads as its name, never the backend's %EXTERNAL% (#39).
+    expect(within(list).getByText("…\\broken")).toBeInTheDocument();
+    expectNoExternalToken();
     // An unreadable client file is a note; the other clients still were read.
     expect(screen.getByText("~/.codex/config.toml is not valid TOML.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t("discover.add", { count: 0 }) })).toBeDisabled();
@@ -128,5 +132,26 @@ describe("DiscoverProjectsSection", () => {
     await waitFor(() =>
       expect(transport.invocations.find((call) => call.command === "reviewProject")?.args).toEqual(["web-shop-3f9a"]),
     );
+  });
+
+  it("names added and failed folders outside the home folder without %EXTERNAL% (#39)", async () => {
+    const { user } = renderSection({
+      commands: {
+        addDiscoveredProjects: async () =>
+          ok({
+            ...ADDED,
+            added: [{ ...ADDED.added[0], path: "%EXTERNAL%/web-shop" }],
+            failed: [{ ...ADDED.failed[0], candidate: "d-unknown", path: "%EXTERNAL%/scratch" }],
+          }),
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: t("discover.selectAll") }));
+    await user.click(screen.getByRole("button", { name: t("discover.add", { count: 2 }) }));
+    const failed = await screen.findByRole("region", { name: t("discover.result.failed") });
+    // An unknown candidate is named by its path.
+    expect(within(failed).getAllByText("…\\scratch").length).toBeGreaterThan(0);
+    const added = screen.getByRole("region", { name: t("discover.result.added") });
+    expect(within(added).getByText("…\\web-shop")).toBeInTheDocument();
+    expectNoExternalToken();
   });
 });

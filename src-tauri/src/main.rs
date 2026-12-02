@@ -32,6 +32,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::servers::set_server_clients,
             commands::servers::preview_server,
             commands::servers::convert_snippet,
+            commands::servers::save_pasted_server,
+            commands::servers::discard_paste,
             commands::servers::list_secret_aliases,
             commands::mcp_source::review_mcp_git_source,
             commands::mcp_source::review_mcp_local_source,
@@ -110,6 +112,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::sources::block_source_url,
             commands::catalogs::catalogs_overview,
             commands::catalogs::set_online_catalogs,
+            commands::catalogs::answer_catalog_hosts,
             commands::catalogs::add_catalog,
             commands::catalogs::remove_catalog,
             commands::catalogs::set_catalog_enabled,
@@ -199,6 +202,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
 }
 
 fn main() {
+    // A GUI process: the programs it starts (git, op, ...) get no console
+    // window (#41). Before anything is started.
+    agent_loadout_core::process::hide_console_windows();
     let builder = specta_builder();
     let context = tauri::generate_context!();
     // SPEC 16.4: the updater exists only in release builds whose config

@@ -11,6 +11,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { storeQueryKeys } from "@/app/apply/changeNotice";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { HeaderToolbar } from "@/app/components/HeaderSlots";
 import { useNotifications } from "@/app/components/notifications";
 import { t, type MessageKey } from "@/i18n/en";
@@ -243,7 +244,7 @@ function LocalInstallPanel({ onView }: PanelProps) {
           {picked ? (
             <strong className="local-install-dropzone__selected">
               <span>{t("install.local.selected")}</span>
-              <span>{picked.path}</span>
+              <span><PlaceholderPath path={picked.path} focusable={false} /></span>
             </strong>
           ) : (
             <strong>{t("install.local.pickTitle")}</strong>

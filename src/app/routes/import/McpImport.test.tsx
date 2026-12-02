@@ -14,6 +14,7 @@ import type {
 } from "@/ipc/bindings";
 import { MOCK_CHANGE, MOCK_CLIENTS, MOCK_SERVER_LIST, MOCK_TOOLS, ok, type MockTransportOptions } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 import { McpImportSection } from "./McpImportSection";
 import type { ImportTarget } from "./model";
 
@@ -402,6 +403,36 @@ describe("MCP import", () => {
     expect(within(linear).getByText(t("import.source.untrusted"))).toBeInTheDocument();
     // The project file is named under the project's folder.
     expect(within(linear).getByText("~/Code/web-shop/.mcp.json")).toBeInTheDocument();
+  });
+
+  it("names source files and backups outside the home folder without %EXTERNAL% (#39)", async () => {
+    const external: ImportCandidate = {
+      ...GITHUB,
+      variants: [{ ...GITHUB.variants[0], sources: [source("claude-code", "github", { file: "%EXTERNAL%/mcp.json", readOnly: { kind: "acl" } })] }],
+    };
+    const { user } = renderSection([external, LINEAR], {
+      listProjects: async () => ok([{ ...PROJECT, path: "%EXTERNAL%/web-shop" }]),
+      applyImport: async () =>
+        ok({
+          ...APPLIED,
+          backupsWithOldValues: [{ applyId: APPLY_ID, file: "%EXTERNAL%/mcp.json" }],
+          oldValuesInFiles: ["%EXTERNAL%/other.json"],
+        }),
+    });
+    const github = await screen.findByRole("article", { name: "github" });
+    expect(within(github).getByText("…\\mcp.json")).toBeInTheDocument();
+    const linear = screen.getByRole("article", { name: "linear" });
+    expect(await within(linear).findByText("…\\web-shop\\.mcp.json")).toBeInTheDocument();
+    expectNoExternalToken();
+
+    const dialog = await review(user);
+    await user.click(within(dialog).getByRole("button", { name: /^Import \(\d+\)$/ }));
+    const result = await screen.findByRole("dialog", { name: t("import.result.title") });
+    expect(within(result).getByText(t("import.result.backupsFiles", { files: "…\\mcp.json" }))).toBeInTheDocument();
+    expect(within(result).getByText(t("import.result.valuesStillInFiles", { files: "…\\other.json" }))).toBeInTheDocument();
+    await user.click(within(result).getByRole("button", { name: t("import.result.removeBackups") }));
+    await screen.findByRole("alertdialog", { name: t("import.result.removeBackupsTitle") });
+    expectNoExternalToken();
   });
 
   it("filters by where entries were found", async () => {

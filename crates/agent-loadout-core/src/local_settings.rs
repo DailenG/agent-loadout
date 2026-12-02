@@ -81,11 +81,15 @@ pub struct LocalSettings {
     /// open Install > Browse, or `loadout catalog online on`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub online_catalogs: Option<bool>,
-    /// The hosts the user was told about when they turned online catalogs
-    /// on (M53). A host contacted now that is not listed (or a file from
-    /// before 0.9.0 without the list) asks the question again.
+    /// The hosts the user approved for online catalogs: named when they
+    /// turned them on (M53) or allowed since (M60). A file from before
+    /// 0.9.0 has no list: its "on" approved `catalog::LEGACY_HOSTS`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub online_catalog_hosts: Option<Vec<String>>,
+    /// Hosts the user answered "Not now" (M60, #40): not contacted, and
+    /// Browse does not ask about them again. Absent in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online_catalog_hosts_not_now: Option<Vec<String>>,
     /// SkillSpector, the optional external scanner (#30). Absent means
     /// off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,6 +122,7 @@ impl Default for LocalSettings {
             agent_skill_notice: None,
             online_catalogs: None,
             online_catalog_hosts: None,
+            online_catalog_hosts_not_now: None,
             skillspector: None,
             extra: toml::Table::new(),
         }
@@ -200,5 +205,29 @@ mod tests {
         assert!(text.contains("welcome = \"replayed\""), "{text}");
         let back: LocalSettings = toml::from_str(&text).unwrap();
         assert_eq!(back, newer);
+    }
+
+    #[test]
+    fn catalog_host_answers_parse_from_every_release() {
+        // 0.6 to 0.8: on, no hosts.
+        let pre: LocalSettings = toml::from_str("schema = 1\nonline_catalogs = true\n").unwrap();
+        assert_eq!(pre.online_catalog_hosts, None);
+        assert_eq!(pre.online_catalog_hosts_not_now, None);
+        // 0.9 to 1.0.0: hosts, no "Not now".
+        let text = "schema = 1\nonline_catalogs = true\nonline_catalog_hosts = [\"github.com\"]\n";
+        let hosts: LocalSettings = toml::from_str(text).unwrap();
+        assert_eq!(
+            hosts.online_catalog_hosts,
+            Some(vec!["github.com".to_owned()])
+        );
+        // 1.0.1: "Not now" round-trips.
+        let settings = LocalSettings {
+            online_catalog_hosts_not_now: Some(vec!["skills.sh".to_owned()]),
+            ..hosts
+        };
+        let back: LocalSettings =
+            toml::from_str(&toml::to_string_pretty(&settings).unwrap()).unwrap();
+        assert_eq!(back, settings);
+        assert!(back.extra.is_empty(), "a known key, not an extra one");
     }
 }

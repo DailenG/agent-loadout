@@ -44,6 +44,8 @@ mod tests_mcp_source;
 #[cfg(test)]
 mod tests_migrate;
 #[cfg(test)]
+mod tests_paste;
+#[cfg(test)]
 mod tests_perf;
 #[cfg(test)]
 mod tests_project_servers;

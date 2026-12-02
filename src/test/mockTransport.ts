@@ -283,7 +283,8 @@ export const MOCK_EJECT_PLAN: EjectPlanView = {
       error: null,
     },
   ],
-  env: [{ name: "GITHUB_TOKEN", secret: "GITHUB_TOKEN", entries: ["claude-code: github"] }],
+  // Display names, as the app's IPC view has them (the CLI's JSON keeps ids).
+  env: [{ name: "GITHUB_TOKEN", secret: "GITHUB_TOKEN", entries: ["Claude Code: github"] }],
   manual: [
     {
       client: "claude-desktop",
@@ -548,6 +549,8 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     setServerClients: async () => ok(MOCK_CHANGE),
     previewServer: async () => ok([]),
     convertSnippet: async () => ok([]),
+    savePastedServer: async () => ok(MOCK_CHANGE),
+    discardPaste: async () => ok(null),
     listSecretAliases: async () => ok([]),
     pendingPlan: async () => ok(MOCK_PENDING_PLAN),
     runApply: async () => ok(MOCK_CHANGE),
@@ -769,7 +772,13 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
       const plan = preview.data;
       // Blocked and failed files stay behind for "Finish handing back".
       const leftOver = plan.files.filter((file) => file.outcome === "blocked" || file.outcome === "failed").length;
-      ejected = { since: new Date().toISOString(), all: plan.all, clients: args.clients, leftOver };
+      ejected = {
+        since: new Date().toISOString(),
+        all: plan.all,
+        clients: args.clients,
+        clientNames: args.clients?.map((id) => plan.clients.find((client) => client.id === id)?.name ?? id) ?? null,
+        leftOver,
+      };
       return ok({
         ...plan,
         ejectId: "e-mock01",

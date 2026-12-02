@@ -118,6 +118,25 @@ describe("McpSourceUpdate", () => {
     expect(within(dialog).getByText(/run the setup steps again after updating/)).toBeInTheDocument();
   });
 
+  it("never shows %EXTERNAL% for a data folder outside the home folder (#39)", async () => {
+    const external: McpUpdateCheck = {
+      ...CHECK,
+      changes: [{ field: "command", old: "%EXTERNAL%/Loadout/servers/weather/old.sh", new: "%EXTERNAL%/Loadout/servers/weather/run.sh" }],
+      launchLines: [{ os: null, line: "%EXTERNAL%/Loadout/servers/weather/run.sh --port 8080" }],
+      setup: ["npm install --prefix %EXTERNAL%/Loadout/servers/weather"],
+    };
+    const { user } = renderWithProviders(<McpSourceUpdate serverId="weather" name="Weather" />, {
+      commands: { checkMcpSourceUpdate: async () => ok(external) },
+    });
+    await user.click(screen.getByRole("button", { name: "Check for update" }));
+    await user.click(await screen.findByRole("button", { name: "Review update" }));
+    const dialog = await screen.findByRole("dialog", { name: "Update Weather" });
+    expect(within(dialog).getByText("…\\Loadout\\servers\\weather\\run.sh")).toBeInTheDocument();
+    expect(within(dialog).getByText("…\\Loadout\\servers\\weather\\run.sh --port 8080")).toBeInTheDocument();
+    expect(within(dialog).getByText("npm install --prefix …\\Loadout\\servers\\weather")).toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(/EXTERNAL/);
+  });
+
   it("restores an out-of-date checkout through its review, trust answer and scan gate", async () => {
     const review: McpCheckoutReview = {
       token: "checkout-1",

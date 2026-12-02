@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use agent_loadout_core::diagnostics::log;
 use agent_loadout_core::diagnostics::report::{self, ReportOptions};
+use agent_loadout_core::process::hide_window;
 use agent_loadout_core::{Os, brand};
 use serde::Serialize;
 use specta::Type;
@@ -127,17 +128,11 @@ fn write_clipboard(os: Os, has_var: impl Fn(&str) -> bool, text: &str) -> Result
 
 fn run_clipboard(program: &str, args: &[&str], bytes: &[u8]) -> Result<(), String> {
     let mut command = Command::new(program);
-    command
+    hide_window(&mut command)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        // CREATE_NO_WINDOW: no console window flashes behind the app.
-        command.creation_flags(0x0800_0000);
-    }
     let mut child = command.spawn().map_err(|err| err.to_string())?;
     let written = child
         .stdin

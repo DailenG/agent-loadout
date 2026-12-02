@@ -2,7 +2,7 @@ import { EditorView } from "@codemirror/view";
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { errorMessage } from "@/i18n/en";
-import type { ClientPreview, ConvertedServer, ServerDraft } from "@/ipc/bindings";
+import type { ClientPreview, ConvertedServer, PastedSecrets, ServerDraft } from "@/ipc/bindings";
 import { MOCK_CLIENTS, mockIpcError, ok, type MockTransportOptions } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { ServerEditDialog, type ServerEditDialogProps } from "./ServerEditDialog";
@@ -224,6 +224,8 @@ describe("ServerEditDialog", () => {
         env: [{ key: "API_KEY", value: "${secret:demo-key}" }],
         clients: { allDetected: true, clients: [] },
       },
+      secrets: [],
+      token: null,
     };
     const { user, transport } = renderDialog({ focusPaste: true }, { convertSnippet: async () => ok([converted]) });
     const pasteBox = screen.getByLabelText("Paste a config snippet");
@@ -252,28 +254,189 @@ describe("ServerEditDialog", () => {
     expect(draft.command).toBe("npx");
   });
 
-  it("shows a needs_secret_extraction result and fills nothing", async () => {
+  it("shows a result that cannot be converted and fills nothing", async () => {
     const converted: ConvertedServer = {
-      name: "leaky",
+      name: "odd",
       sourceClient: "cursor",
       draft: null,
-      problem: { code: "needs_secret_extraction", message: "detail" },
+      problem: { code: "unsupported_field", message: "detail" },
+      secrets: [],
+      token: null,
     };
     const { user } = renderDialog({}, { convertSnippet: async () => ok([converted]) });
-    await user.type(screen.getByLabelText("Paste a config snippet"), "leaky snippet");
+    await user.type(screen.getByLabelText("Paste a config snippet"), "odd snippet");
     await user.click(screen.getByRole("button", { name: "Convert" }));
 
-    expect(await screen.findByText(errorMessage("needs_secret_extraction"))).toBeInTheDocument();
+    expect(await screen.findByText(errorMessage("unsupported_field"))).toBeInTheDocument();
     expect(screen.getByText("From Grok Build")).toBeInTheDocument();
     expect(screen.getByLabelText("Command")).toHaveValue("");
     expect(screen.getByLabelText("ID")).toHaveValue("");
-    expect(screen.queryByRole("button", { name: "Use leaky" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use odd" })).toBeNull();
+  });
+
+  describe("a pasted snippet with a secret (#45)", () => {
+    const N8N_DRAFT: ServerDraft = {
+      ...DRAFT,
+      id: "n8n-mcp",
+      displayName: null,
+      transport: "http",
+      command: null,
+      args: [],
+      url: "https://n8n.example.test/mcp-server/http",
+      headers: [{ key: "Authorization", value: "Bearer ${secret:N8N_MCP_AUTHORIZATION}" }],
+      clients: { allDetected: false, clients: [] },
+    };
+    const FIELD = "n8n-mcp headers.Authorization";
+
+    function n8n(placeholder: boolean): ConvertedServer {
+      return {
+        name: "n8n-mcp",
+        sourceClient: "claude-code",
+        problem: null,
+        draft: N8N_DRAFT,
+        secrets: [{ field: "headers.Authorization", alias: "N8N_MCP_AUTHORIZATION", reason: "sensitive_key", placeholder }],
+        token: placeholder ? null : "paste-1",
+      };
+    }
+
+    /** Pastes n8n's snippet; `choose` picks a destination, `save` saves and returns what `savePastedServer` got. */
+    async function pasteN8n(placeholder = false) {
+      const { user, transport } = renderDialog({}, { convertSnippet: async () => ok([n8n(placeholder)]) });
+      await user.type(screen.getByLabelText("Paste a config snippet"), "n8n snippet");
+      await user.click(screen.getByRole("button", { name: "Convert" }));
+      const group = await screen.findByRole("group", { name: "Secrets of n8n-mcp" });
+      async function choose(option: string) {
+        await user.click(within(group).getByRole("combobox", { name: `Destination of ${FIELD}` }));
+        await user.click(await screen.findByRole("option", { name: option }));
+      }
+      async function save() {
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(transport.calls).toContain("savePastedServer"));
+        expect(transport.calls).not.toContain("saveServer");
+        return lastArgs(transport, "savePastedServer") as [ServerDraft, boolean, PastedSecrets];
+      }
+      return { user, transport, group, choose, save };
+    }
+
+    it("sends the token to the keyring by default, under an alias the draft follows", async () => {
+      const { user, group, save } = await pasteN8n();
+      expect(screen.getByLabelText("Value 1")).toHaveValue("Bearer ${secret:N8N_MCP_AUTHORIZATION}");
+      expect(within(group).getByRole("combobox", { name: `Destination of ${FIELD}` })).toHaveTextContent("OS keyring");
+      expect(within(group).getByText("The pasted value goes to the OS keyring when you save. It is never shown again.")).toBeInTheDocument();
+
+      const alias = within(group).getByLabelText(`Alias for ${FIELD}`);
+      expect(alias).toHaveValue("N8N_MCP_AUTHORIZATION");
+      await user.clear(alias);
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await user.type(alias, "N8N_TOKEN");
+      expect(screen.getByLabelText("Value 1")).toHaveValue("Bearer ${secret:N8N_TOKEN}");
+
+      const [draft, create, secrets] = await save();
+      expect(create).toBe(true);
+      expect(draft.headers).toEqual([{ key: "Authorization", value: "Bearer ${secret:N8N_TOKEN}" }]);
+      expect(secrets).toEqual({
+        token: "paste-1",
+        server: 0,
+        choices: [{ index: 0, alias: "N8N_TOKEN", target: { kind: "keyring" } }],
+      });
+    });
+
+    it("sends an environment variable once its name is valid", async () => {
+      const { user, group, choose, save } = await pasteN8n();
+      await choose("Environment variable");
+      const variable = within(group).getByLabelText(`Environment variable for ${FIELD}`);
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await user.type(variable, "1BAD");
+      expect(within(group).getByRole("alert")).toHaveTextContent("Use letters, digits and underscores");
+      await user.clear(variable);
+      await user.type(variable, "N8N_TOKEN");
+
+      const [, , secrets] = await save();
+      expect(secrets.choices).toEqual([{ index: 0, alias: "N8N_MCP_AUTHORIZATION", target: { kind: "env", name: "N8N_TOKEN" } }]);
+    });
+
+    it("sends a 1Password reference", async () => {
+      const { user, group, choose, save } = await pasteN8n();
+      await choose("1Password reference");
+      await user.type(within(group).getByLabelText(`1Password reference for ${FIELD}`), "op://Private/n8n/token");
+
+      const [, , secrets] = await save();
+      expect(secrets.choices).toEqual([
+        { index: 0, alias: "N8N_MCP_AUTHORIZATION", target: { kind: "onepassword", reference: "op://Private/n8n/token" } },
+      ]);
+    });
+
+    it("leaves the alias empty for now", async () => {
+      const { group, choose, save } = await pasteN8n();
+      await choose("Leave empty for now");
+      expect(within(group).getByText("Set its value in Settings > Secrets.")).toBeInTheDocument();
+
+      const [, , secrets] = await save();
+      expect(secrets.choices).toEqual([{ index: 0, alias: "N8N_MCP_AUTHORIZATION", target: null }]);
+    });
+
+    it("turns a placeholder into an alias without a value and saves with saveServer", async () => {
+      const { user, transport, group } = await pasteN8n(true);
+      expect(within(group).getByText("A placeholder, not a secret. Set its value in Settings > Secrets.")).toBeInTheDocument();
+      expect(within(group).queryByRole("combobox")).toBeNull();
+      expect(screen.getByLabelText("Value 1")).toHaveValue("Bearer ${secret:N8N_MCP_AUTHORIZATION}");
+
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(transport.calls).toContain("saveServer"));
+      expect(transport.calls).not.toContain("savePastedServer");
+    });
+
+    it("drops the kept values when the dialog closes or a new paste replaces them", async () => {
+      let next = 0;
+      const { user, transport, unmount } = renderDialog(
+        {},
+        { convertSnippet: async () => ok([{ ...n8n(false), token: `paste-${++next}` }]) },
+      );
+      const box = screen.getByLabelText("Paste a config snippet");
+      await user.type(box, "n8n snippet");
+      await user.click(screen.getByRole("button", { name: "Convert" }));
+      await screen.findByRole("group", { name: "Secrets of n8n-mcp" });
+      expect(transport.calls).not.toContain("discardPaste");
+
+      await user.click(screen.getByRole("button", { name: "Convert" }));
+      await waitFor(() => expect(lastArgs(transport, "discardPaste")).toEqual(["paste-1"]));
+      unmount();
+      expect(lastArgs(transport, "discardPaste")).toEqual(["paste-2"]);
+    });
+
+    it("renames only a secret's own reference when two share the URL", async () => {
+      const converted: ConvertedServer = {
+        ...n8n(false),
+        draft: { ...N8N_DRAFT, headers: [], url: "https://${secret:N8N_MCP_URL1}@n8n.example.test/?token=${secret:N8N_MCP_URL2}" },
+        secrets: [
+          { field: "url", alias: "N8N_MCP_URL1", reason: "url_userinfo", placeholder: false },
+          { field: "url", alias: "N8N_MCP_URL2", reason: "url_token_parameter", placeholder: false },
+        ],
+      };
+      const { user } = renderDialog({}, { convertSnippet: async () => ok([converted]) });
+      await user.type(screen.getByLabelText("Paste a config snippet"), "two url secrets");
+      await user.click(screen.getByRole("button", { name: "Convert" }));
+      const group = await screen.findByRole("group", { name: "Secrets of n8n-mcp" });
+      const [first, second] = within(group).getAllByLabelText("Alias for n8n-mcp url");
+
+      await user.clear(first);
+      await user.clear(second);
+      expect(screen.getByLabelText("URL")).toHaveValue("https://${secret:}@n8n.example.test/?token=${secret:}");
+      await user.type(second, "B");
+      await user.type(first, "A");
+      expect(screen.getByLabelText("URL")).toHaveValue("https://${secret:A}@n8n.example.test/?token=${secret:B}");
+
+      await user.clear(second);
+      await user.type(second, "A");
+      expect(within(group).getAllByText("Another value of this server already uses this alias.")).toHaveLength(2);
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    });
   });
 
   it("lets the user pick one of several converted servers", async () => {
     const results: ConvertedServer[] = [
-      { name: "one", sourceClient: "codex", problem: null, draft: { ...DRAFT, id: "one", command: "one-cmd" } },
-      { name: "two", sourceClient: "codex", problem: null, draft: { ...DRAFT, id: "two", command: "two-cmd" } },
+      { name: "one", sourceClient: "codex", problem: null, draft: { ...DRAFT, id: "one", command: "one-cmd" }, secrets: [], token: null },
+      { name: "two", sourceClient: "codex", problem: null, draft: { ...DRAFT, id: "two", command: "two-cmd" }, secrets: [], token: null },
     ];
     const { user } = renderDialog({}, { convertSnippet: async () => ok(results) });
     await user.type(screen.getByLabelText("Paste a config snippet"), "two servers");

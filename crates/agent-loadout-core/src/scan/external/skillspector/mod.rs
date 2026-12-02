@@ -60,7 +60,9 @@ pub const VERSION: &str = "2.13.7";
 /// The uvx form's interpreter (yara-python has no wheels for 3.14+).
 pub const PYTHON: &str = "3.13";
 /// Seconds per scan unless `[skillspector] timeout_secs` says otherwise.
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
+/// An ordinary skill with Python scripts and a dependency manifest took
+/// 231 s on a first scan and 135 s after that (#42).
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 /// The longest a scan may run whatever `timeout_secs` says: a run folder
 /// older than an hour is swept as abandoned, so a scan must end before.
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(59 * 60);
@@ -791,6 +793,11 @@ impl Runner {
 
     pub fn runtime(&self) -> &Runtime {
         &self.runtime
+    }
+
+    /// How long one scan may run.
+    pub fn timeout(&self) -> Duration {
+        self.timeout
     }
 
     /// Scans `files` (a skill, by relative `/`-separated path): one run,

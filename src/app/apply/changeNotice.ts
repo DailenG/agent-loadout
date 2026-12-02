@@ -5,6 +5,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useNotifications } from "@/app/components/notifications";
+import { displayPath } from "@/app/routes/projects/labels";
 import { errorMessage, t } from "@/i18n/en";
 import type { ApplyStatusKind, ChangeResult } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
@@ -133,7 +134,7 @@ export function useUndoApply() {
           unavailable.length > 0
             ? {
                 tone: "info",
-                message: t("apply.undo.doneUnavailable", { id: result.applyId, files: unavailable.join(", ") }),
+                message: t("apply.undo.doneUnavailable", { id: result.applyId, files: unavailable.map((file) => displayPath(file)).join(", ") }),
               }
             : { tone: "success", message: t("apply.undo.done", { id: result.applyId }) },
         );

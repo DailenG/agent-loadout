@@ -13,6 +13,7 @@ import {
   type MockTransportOptions,
 } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 import { McpSourcePanel } from "./McpSourcePanel";
 
 const REPO_DRAFT: McpDraft = {
@@ -192,6 +193,30 @@ describe("McpSourcePanel", () => {
     await user.click(screen.getByRole("button", { name: "Find servers" }));
     await screen.findByRole("region", { name: "Proposed servers" });
     expect(transport.invocations).toContainEqual({ command: "reviewMcpLocalSource", args: ["folder-9"] });
+  });
+
+  it("shows a picked folder outside the home folder without %EXTERNAL% (#39)", async () => {
+    const { user } = renderPanel({
+      pickSkillSource: async () => ok({ token: "folder-9", path: "%EXTERNAL%/weather", name: "weather" }),
+      reviewMcpLocalSource: async () =>
+        ok({
+          ...MOCK_MCP_REVIEW,
+          source: { kind: "local", url: null, folder: "%EXTERNAL%/weather", path: null, gitRef: null, commit: null, catalog: null, version: null },
+          trust: { ...MOCK_TRUST_ASK, display: "%EXTERNAL%/weather", scopes: [] },
+          // A data folder outside the home folder shows in setup steps too.
+          drafts: MOCK_MCP_REVIEW.drafts.map((draft) => ({ ...draft, setup: ["npm install --prefix %EXTERNAL%/weather"] })),
+        }),
+    });
+    await user.click(screen.getByRole("radio", { name: "Folder" }));
+    await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    expect(await screen.findByText("…\\weather")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Outside your home folder" })).toBeInTheDocument();
+    expectNoExternalToken();
+    await user.click(screen.getByRole("button", { name: "Find servers" }));
+    const review = await screen.findByRole("region", { name: "Proposed servers" });
+    expect(within(review).getAllByText("…\\weather").length).toBeGreaterThan(0);
+    expect(within(review).getAllByText("npm install --prefix …\\weather").length).toBeGreaterThan(0);
+    expectNoExternalToken();
   });
 
   it("names the edited server and the reported findings when the edited command scans dangerous", async () => {

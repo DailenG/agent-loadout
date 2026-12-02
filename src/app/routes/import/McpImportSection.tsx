@@ -10,14 +10,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { storeQueryKeys } from "@/app/apply/changeNotice";
 import { orderByRecommended } from "@/app/clients";
-import { AppSelect, type AppSelectOption } from "@/app/components/AppSelect";
+import type { AppSelectOption } from "@/app/components/AppSelect";
 import { ReadOnlyBadge, readOnlyReason } from "@/app/components/ReadOnlyBadge";
-import { projectRelativePath } from "@/app/routes/projects/labels";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { displayPath, projectRelativePath } from "@/app/routes/projects/labels";
 import { useProjectList } from "@/app/scope/ActiveScope";
 import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type { FileScope, ImportCandidate, ImportVariant } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
 import { ImportReviewDialog } from "./ImportReviewDialog";
+import { SECRET_DESTINATIONS, SecretChooser } from "./SecretChooser";
 import {
   answerOf,
   choiceOf,
@@ -30,7 +32,6 @@ import {
   IMPORT_SCAN_KEY,
   planImport,
   SCAN_ALL,
-  secretProblem,
   sharedSecretFields,
   type CandidateChoice,
   type ImportNames,
@@ -41,9 +42,7 @@ import {
 } from "./model";
 
 const SECRET_CHOICES: AppSelectOption<SecretAnswer["choice"]>[] = [
-  { value: "keyring", label: t("import.secret.keyring") },
-  { value: "onepassword", label: t("import.secret.onepassword") },
-  { value: "env", label: t("import.secret.env") },
+  ...SECRET_DESTINATIONS,
   { value: "skip", label: t("import.secret.skip") },
 ];
 
@@ -111,8 +110,8 @@ function VariantCard(props: { candidate: ImportCandidate; variant: ImportVariant
               <span>
                 {names.client(source.client)} · {t(SCOPE_KEYS[source.scope], { project: project?.name ?? source.projectId ?? "" })}
               </span>
-              <span className="import-variant__file" title={source.file}>
-                {projectRelativePath(source.file, project?.path)}
+              <span className="import-variant__file" title={displayPath(projectRelativePath(source.file, project?.path))}>
+                <PlaceholderPath path={projectRelativePath(source.file, project?.path)} />
               </span>
               {source.trusted === false ? (
                 <span className="status-badge tone-warning">{t("import.source.untrusted")}</span>
@@ -123,7 +122,7 @@ function VariantCard(props: { candidate: ImportCandidate; variant: ImportVariant
                 tooltip={
                   source.readOnly
                     ? t("readOnly.import.source", {
-                        file: projectRelativePath(source.file, project?.path),
+                        file: displayPath(projectRelativePath(source.file, project?.path)),
                         reason: readOnlyReason(source.readOnly.kind),
                       })
                     : undefined
@@ -265,59 +264,24 @@ export function CandidateCard({ candidate, choice, state, names, idProblems, foc
             {fields.map((field) => {
               const isShared = shared.has(field);
               const answer = answerOf(state, name, field, isShared);
-              const problem = secretProblem(answer);
               const alias = chosen
                 .flatMap((variant) =>
                   variant.secrets
                     .filter((secret) => secret.field === field && idOf(state, candidate, variant, choice.mode) === variant.suggestedId)
                     .map((secret) => secret.suggestedAlias))[0];
-              const label = `${name} ${field}`;
               return (
-                <li key={field} className="migrate-secret">
-                  <div className="migrate-secret__copy">
-                    <strong>{field}</strong>
-                    <span>{alias ? t("import.secret.alias", { alias }) : t("import.secret.aliasLater")}</span>
-                    <span className="migrate-secret__masked" aria-hidden="true">••••••••</span>
-                  </div>
-                  <AppSelect
-                    className="migrate-secret__choice"
-                    value={answer.choice}
-                    options={isShared ? SHARED_SECRET_CHOICES : SECRET_CHOICES}
-                    ariaLabel={t("import.secret.choiceAria", { field: label })}
-                    onChange={(next) => onSecret(field, { choice: next, text: "" })}
-                  />
-                  {answer.choice === "onepassword" ? (
-                    <input
-                      className="migrate-secret__input"
-                      type="text"
-                      spellCheck={false}
-                      aria-label={t("import.secret.refAria", { field: label })}
-                      placeholder="op://vault/item/field"
-                      value={answer.text}
-                      onChange={(event) => onSecret(field, { choice: "onepassword", text: event.target.value })}
-                    />
-                  ) : answer.choice === "env" ? (
-                    <input
-                      className="migrate-secret__input"
-                      type="text"
-                      spellCheck={false}
-                      aria-label={t("import.secret.envAria", { field: label })}
-                      placeholder="NAME"
-                      value={answer.text}
-                      onChange={(event) => onSecret(field, { choice: "env", text: event.target.value })}
-                    />
-                  ) : (
-                    <span className="migrate-secret__later">
-                      {t(answer.choice === "skip" ? "import.secret.skipHint" : "import.secret.keyringHint")}
-                    </span>
-                  )}
+                <SecretChooser
+                  key={field}
+                  field={field}
+                  label={`${name} ${field}`}
+                  alias={<span>{alias ? t("import.secret.alias", { alias }) : t("import.secret.aliasLater")}</span>}
+                  answer={answer}
+                  options={isShared ? SHARED_SECRET_CHOICES : SECRET_CHOICES}
+                  hint={t(answer.choice === "skip" ? "import.secret.skipHint" : "import.secret.keyringHint")}
+                  onChange={(next) => onSecret(field, next)}
+                >
                   {isShared ? <span className="migrate-secret__later import-secret__shared">{t("import.secret.sharedNote")}</span> : null}
-                  {problem ? (
-                    <span className="migrate-secret__problem" role="alert">
-                      {t(problem)}
-                    </span>
-                  ) : null}
-                </li>
+                </SecretChooser>
               );
             })}
           </ul>

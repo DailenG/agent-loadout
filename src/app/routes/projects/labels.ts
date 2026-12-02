@@ -1,6 +1,7 @@
 // Catalog keys of the Projects page enums, shared by its dialogs and the
 // effective matrix.
 
+import { formatPlaceholderPath } from "@/app/components/placeholderPathText";
 import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type { LayerKind, ManifestLayerKind, ManifestLayout, ProjectRow, ProjectTrust, ReadOnly } from "@/ipc/bindings";
 import { IpcFailure } from "@/ipc/transport";
@@ -59,13 +60,16 @@ export function projectRelativePath(path: string, root?: string): string {
 /**
  * Any path from IPC as people read it: `<P>/.claude/skills` becomes
  * `.claude/skills in the project folder`, or `<root>/.claude/skills` when
- * the folder is given. Other paths (`~/...`, absolute) are unchanged.
+ * the folder is given; an external path (`%EXTERNAL%/name`) becomes
+ * `…\name` (`formatPlaceholderPath`). Other paths (`~/...`) are unchanged.
  */
 export function displayPath(path: string, root?: string): string {
   if (!path.startsWith(PROJECT_ROOT)) {
-    return path;
+    return formatPlaceholderPath(path);
   }
-  return root ? projectRelativePath(path, root) : t("path.inProject", { path: path.slice(PROJECT_ROOT.length) });
+  return root
+    ? formatPlaceholderPath(projectRelativePath(path, root))
+    : t("path.inProject", { path: path.slice(PROJECT_ROOT.length) });
 }
 
 /** The manifest files as `ProjectRow.readOnlyFiles` names them (M38). */

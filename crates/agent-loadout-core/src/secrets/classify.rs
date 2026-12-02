@@ -555,3 +555,122 @@ pub fn find_in_text(text: &str) -> Vec<Hit> {
     hits.dedup_by(|later, earlier| later.range.start < earlier.range.end);
     hits
 }
+
+/// Words a placeholder starts out from: one of them marks the value as a
+/// stand-in for the user's own value.
+const PLACEHOLDER_MARKERS: [&str; 5] = ["your", "placeholder", "changeme", "replaceme", "replace"];
+
+/// Every other word a placeholder may hold (`YOUR_ACCESS_TOKEN_HERE`).
+const PLACEHOLDER_VOCABULARY: [&str; 29] = [
+    "my",
+    "the",
+    "a",
+    "an",
+    "own",
+    "me",
+    "here",
+    "goes",
+    "insert",
+    "enter",
+    "put",
+    "this",
+    "token",
+    "key",
+    "api",
+    "apikey",
+    "access",
+    "secret",
+    "password",
+    "passwd",
+    "pass",
+    "auth",
+    "bearer",
+    "value",
+    "id",
+    "client",
+    "personal",
+    "pat",
+    "credential",
+];
+
+/// Whether a flagged literal is an obvious placeholder a published snippet
+/// ships for the user to fill in, not a secret (#45): anything in angle
+/// brackets (`<YOUR_ACCESS_TOKEN_HERE>`), a value made only of placeholder
+/// words with at least one of `your`, `placeholder`, `changeme` or
+/// `replace` (`YOUR_TOKEN`, `your-api-key`, `REPLACE_ME`; not the
+/// passphrase `mind-your-step-42`), a run of three or more `x` after a
+/// separator or at the start (`xxxx`, `sk-xxxxxxxx`, `xxx...`), or filler
+/// only (`...`, `****`).
+pub fn is_placeholder(value: &str) -> bool {
+    let value = value.trim();
+    if value.len() > 2 && value.starts_with('<') && value.ends_with('>') {
+        return true;
+    }
+    if value.chars().count() >= 3 && value.chars().all(|c| matches!(c, '.' | '*' | '…')) {
+        return true;
+    }
+    let words: Vec<String> = value
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let marked = words
+        .iter()
+        .any(|word| PLACEHOLDER_MARKERS.contains(&word.as_str()));
+    let all_vocabulary = words.iter().all(|word| {
+        PLACEHOLDER_MARKERS.contains(&word.as_str())
+            || PLACEHOLDER_VOCABULARY.contains(&word.as_str())
+    });
+    if marked && all_vocabulary {
+        return true;
+    }
+    let core = value.trim_end_matches(['.', '…', '*']);
+    let xs = core
+        .chars()
+        .rev()
+        .take_while(|c| matches!(c, 'x' | 'X'))
+        .count();
+    let before = core[..core.len() - xs].chars().next_back();
+    xs >= 3 && before.is_none_or(|c| !c.is_ascii_alphanumeric())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_placeholder;
+
+    #[test]
+    fn placeholders_are_recognized() {
+        for placeholder in [
+            "<YOUR_ACCESS_TOKEN_HERE>",
+            "YOUR_ACCESS_TOKEN_HERE",
+            "<token>",
+            "YOUR_TOKEN",
+            "your-api-key",
+            "Your token here",
+            "REPLACE_ME",
+            "changeme",
+            "xxxx",
+            "xxx...",
+            "sk-xxxxxxxx",
+            "xxxx-xxxx-xxxx",
+            "...",
+            "****",
+        ] {
+            assert!(is_placeholder(placeholder), "{placeholder}");
+        }
+        for secret in [
+            "not-a-real-credential-0001",
+            "ghp_0123456789abcdefghijABCDEFGHIJ",
+            "boxxx",
+            "xx",
+            "<>",
+            "yourself-4f2a9c",
+            "mind-your-step-42",
+            "your-4f2a9c-token",
+            "token",
+            "",
+        ] {
+            assert!(!is_placeholder(secret), "{secret}");
+        }
+    }
+}

@@ -322,8 +322,9 @@ always starts at User. The pages:
   Versioning & Backup (remotes), Migration (a link to the Import page),
   Secrets, Sources (see [Source trust](#source-trust)), Catalogs (see
   [Catalogs](#catalogs)), Agent integration
-  (see [The Loadout skill for agents](#the-loadout-skill-for-agents)) and
-  Updates (see [Updates](#updates)).
+  (see [The Loadout skill for agents](#the-loadout-skill-for-agents)),
+  Updates (see [Updates](#updates)) and, last and set apart with a red
+  border, Stop managing (see [Stop managing](#stop-managing)).
 - **About**: version, app identifier, repository and data directory.
 
 A **pending changes** pill appears in the header when changes wait for
@@ -331,6 +332,18 @@ review or an apply left something blocked or undecided; it opens the
 **Pending changes** drawer with per-file diffs, Apply all, Apply selected,
 Discard pending (review mode) and Resolve... for entries that need a
 decision.
+
+**Paths.** The app shows file and folder paths from a known starting
+place: `~` for your home folder, `<P>` for the project folder, and
+`%APPDATA%`, `%LOCALAPPDATA%`, `$XDG_CONFIG_HOME` or a client's own
+variable (such as `$CODEX_HOME`). A path outside all of them (on another
+drive, or in a folder such as `C:\Code` or a synced folder) is shown as a
+folder icon and its last part, such as `…\autotask-email-ticket-latency`;
+hovering it (or a screen reader) says "Outside your home folder". Loadout
+never sends or stores the full location of such a folder, so a folder you
+just picked (Install > Skill > Local, MCP **From Git or folder**, adding a
+project) reads the same way. The diagnostic report writes such paths as
+`$EXTERNAL/<name>` (`%EXTERNAL%/<name>` on Windows).
 
 ### Importing in the app
 
@@ -523,6 +536,19 @@ hold references:
 | `${env:NAME}` | An environment variable |
 | `${home}`, `${project}`, `${loadout_home}` | Path variables, filled in at apply time |
 | `$${` | A literal `${` |
+
+When a pasted snippet holds a value that may be a secret (an
+`Authorization` header, a token in `env`, an `--api-key` argument, a key
+in the URL), the form gets a `${secret:ALIAS}` reference in its place, for
+example `Bearer ${secret:N8N_MCP_AUTHORIZATION}`, and the paste box lists
+each such field with the same choices as Import: **OS keyring** (the
+default: the value goes to the keyring when you save and is never shown
+again), **1Password reference**, **Environment variable**, or **Leave
+empty for now**. The alias is made from the server ID and the field name;
+you can change it. An obvious placeholder such as `<YOUR_ACCESS_TOKEN_HERE>`,
+`YOUR_TOKEN` or `xxxx` is not a secret: it becomes an alias without a
+value, and you set the value later in **Settings > Secrets**, as for an
+alias left empty.
 
 On Windows, clients that start servers without a shell (Claude Desktop)
 get `npx` and other `.cmd` launchers wrapped as `cmd /c npx ...`
@@ -1238,9 +1264,18 @@ client configs).
 written, and **Scan with SkillSpector** on a library skill runs it on
 request (`loadout scanner run <SKILL>`). On the command line,
 `--external` / `--no-external` on `skills add` and `skills update` turn
-it on or off for one run. Each scan is bounded (120 s by default;
-`timeout_secs` under `[skillspector]` in `state/local-settings.toml`
-changes it) and the whole process tree is stopped on timeout or cancel.
+it on or off for one run. Each scan is bounded (600 s, 10 minutes, by
+default; `timeout_secs` under `[skillspector]` in
+`state/local-settings.toml` changes it, up to 59 minutes) and the whole
+process tree is stopped on timeout or cancel.
+
+**How long it takes.** A skill with scripts and a dependency manifest can
+take a few minutes, the first scan after setup the longest (an ordinary
+one took about 4 minutes the first time and about 2 after that). While
+it runs, the review shows the time so far and the limit, and Install or
+Update waits for it; **Cancel scan** stops it and lets you go ahead with
+the built-in scan's findings. On the command line, `scanner run` and
+installs print a line saying it can take a few minutes before they start.
 
 **Results.** The review's **External scan** section, and the line
 `SkillSpector: <verdict> (N findings)` on the command line, list each
@@ -1381,12 +1416,25 @@ repository of skills or Claude Code plugin marketplace (a "tap").
 
 Searching contacts the catalogs, so it is off until you say yes. The first
 time you open **Install > Browse**, Loadout asks once, naming the hosts it
-would contact; nothing is requested before you answer. If online catalogs
-are on and a host you weren't told about joins the list (skills.sh in
-0.9.0, or a catalog you add or turn on), Browse asks again, naming it. With online
-catalogs on, Loadout contacts only the catalogs you turned on, only when you
-open Browse, search, open an entry or install, and sends them only your
-search words: nothing runs in the background and there is no telemetry.
+would contact; nothing is requested before you answer. With online
+catalogs on, Loadout contacts only the catalogs you turned on whose hosts
+you allowed, only when you open Browse, search, open an entry or install,
+and sends them only your search words: nothing runs in the background and
+there is no telemetry.
+
+If online catalogs are on and a host you weren't told about joins the list
+(skills.sh since 0.9.0, or a catalog you add or turn on), Browse shows a
+short note above the search instead of the first question: "Loadout can
+now also search skills.sh. Allow it?" with **Allow** and **Not now**. Until
+you allow it, Loadout doesn't contact that host, and its catalog says "Not
+searched" while the catalogs you already allowed are searched as usual.
+**Not now** is remembered for that host, so Browse doesn't ask again;
+**Settings > Catalogs** then shows it as waiting for your OK, with an
+**Allow** button, and `loadout catalog online on` allows it too. If you
+turned online catalogs on before 0.9.0, that answer counts for the hosts of
+the time (registry.modelcontextprotocol.io and github.com), so after an
+upgrade you are asked only about skills.sh.
+
 Installing an entry also contacts its own repository or package registry,
 and installing or updating a skill or plugin server from a tap (or a
 skills.sh address) is a git install that contacts the git host even with
@@ -1447,15 +1495,17 @@ with a warning. Registry entries are never marked Official.
 **Settings > Catalogs** has the **Online catalogs** switch (this computer
 only) and the list of catalogs: turn each on or off, **Add catalog...**
 (an MCP registry address, or a Git tap with an optional branch, tag or
-commit) and **Remove** for the ones you added. The list is part of your
-store, so it syncs with your other machines; nothing there contacts a
-catalog.
+commit) and **Remove** for the ones you added. While a host waits for your
+OK, the switch reads "On: ... Waiting for your OK: skills.sh." with an
+**Allow skills.sh** button. The list is part of your store, so it syncs
+with your other machines; nothing there contacts a catalog.
 
 ### Catalogs from the command line
 
 ```
 loadout catalog ls                         # catalogs and the online switch
-loadout catalog online on                  # once, to allow catalog requests (off: `online off`)
+loadout catalog online                     # the switch, and any host waiting for your OK
+loadout catalog online on                  # allow catalog requests, every host named included (off: `online off`)
 loadout catalog search weather             # every catalog that is on; --catalog <id> for one
 loadout catalog show mcp-registry/io.github.acme/weather
 loadout server add --from catalog:mcp-registry/io.github.acme/weather
@@ -1504,6 +1554,12 @@ loadout catalog refresh                    # fetch again; saved results are drop
 - Online catalogs off: `search` and `show` answer from saved results only,
   and `refresh` and installs from a catalog stop with `catalogs_off`;
   nothing is contacted.
+- A host you haven't allowed yet (`catalog online` reads "on (waiting for
+  your OK: skills.sh; ...)", `--json` lists it in `waiting`): its catalog
+  is not contacted (`search` answers from saved results, labeled "not
+  contacted yet", and `refresh` and installs from it stop with
+  `catalog_host_waiting`) until `catalog online on` allows it. `catalog add`
+  and `catalog enable` say so when the catalog's host still needs your OK.
 
 ## The Loadout skill for agents
 

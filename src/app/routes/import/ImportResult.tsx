@@ -12,7 +12,7 @@ import { storeQueryKeys, useChangeNotice } from "@/app/apply/changeNotice";
 import { Modal } from "@/app/components/Modal";
 import { useNotifications } from "@/app/components/notifications";
 import { ReadOnlyBadge, ReadOnlyNote, readOnlyReason } from "@/app/components/ReadOnlyBadge";
-import { manifestReadOnly } from "@/app/routes/projects/labels";
+import { displayPath, manifestReadOnly } from "@/app/routes/projects/labels";
 import { TrustReviewDialog } from "@/app/routes/projects/TrustReviewDialog";
 import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type {
@@ -24,6 +24,11 @@ import type {
 } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
 import { manifestPlacement, projectsOf, type ImportNames, type ImportPlan, type ManifestPlacement } from "./model";
+
+/** Client files as a comma list, each as people read it (never `%EXTERNAL%`, #39). */
+function pathList(files: string[]): string {
+  return files.map((file) => displayPath(file)).join(", ");
+}
 
 const DESTINATION_KEYS = {
   keyring: "import.destination.keyring",
@@ -184,7 +189,7 @@ export function useImportResult(
   const announcement = !result
     ? ""
     : purged && purged.removed.length > 0
-      ? t("import.result.backupsRemoved", { files: purged.removed.join(", ") })
+      ? t("import.result.backupsRemoved", { files: pathList(purged.removed) })
       : summary;
 
   const body = result ? (
@@ -292,16 +297,16 @@ export function useImportResult(
       {oldBackups.length > 0 ? (
         <div className="import-result__backups">
           {purged && purged.removed.length > 0 ? (
-            <p className="migrate-note">{t("import.result.backupsRemoved", { files: purged.removed.join(", ") })}</p>
+            <p className="migrate-note">{t("import.result.backupsRemoved", { files: pathList(purged.removed) })}</p>
           ) : null}
           {purged?.failed.map((failure) => (
             <p key={failure.file} className="migrate-note" role="alert">
-              {t("import.result.backupsRemoveFailed", { file: failure.file, error: errorMessage(failure.error.code) })}
+              {t("import.result.backupsRemoveFailed", { file: displayPath(failure.file), error: errorMessage(failure.error.code) })}
             </p>
           ))}
           {purged?.notDeleted.map((failure) => (
             <p key={`zeroed-${failure.file}`} className="migrate-note" role="alert">
-              {t("import.result.backupsNotDeleted", { file: failure.file, error: errorMessage(failure.error.code) })}
+              {t("import.result.backupsNotDeleted", { file: displayPath(failure.file), error: errorMessage(failure.error.code) })}
             </p>
           ))}
           {purgeError ? (
@@ -312,7 +317,7 @@ export function useImportResult(
           {keptBackups.length > 0 ? (
             <>
               {purged ? null : <p className="migrate-note">{t("import.result.backupsNote")}</p>}
-              <p className="migrate-item__detail">{t("import.result.backupsFiles", { files: keptBackups.join(", ") })}</p>
+              <p className="migrate-item__detail">{t("import.result.backupsFiles", { files: pathList(keptBackups) })}</p>
               <button
                 className="secondary-button secondary-button--compact"
                 type="button"
@@ -326,7 +331,7 @@ export function useImportResult(
         </div>
       ) : null}
       {result.oldValuesInFiles.length > 0 ? (
-        <p className="migrate-note">{t("import.result.valuesStillInFiles", { files: result.oldValuesInFiles.join(", ") })}</p>
+        <p className="migrate-note">{t("import.result.valuesStillInFiles", { files: pathList(result.oldValuesInFiles) })}</p>
       ) : null}
     </>
   ) : null;
@@ -354,7 +359,7 @@ export function useImportResult(
           onClose={() => setConfirmingPurge(false)}
         >
           <h3 id={purgeTitleId}>{t("import.result.removeBackupsTitle")}</h3>
-          <p id={purgeQuestionId}>{t("import.result.removeBackupsQuestion", { files: keptBackups.join(", ") })}</p>
+          <p id={purgeQuestionId}>{t("import.result.removeBackupsQuestion", { files: pathList(keptBackups) })}</p>
           <div className="tool-manage-dialog__actions">
             <button
               className="secondary-button secondary-button--compact"

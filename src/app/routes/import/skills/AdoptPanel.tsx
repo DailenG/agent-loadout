@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { storeQueryKeys, useInvalidateImports, useInvalidateStore } from "@/app/apply/changeNotice";
 import { useNotifications } from "@/app/components/notifications";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { useAddFolderFlow } from "@/app/routes/projects/AddFolderFlow";
 import { displayPath } from "@/app/routes/projects/labels";
 import { LINK_STATUS_KEYS, failureText, formatSize } from "@/app/routes/skills/labels";
@@ -92,7 +93,7 @@ function FolderList({ variant, names }: { variant: UnmanagedSkillVariant; names:
         <li key={`${folder.client}:${folder.path}`}>
           <span className="adopt-folders__client">{names(folder.client)}</span>
           <span className="adopt-path" title={displayPath(folder.path)}>
-            {displayPath(folder.path)}
+            <PlaceholderPath path={folder.path} />
           </span>
         </li>
       ))}
@@ -228,7 +229,7 @@ function ProblemList({ problems, names }: { problems: UnmanagedSkillProblem[]; n
           <strong>{problem.name}</strong>
           <span className="adopt-folders__client">{names(problem.client)}</span>
           <span className="adopt-path" title={displayPath(problem.path)}>
-            {displayPath(problem.path)}
+            <PlaceholderPath path={problem.path} />
           </span>
           <span className="adopt-reason">{reasonText(problem.error)}</span>
         </li>
@@ -271,7 +272,7 @@ export function AdoptResultView({ result, names, onAgain }: AdoptResultViewProps
                 <strong>{folder.skillId ?? folder.name}</strong>
                 <span className="adopt-folders__client">{names(folder.client)}</span>
                 <span className="adopt-path" title={displayPath(folder.path)}>
-                  {displayPath(folder.path)}
+                  <PlaceholderPath path={folder.path} />
                 </span>
                 {folder.skillId && folder.skillId !== folder.name ? (
                   <span className="adopt-reason">
@@ -285,8 +286,8 @@ export function AdoptResultView({ result, names, onAgain }: AdoptResultViewProps
           {trash ? (
             <p className="adopt-result__trash">
               {t("adopt.result.trash")}{" "}
-              <span className="adopt-path" title={parentFolder(trash)}>
-                {parentFolder(trash)}
+              <span className="adopt-path" title={displayPath(parentFolder(trash))}>
+                <PlaceholderPath path={parentFolder(trash)} />
               </span>
             </p>
           ) : null}
@@ -301,7 +302,7 @@ export function AdoptResultView({ result, names, onAgain }: AdoptResultViewProps
                 <strong>{folder.name}</strong>
                 <span className="adopt-folders__client">{names(folder.client)}</span>
                 <span className="adopt-path" title={displayPath(folder.path)}>
-                  {displayPath(folder.path)}
+                  <PlaceholderPath path={folder.path} />
                 </span>
                 <span className="adopt-reason">{keptReason(folder)}</span>
               </li>
@@ -323,8 +324,8 @@ export function AdoptResultView({ result, names, onAgain }: AdoptResultViewProps
               <li key={`${note.client}:${note.path}`} className="adopt-result-row">
                 <strong>{note.skillId}</strong>
                 <span className="adopt-folders__client">{names(note.client)}</span>
-                <span className="adopt-path" title={note.path}>
-                  {note.path}
+                <span className="adopt-path" title={displayPath(note.path)}>
+                  <PlaceholderPath path={note.path} />
                 </span>
                 <span className="adopt-reason">{t(LINK_STATUS_KEYS[note.status])}</span>
               </li>

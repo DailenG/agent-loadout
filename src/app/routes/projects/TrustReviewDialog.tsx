@@ -8,7 +8,8 @@ import { useChangeNotice } from "@/app/apply/changeNotice";
 import { diffLineClass } from "@/app/apply/labels";
 import { Modal } from "@/app/components/Modal";
 import { useNotifications } from "@/app/components/notifications";
-import { failureText, projectRelativePath } from "@/app/routes/projects/labels";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { displayPath, failureText, projectRelativePath } from "@/app/routes/projects/labels";
 import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type { ManifestChangeKind, ReviewedFile } from "@/ipc/bindings";
 import { unwrap, useTransport } from "@/ipc/transport";
@@ -90,7 +91,7 @@ export function TrustReviewDialog({ projectId, onClose, onTrusted }: TrustReview
       <div className="tool-manage-dialog__header">
         <div className="tool-manage-dialog__title">
           <h3 id={titleId}>{t("projects.review.title", { name: data?.name ?? projectId })}</h3>
-          {data ? <p title={data.path}>{data.path}</p> : null}
+          {data ? <p title={displayPath(data.path)}><PlaceholderPath path={data.path} /></p> : null}
         </div>
         <button className="tool-manage-dialog__close" type="button" onClick={onClose} aria-label={t("projects.cancel")}>
           ×

@@ -33,6 +33,7 @@ import { HeaderToolbarProvider } from "@/app/components/HeaderSlots";
 import { NotificationProvider, useNotifications } from "@/app/components/notifications";
 import { SettingsGroup, SettingsItem } from "@/app/components/SettingsGroup";
 import { useThemePreference, type ThemePreference } from "@/app/components/theme";
+import { formatPlaceholderPath } from "@/app/components/placeholderPathText";
 import type { ImportTarget } from "@/app/routes/import/model";
 import { UnmanagedNotice } from "@/app/routes/import/UnmanagedNotice";
 import { FirstRunWelcome } from "@/app/routes/import/welcome/FirstRunWelcome";
@@ -681,7 +682,7 @@ function AboutPage() {
     : t("about.loading");
   const dataHomeText = dataHome.data
     ? t("about.dataHome.description", {
-        path: dataHome.data.path,
+        path: formatPlaceholderPath(dataHome.data.path),
         source: dataHomeSourceLabels[dataHome.data.source],
       })
     : dataHome.error instanceof IpcFailure

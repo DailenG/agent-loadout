@@ -205,8 +205,9 @@ How each run is contained:
   keys (`OPENAI_*`, `ANTHROPIC_*`, `AWS_*`, `NVIDIA_*`, `GOOGLE_*`,
   `LANGSMITH_*`, ...) and `SKILLSPECTOR_*` never reach it;
   `LANGSMITH_TRACING=false` and `LANGCHAIN_TRACING_V2=false` are set.
-- **Bounded.** 120 s per scan by default; on timeout or cancel the whole
-  process tree is killed (Windows Job Object, Unix process group).
+- **Bounded.** 600 s per scan by default (120 s before 1.0.1); on timeout
+  or cancel the whole process tree is killed (Windows Job Object, Unix
+  process group).
 - **Never weaker than the built-in scan.** A `dangerous` result needs the
   same explicit install anyway; a run that fails, times out or prints
   something Loadout cannot read is "not scanned" or "not understood",
@@ -300,6 +301,14 @@ and the git your remotes and sources use).
   the catalogs you have turned on. A skills.sh answer that redirects to
   another site is refused, and skills.sh is never asked anything for an
   install: it is the git install of the skill's GitHub repository.
+- **Each host needs your OK.** Turning online catalogs on approves the
+  hosts the question named (`online_catalog_hosts`). A host added later
+  (skills.sh since 0.9.0, a catalog you add or turn on) is not contacted
+  until you allow it: Browse asks with a short note (Allow, Not now; a Not
+  now is remembered in `online_catalog_hosts_not_now`), Settings > Catalogs
+  shows it waiting with an Allow button, and `loadout catalog online on`
+  allows it. An answer from before 0.9.0 approved
+  `registry.modelcontextprotocol.io` and `github.com`.
 - **Git installs are git sources.** Skills and plugin servers installed
   from a tap, and skills.sh addresses, are git sources like any other:
   installing, updating and checking them for updates contacts the git host

@@ -454,7 +454,7 @@ fn settings_are_machine_local_and_off_by_default() {
     let fs = crate::fs::RealFs;
     assert_eq!(settings(&fs, &home).unwrap(), Settings::default());
     assert_eq!(settings(&fs, &home).unwrap().timeout(), DEFAULT_TIMEOUT);
-    assert_eq!(DEFAULT_TIMEOUT.as_secs(), 120);
+    assert_eq!(DEFAULT_TIMEOUT.as_secs(), 600);
     set_enabled(&fs, &home, true).unwrap();
     let saved = settings(&fs, &home).unwrap();
     assert!(saved.enabled);

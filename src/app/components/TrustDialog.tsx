@@ -10,6 +10,8 @@
 // is blocked (the caller then does nothing).
 
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { formatPlaceholderPath } from "@/app/components/placeholderPathText";
 import { SettingsDialog } from "@/app/routes/settings/SettingsDialog";
 import { t, type MessageKey } from "@/i18n/en";
 import type { SourceAskReason, SourceChange, SourceLapse, SourceScope, SourceTrustInfo, TrustGrantArg } from "@/ipc/bindings";
@@ -102,12 +104,12 @@ export function TrustDialog({ info, movedFrom = null, onAnswer }: TrustDialogPro
     >
       <div className="trust-dialog">
         <div className="trust-dialog__source">
-          <code>{info.display}</code>
+          <code><PlaceholderPath path={info.display} /></code>
           {info.official ? <OfficialBadge /> : null}
         </div>
         <div id={describedBy} className="trust-dialog__copy">
           {movedFrom !== null ? (
-            <p className="dialog-warning">{t("trust.movedSource", { from: movedFrom, to: info.display })}</p>
+            <p className="dialog-warning">{t("trust.movedSource", { from: formatPlaceholderPath(movedFrom), to: formatPlaceholderPath(info.display) })}</p>
           ) : null}
           {info.insecure ? <p className="dialog-warning">{t("trust.insecure")}</p> : null}
           {reason ? <p>{t(ASK_REASONS[reason])}</p> : null}
@@ -132,7 +134,7 @@ export function TrustDialog({ info, movedFrom = null, onAnswer }: TrustDialogPro
             <TrustChoice
               key={option.scope}
               checked={choice === option.scope}
-              label={t(ALWAYS_LABELS[option.scope], { key: option.display })}
+              label={t(ALWAYS_LABELS[option.scope], { key: formatPlaceholderPath(option.display) })}
               hint={t(ALWAYS_HINTS[option.scope])}
               onSelect={() => setChoice(option.scope)}
             />
@@ -248,16 +250,16 @@ export function TrustSummary({ info, label = t("trust.summary.label") }: { info:
   const state = info.state;
   const detail =
     state.kind === "trusted"
-      ? t("trust.status.trustedDetail", { key: state.display })
+      ? t("trust.status.trustedDetail", { key: formatPlaceholderPath(state.display) })
       : state.kind === "blocked"
-        ? t("trust.status.blockedDetail", { key: state.display })
+        ? t("trust.status.blockedDetail", { key: formatPlaceholderPath(state.display) })
         : t("trust.status.askDetail");
   const change = info.change ?? (state.kind === "ask" ? state.lapse : null);
   return (
     <div className="trust-summary">
       <div className="trust-summary__head">
         <span className="trust-summary__label">{label}</span>
-        <code>{info.display}</code>
+        <code><PlaceholderPath path={info.display} /></code>
         {info.official ? <OfficialBadge /> : null}
         <span className={`status-badge ${STATE_TONES[state.kind]}`}>{t(STATE_LABELS[state.kind])}</span>
       </div>

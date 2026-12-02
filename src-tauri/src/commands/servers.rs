@@ -3,15 +3,16 @@
 //! and client enablement. Every change is one store commit with its instant
 //! apply, as `loadout server add|rm` does (SPEC 8.7).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use agent_loadout_core::access::ReadOnlyKind;
 use agent_loadout_core::adapters::detect::detect;
 use agent_loadout_core::adapters::mapper::WriteCx;
 use agent_loadout_core::adapters::{ADAPTERS, AdapterSpec, adapter};
-use agent_loadout_core::apply::import::server_from_native;
+use agent_loadout_core::apply::import::{SecretDestination, pasted_server};
 use agent_loadout_core::apply::render::{DesiredState, Detected, RenderCx, native_name, render};
 use agent_loadout_core::apply::{
     EntryPlan, EntryState, Plan, ScopeFilter, TargetPlan, Touched, instant_apply,
@@ -25,15 +26,21 @@ use agent_loadout_core::model::ids::{self, IdKind};
 use agent_loadout_core::model::server::{
     Delivery, DeliveryMode, Meta, Server, ServerFields, ToolFilter, Transport,
 };
-use agent_loadout_core::secrets::catalog::Catalog;
+use agent_loadout_core::secrets::SecretValue;
+use agent_loadout_core::secrets::catalog::{self, Catalog};
+use agent_loadout_core::secrets::classify::is_placeholder;
 use agent_loadout_core::secrets::delivery::Sharing;
+use agent_loadout_core::secrets::extract::{
+    Aliases, ExtractionChoice, ExtractionTarget, reference, stage_choices,
+};
 use agent_loadout_core::secrets::scanner::SecretMemory;
-use agent_loadout_core::store::{Machine, Operation, Store, server_path};
+use agent_loadout_core::store::{Machine, Operation, Store, Transaction, server_path};
 use agent_loadout_core::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::diagnostics::logged;
+use super::import::{ImportSecretTarget, destination_of};
 use super::{
     AppState, ChangeResult, CmdResult, Core, IpcError, NO_REGISTRY, ReadOnly, blocking, errors,
     read_only_of,
@@ -289,9 +296,60 @@ pub struct ConvertedServer {
     pub name: String,
     /// The client whose shape the snippet has.
     pub source_client: String,
+    /// The Form view, with `${secret:<alias>}` in place of each literal
+    /// that may be a secret (`secrets`).
     pub draft: Option<ServerDraft>,
-    /// Why it cannot be taken as it is (`needs_secret_extraction`, ...).
+    /// Why it cannot be taken as it is (`unsupported_field`, ...).
     pub problem: Option<IpcError>,
+    /// The literals that may be secrets, taken out of the draft, in field
+    /// order. No value.
+    pub secrets: Vec<PastedSecret>,
+    /// The random token the snippet's values are kept under in the
+    /// backend, for `save_pasted_server` (with this server's position);
+    /// `None` when this server has no value to keep.
+    pub token: Option<String>,
+}
+
+/// A literal of a pasted snippet that may be a secret (#45): the draft
+/// holds `${secret:<alias>}` in its place. No value.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PastedSecret {
+    /// `env.NAME`, `headers.NAME`, `args[N]` (1-based) or `url`.
+    pub field: String,
+    /// The alias the draft references, made from the server id and the
+    /// field name (`N8N_MCP_AUTHORIZATION`); no catalog entry or server
+    /// uses it yet.
+    pub alias: String,
+    /// Why it counts as sensitive (`sensitive_key`, `token_format`, ...).
+    pub reason: String,
+    /// An obvious placeholder (`<YOUR_ACCESS_TOKEN_HERE>`, `YOUR_TOKEN`,
+    /// `xxxx`), not a secret: there is no value to keep, and the alias is
+    /// left without one (set it in Settings > Secrets).
+    pub placeholder: bool,
+}
+
+/// Where one pasted secret goes.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct PastedSecretChoice {
+    /// Its position in `ConvertedServer::secrets`.
+    pub index: u32,
+    /// The alias the draft references: the suggested one, or as edited.
+    pub alias: String,
+    /// The OS keyring (the value kept under the token goes there), a
+    /// 1Password reference or an environment variable; `None` leaves the
+    /// alias without a value for now.
+    pub target: Option<ImportSecretTarget>,
+}
+
+/// The secrets of a pasted snippet to save with its server.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct PastedSecrets {
+    /// `ConvertedServer::token`.
+    pub token: String,
+    /// The server's position in the `convert_snippet` answer.
+    pub server: u32,
+    pub choices: Vec<PastedSecretChoice>,
 }
 
 const MASK: &str = "********";
@@ -772,6 +830,16 @@ fn change_server(
 /// Saves the Form: a new server (`create`) or the fields of an existing
 /// one, keeping its other keys and comments.
 pub fn save(core: &Core, draft: &ServerDraft, create: bool) -> CmdResult<ChangeResult> {
+    save_with(core, draft, create, |_| Ok(()))
+}
+
+/// [`save`], with `more` staged in the same commit.
+fn save_with(
+    core: &Core,
+    draft: &ServerDraft,
+    create: bool,
+    more: impl FnOnce(&mut Transaction<'_>) -> Result<(), CoreError>,
+) -> CmdResult<ChangeResult> {
     ids::check(IdKind::Server, &draft.id)?;
     let id = draft.id.clone();
     if create {
@@ -783,7 +851,8 @@ pub fn save(core: &Core, draft: &ServerDraft, create: bool) -> CmdResult<ChangeR
         apply_draft(&mut server, draft)?;
         validated(&server)?;
         return change_server(core, "server.add", &id, format!("server: add {id}"), |tx| {
-            tx.add_server(server)
+            tx.add_server(server)?;
+            more(tx)
         });
     }
     let store = core.open_store()?.ok_or_else(|| not_found(&id))?;
@@ -797,8 +866,155 @@ pub fn save(core: &Core, draft: &ServerDraft, create: bool) -> CmdResult<ChangeR
         "server.update",
         &id,
         format!("server: update {id}"),
-        |tx| tx.write(&server_path(&id)?, text),
+        |tx| {
+            tx.write(&server_path(&id)?, text)?;
+            more(tx)
+        },
     )
+}
+
+/// Saves the Form of a pasted snippet (#45) as [`save`] does, with the
+/// literal secrets the paste took out of server `pasted.server` (kept
+/// under `pasted.token`) routed in the same commit: a value goes to the OS
+/// keyring, or its alias points at a 1Password reference or an
+/// environment variable. An alias without a target (a placeholder's, or
+/// one left empty) gets no catalog entry, so Settings > Secrets lists it
+/// as undefined; one the draft no longer references is left out. A target
+/// for an alias the catalog already has, or that another server
+/// references, is `already_exists` (left empty, the draft shares it). No
+/// value comes back. A save drops the whole paste; after a failure it
+/// stays under the token.
+pub fn save_pasted(
+    core: &Core,
+    draft: &ServerDraft,
+    create: bool,
+    pasted: PastedSecrets,
+) -> CmdResult<ChangeResult> {
+    let paste = take_paste(&pasted.token)?;
+    let result = usize::try_from(pasted.server)
+        .ok()
+        .and_then(|server| paste.values.get(server))
+        .ok_or_else(|| {
+            CoreError::new(
+                ErrorCode::InvalidValue,
+                format!("the paste has no server {}", pasted.server),
+            )
+            .into()
+        })
+        .and_then(|values| save_pasted_values(core, draft, create, pasted.choices, values));
+    if result.is_err() {
+        keep_paste(paste);
+    }
+    result
+}
+
+fn save_pasted_values(
+    core: &Core,
+    draft: &ServerDraft,
+    create: bool,
+    choices: Vec<PastedSecretChoice>,
+    values: &[Option<SecretValue>],
+) -> CmdResult<ChangeResult> {
+    let referenced = draft_text(draft);
+    let uses = AliasUses::load(core)?;
+    let mut aliases = BTreeSet::new();
+    let mut staged = Vec::new();
+    for choice in choices {
+        let value = usize::try_from(choice.index)
+            .ok()
+            .and_then(|index| values.get(index))
+            .ok_or_else(|| {
+                CoreError::new(
+                    ErrorCode::InvalidValue,
+                    format!("the paste has no secret {}", choice.index),
+                )
+            })?;
+        let alias = choice.alias.trim().to_owned();
+        ids::check(IdKind::SecretAlias, &alias)?;
+        let Some(target) = choice.target else {
+            continue;
+        };
+        if !referenced.contains(&reference(&alias)) {
+            continue;
+        }
+        if !aliases.insert(alias.clone()) {
+            return Err(CoreError::new(
+                ErrorCode::InvalidValue,
+                format!("the alias {alias} is chosen for two values"),
+            )
+            .into());
+        }
+        if uses.defined.contains(&alias) {
+            return Err(CoreError::new(
+                ErrorCode::AlreadyExists,
+                format!(
+                    "the secret alias {alias} already exists; choose another alias, or leave \
+                     it empty to use the existing one"
+                ),
+            )
+            .into());
+        }
+        // A value for an alias another server already references would
+        // reach that server's host too.
+        if let Some(other) = uses
+            .used
+            .get(&alias)
+            .and_then(|servers| servers.iter().find(|server| **server != draft.id))
+        {
+            return Err(CoreError::new(
+                ErrorCode::AlreadyExists,
+                format!(
+                    "the secret alias {alias} is already used by server {other}; choose another \
+                     alias, or leave it empty to share it"
+                ),
+            )
+            .into());
+        }
+        let target = match destination_of(target)? {
+            SecretDestination::Keyring => match value {
+                Some(value) => ExtractionTarget::Keyring(value.clone()),
+                None => {
+                    return Err(CoreError::new(
+                        ErrorCode::InvalidValue,
+                        format!("{alias} holds a placeholder: there is no value for the keyring"),
+                    )
+                    .into());
+                }
+            },
+            SecretDestination::Reference(reference) => ExtractionTarget::Reference(reference),
+        };
+        staged.push(ExtractionChoice { alias, target });
+    }
+    save_with(core, draft, create, |tx| {
+        // A store file holding a pasted value is refused, wherever it
+        // goes.
+        let memory = tx.store().secret_memory().clone();
+        for value in values.iter().flatten() {
+            memory.record(value.expose());
+        }
+        stage_choices(tx, &core.apply_env(), &staged)
+    })
+}
+
+/// The draft's values that reach the store for its transport, joined:
+/// where a `${secret:<alias>}` reference is looked for.
+fn draft_text(draft: &ServerDraft) -> String {
+    let values = |rows: &[KeyValue]| rows.iter().map(|row| row.value.clone()).collect::<Vec<_>>();
+    let parts: Vec<String> = match draft.transport {
+        TransportKind::Stdio => [draft.command.clone(), draft.cwd.clone()]
+            .into_iter()
+            .flatten()
+            .chain(draft.args.iter().cloned())
+            .chain(values(&draft.env))
+            .collect(),
+        TransportKind::Http | TransportKind::Sse => draft
+            .url
+            .clone()
+            .into_iter()
+            .chain(values(&draft.headers))
+            .collect(),
+    };
+    parts.join("\n")
 }
 
 /// `text` as server `id`'s file: it parses, validates and names `id`.
@@ -1062,38 +1278,132 @@ fn draft_from_fields(id: String, fields: &ServerFields, tools: Option<&ToolFilte
     }
 }
 
-fn convert_entries(entries: &snippet::Entries) -> Vec<ConvertedServer> {
+/// One paste's values (#45): per server of the snippet (its position in
+/// the `convert_snippet` answer), per secret (`None`: a placeholder).
+type PasteValues = Vec<Vec<Option<SecretValue>>>;
+
+struct Paste {
+    token: String,
+    at: Instant,
+    values: PasteValues,
+}
+
+/// Pasted values kept in memory under a random token until
+/// `save_pasted_server` routes them, `discard_paste` drops them (the dialog
+/// closed), or [`Pastes::TTL`] passes. At most [`Pastes::MAX`] pastes,
+/// however many servers each holds: the oldest is dropped first.
+#[derive(Default)]
+struct Pastes {
+    items: Vec<Paste>,
+}
+
+impl Pastes {
+    const MAX: usize = 8;
+    const TTL: Duration = Duration::from_secs(30 * 60);
+
+    /// Drops expired pastes and what is over [`Pastes::MAX`].
+    fn prune(&mut self) {
+        self.items.retain(|paste| paste.at.elapsed() < Self::TTL);
+        let over = self.items.len().saturating_sub(Self::MAX);
+        self.items.drain(..over);
+    }
+}
+
+static PASTES: LazyLock<Mutex<Pastes>> = LazyLock::new(Mutex::default);
+
+fn pastes() -> MutexGuard<'static, Pastes> {
+    let mut pastes = PASTES.lock().unwrap_or_else(|err| err.into_inner());
+    pastes.prune();
+    pastes
+}
+
+fn remember_paste(values: PasteValues) -> CmdResult<String> {
+    let token = ids::new_token()?;
+    let mut pastes = pastes();
+    pastes.items.push(Paste {
+        token: token.clone(),
+        at: Instant::now(),
+        values,
+    });
+    pastes.prune();
+    Ok(token)
+}
+
+fn take_paste(token: &str) -> CmdResult<Paste> {
+    let mut pastes = pastes();
+    let index = pastes
+        .items
+        .iter()
+        .position(|paste| paste.token == token)
+        .ok_or_else(|| {
+            CoreError::new(
+                ErrorCode::NotFound,
+                "the pasted values are not known any more; paste the snippet again",
+            )
+        })?;
+    Ok(pastes.items.remove(index))
+}
+
+/// Puts a paste back after a failed save (it keeps its age).
+fn keep_paste(paste: Paste) {
+    let mut pastes = pastes();
+    pastes.items.push(paste);
+    pastes.prune();
+}
+
+/// Drops the values kept under `token`, if any.
+pub fn discard(token: &str) {
+    pastes().items.retain(|paste| paste.token != token);
+}
+
+/// The snippet's servers and, per server, the values of its secrets.
+fn convert_entries(
+    entries: &snippet::Entries,
+    aliases: &mut Aliases,
+) -> (Vec<ConvertedServer>, PasteValues) {
     let spec = entries.spec;
     entries
         .entries
         .iter()
-        .map(
-            |(name, value)| match server_from_native(spec, name, value) {
-                Ok(def) => ConvertedServer {
-                    name: name.clone(),
-                    source_client: spec.id.to_owned(),
-                    draft: Some(draft_from_fields(
-                        id_from_name(name),
-                        &def.fields,
-                        def.tools.as_ref(),
-                    )),
-                    problem: None,
-                },
-                Err(err) => ConvertedServer {
-                    name: name.clone(),
-                    source_client: spec.id.to_owned(),
-                    draft: None,
-                    problem: Some(err.into()),
-                },
-            },
-        )
-        .collect()
+        .map(|(name, value)| {
+            let mut converted = ConvertedServer {
+                name: name.clone(),
+                source_client: spec.id.to_owned(),
+                draft: None,
+                problem: None,
+                secrets: Vec::new(),
+                token: None,
+            };
+            let id = id_from_name(name);
+            let mut values = Vec::new();
+            match pasted_server(spec, name, value, &id, aliases) {
+                Ok((def, extracted)) => {
+                    converted.draft = Some(draft_from_fields(id, &def.fields, def.tools.as_ref()));
+                    for found in extracted {
+                        let placeholder = is_placeholder(found.value.expose());
+                        converted.secrets.push(PastedSecret {
+                            field: found.extraction.field,
+                            alias: found.extraction.alias,
+                            reason: found.extraction.reason.to_owned(),
+                            placeholder,
+                        });
+                        values.push((!placeholder).then_some(found.value));
+                    }
+                }
+                Err(err) => converted.problem = Some(err.into()),
+            }
+            (converted, values)
+        })
+        .unzip()
 }
 
 /// Paste-anything (SPEC 13.2): a client JSON, JSONC, TOML or YAML snippet in
-/// any client's shape, converted to drafts. A literal that may be a secret
-/// makes its entry `needs_secret_extraction` (SPEC 11.7) instead of a draft,
-/// so no pasted secret comes back.
+/// any client's shape, converted to drafts. Each literal that may be a
+/// secret (SPEC 11.7) is replaced by `${secret:<alias>}` with an alias no
+/// catalog entry or server uses yet, and listed without its value. The
+/// values of the whole snippet stay in the backend under one random token
+/// (given to each server that has one) for [`save_pasted`], so no pasted
+/// secret comes back. A placeholder (`<YOUR_TOKEN>`) keeps no value.
 pub fn convert(core: &Core, text: &str) -> CmdResult<Vec<ConvertedServer>> {
     let doc = snippet::parse_any(text).ok_or_else(|| {
         CoreError::new(
@@ -1102,7 +1412,27 @@ pub fn convert(core: &Core, text: &str) -> CmdResult<Vec<ConvertedServer>> {
         )
     })?;
     let entries = snippet::entries(&doc, core.os(), None)?;
-    Ok(convert_entries(&entries))
+    // A catalog or server that does not load does not stop the paste
+    // (saving checks the alias again).
+    let mut aliases = Aliases::new(
+        AliasUses::load(core)
+            .map(|uses| uses.taken().collect::<Vec<_>>())
+            .unwrap_or_default(),
+    );
+    let (mut converted, values) = convert_entries(&entries, &mut aliases);
+    let holding: Vec<bool> = values
+        .iter()
+        .map(|server| server.iter().any(Option::is_some))
+        .collect();
+    if holding.contains(&true) {
+        let token = remember_paste(values)?;
+        for (server, holds) in converted.iter_mut().zip(holding) {
+            if holds {
+                server.token = Some(token.clone());
+            }
+        }
+    }
+    Ok(converted)
 }
 
 /// Secret aliases for the Form's reference picker (names only).
@@ -1113,6 +1443,36 @@ pub fn secret_aliases(core: &Core) -> CmdResult<Vec<String>> {
     let machine = Machine::load(core.fs.as_ref(), &core.home.state_dir())?;
     let catalog = Catalog::load(&store, machine.as_ref().map(|m| m.id.as_str()))?;
     Ok(catalog.iter().map(|alias| alias.alias.clone()).collect())
+}
+
+/// The aliases the catalog defines, and the servers that reference each
+/// alias (defined or not).
+struct AliasUses {
+    defined: BTreeSet<String>,
+    used: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl AliasUses {
+    fn load(core: &Core) -> CmdResult<Self> {
+        let Some(store) = core.open_store()? else {
+            return Ok(Self {
+                defined: BTreeSet::new(),
+                used: BTreeMap::new(),
+            });
+        };
+        let machine = Machine::load(core.fs.as_ref(), &core.home.state_dir())?;
+        let machine = machine.as_ref().map(|m| m.id.as_str());
+        let defined = Catalog::load(&store, machine)?;
+        Ok(Self {
+            defined: defined.iter().map(|alias| alias.alias.clone()).collect(),
+            used: catalog::usage(&store, machine)?,
+        })
+    }
+
+    /// Every alias taken: defined, or referenced by a server.
+    fn taken(&self) -> impl Iterator<Item = String> + '_ {
+        self.defined.iter().chain(self.used.keys()).cloned()
+    }
 }
 
 #[tauri::command]
@@ -1212,6 +1572,33 @@ pub async fn convert_snippet(
     text: String,
 ) -> CmdResult<Vec<ConvertedServer>> {
     blocking(&state, "convert_snippet", move |core| convert(core, &text)).await
+}
+
+/// Saves a pasted server with its secrets routed (#45, [`save_pasted`]).
+#[tauri::command]
+#[specta::specta]
+pub async fn save_pasted_server(
+    state: tauri::State<'_, AppState>,
+    draft: ServerDraft,
+    create: bool,
+    secrets: PastedSecrets,
+) -> CmdResult<ChangeResult> {
+    blocking(&state, "save_pasted_server", move |core| {
+        save_pasted(core, &draft, create, secrets)
+    })
+    .await
+}
+
+/// Drops the values a paste keeps (#45): the dialog closed or pasted
+/// again. An unknown token is fine.
+#[tauri::command]
+#[specta::specta]
+pub async fn discard_paste(state: tauri::State<'_, AppState>, token: String) -> CmdResult<()> {
+    blocking(&state, "discard_paste", move |_| {
+        discard(&token);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

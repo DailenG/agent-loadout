@@ -29,6 +29,13 @@ export const commands = {
 	setServerClients: (id: string, clients: ClientChoice, options?: InvokeOptions) => typedError<ChangeResult, IpcError>(__TAURI_INVOKE("set_server_clients", { id, clients }, options)),
 	previewServer: (draft: ServerDraft, options?: InvokeOptions) => typedError<ClientPreview[], IpcError>(__TAURI_INVOKE("preview_server", { draft }, options)),
 	convertSnippet: (text: string, options?: InvokeOptions) => typedError<ConvertedServer[], IpcError>(__TAURI_INVOKE("convert_snippet", { text }, options)),
+	/**  Saves a pasted server with its secrets routed (#45, [`save_pasted`]). */
+	savePastedServer: (draft: ServerDraft, create: boolean, secrets: PastedSecrets, options?: InvokeOptions) => typedError<ChangeResult, IpcError>(__TAURI_INVOKE("save_pasted_server", { draft, create, secrets }, options)),
+	/**
+	 *  Drops the values a paste keeps (#45): the dialog closed or pasted
+	 *  again. An unknown token is fine.
+	 */
+	discardPaste: (token: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("discard_paste", { token }, options)),
 	listSecretAliases: (options?: InvokeOptions) => typedError<string[], IpcError>(__TAURI_INVOKE("list_secret_aliases", undefined, options)),
 	reviewMcpGitSource: (url: string, path: string | null, gitRef: string | null, options?: InvokeOptions) => typedError<McpSourceReview, IpcError>(__TAURI_INVOKE("review_mcp_git_source", { url, path, gitRef }, options)),
 	/**
@@ -154,6 +161,7 @@ export const commands = {
 	blockSourceUrl: (url: string, scope: SourceScope, options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("block_source_url", { url, scope }, options)),
 	catalogsOverview: (options?: InvokeOptions) => typedError<CatalogsOverview, IpcError>(__TAURI_INVOKE("catalogs_overview", undefined, options)),
 	setOnlineCatalogs: (on: boolean, options?: InvokeOptions) => typedError<CatalogsOverview, IpcError>(__TAURI_INVOKE("set_online_catalogs", { on }, options)),
+	answerCatalogHosts: (hosts: string[], allow: boolean, options?: InvokeOptions) => typedError<CatalogsOverview, IpcError>(__TAURI_INVOKE("answer_catalog_hosts", { hosts, allow }, options)),
 	addCatalog: (kind: NewCatalogKind, url: string, id: string | null, gitRef: string | null, title: string | null, options?: InvokeOptions) => typedError<CatalogsOverview, IpcError>(__TAURI_INVOKE("add_catalog", { kind, url, id, gitRef, title }, options)),
 	removeCatalog: (id: string, options?: InvokeOptions) => typedError<CatalogsOverview, IpcError>(__TAURI_INVOKE("remove_catalog", { id }, options)),
 	setCatalogEnabled: (id: string, enabled: boolean, options?: InvokeOptions) => typedError<CatalogsOverview, IpcError>(__TAURI_INVOKE("set_catalog_enabled", { id, enabled }, options)),
@@ -655,6 +663,11 @@ export type CatalogInfo = {
 	builtin: boolean,
 	official: boolean,
 	attribution: string | null,
+	/**
+	 *  Its host may be contacted (approved, or it contacts none): with
+	 *  online catalogs on, Browse searches it.
+	 */
+	approved: boolean,
 };
 
 export type CatalogKind = "mcp_registry" | "git_tap" | "skills_sh";
@@ -711,13 +724,23 @@ export type CatalogResults = {
 export type CatalogsOverview = {
 	/**  The "Online catalogs" switch of this machine. */
 	online: boolean,
-	/**  The user answered once (on or off): Browse does not ask again. */
+	/**  Nothing to ask: the user answered, and no host waits for an answer. */
 	decided: boolean,
 	/**
 	 *  Hosts the enabled catalogs contact (the sentence before turning
 	 *  catalogs on).
 	 */
 	contacts: string[],
+	/**
+	 *  While on: contacted hosts the user has not approved and not
+	 *  answered "Not now" (Browse asks about them).
+	 */
+	ask: string[],
+	/**
+	 *  While on: every contacted host not approved (asked about or
+	 *  answered "Not now"); not contacted until allowed.
+	 */
+	waiting: string[],
 	catalogs: CatalogInfo[],
 };
 
@@ -799,9 +822,24 @@ export type ConvertedServer = {
 	name: string,
 	/**  The client whose shape the snippet has. */
 	sourceClient: string,
+	/**
+	 *  The Form view, with `${secret:<alias>}` in place of each literal
+	 *  that may be a secret (`secrets`).
+	 */
 	draft: ServerDraft | null,
-	/**  Why it cannot be taken as it is (`needs_secret_extraction`, ...). */
+	/**  Why it cannot be taken as it is (`unsupported_field`, ...). */
 	problem: IpcError | null,
+	/**
+	 *  The literals that may be secrets, taken out of the draft, in field
+	 *  order. No value.
+	 */
+	secrets: PastedSecret[],
+	/**
+	 *  The random token the snippet's values are kept under in the
+	 *  backend, for `save_pasted_server` (with this server's position);
+	 *  `None` when this server has no value to keep.
+	 */
+	token: string | null,
 };
 
 export type DataHome = {
@@ -927,7 +965,7 @@ export type EjectClientView = {
 export type EjectConflictView = {
 	name: string,
 	secrets: string[],
-	/**  `client: entry` names. */
+	/**  `Client name: entry` labels (the CLI's JSON keeps client ids). */
 	entries: string[],
 };
 
@@ -936,7 +974,7 @@ export type EjectEnvView = {
 	name: string,
 	/**  The catalog alias it stands for. */
 	secret: string | null,
-	/**  `client: entry` names. */
+	/**  `Client name: entry` labels (the CLI's JSON keeps client ids). */
 	entries: string[],
 };
 
@@ -1047,8 +1085,10 @@ export type EjectStatusView = {
 	since: string,
 	/**  The whole machine was handed back. */
 	all: boolean,
-	/**  The clients handed back; `None` when every client was. */
+	/**  The clients handed back (ids); `None` when every client was. */
 	clients: string[] | null,
+	/**  Their display names, in the same order. */
+	clientNames: string[] | null,
 	/**
 	 *  Owned entries and skill links still held by handed-back clients
 	 *  (blocked or failed): "Finish handing back".
@@ -1484,6 +1524,14 @@ export type ErrorCode =
  */
 "catalogs_off" | 
 /**
+ *  Online catalogs are on, but the catalog's host is not approved yet
+ *  (M60, #40: a host added since the user turned catalogs on, such as
+ *  skills.sh after an upgrade from before 0.9): nothing was contacted.
+ *  The user allows it (Settings > Catalogs, Install > Browse, or
+ *  `loadout catalog online on`).
+ */
+"catalog_host_waiting" | 
+/**
  *  A catalog could not be reached or answered with an error (timeout,
  *  HTTP status, rate limit, a body too large or not JSON).
  */
@@ -1558,7 +1606,7 @@ export type ExternalScannerStatus = {
 	enabled: boolean,
 	/**
 	 *  Seconds one scan may take (`[skillspector] timeout_secs`, default
-	 *  120).
+	 *  600).
 	 */
 	timeoutSecs: number,
 	/**
@@ -2356,6 +2404,52 @@ export type OpFeatureDto = "item_read" | "environments" | "environment_listing";
 
 /**  Result of an apply run or of one file (SPEC 8.7). */
 export type OutcomeKind = "ok" | "partial" | "blocked" | "failed";
+
+/**
+ *  A literal of a pasted snippet that may be a secret (#45): the draft
+ *  holds `${secret:<alias>}` in its place. No value.
+ */
+export type PastedSecret = {
+	/**  `env.NAME`, `headers.NAME`, `args[N]` (1-based) or `url`. */
+	field: string,
+	/**
+	 *  The alias the draft references, made from the server id and the
+	 *  field name (`N8N_MCP_AUTHORIZATION`); no catalog entry or server
+	 *  uses it yet.
+	 */
+	alias: string,
+	/**  Why it counts as sensitive (`sensitive_key`, `token_format`, ...). */
+	reason: string,
+	/**
+	 *  An obvious placeholder (`<YOUR_ACCESS_TOKEN_HERE>`, `YOUR_TOKEN`,
+	 *  `xxxx`), not a secret: there is no value to keep, and the alias is
+	 *  left without one (set it in Settings > Secrets).
+	 */
+	placeholder: boolean,
+};
+
+/**  Where one pasted secret goes. */
+export type PastedSecretChoice = {
+	/**  Its position in `ConvertedServer::secrets`. */
+	index: number,
+	/**  The alias the draft references: the suggested one, or as edited. */
+	alias: string,
+	/**
+	 *  The OS keyring (the value kept under the token goes there), a
+	 *  1Password reference or an environment variable; `None` leaves the
+	 *  alias without a value for now.
+	 */
+	target: ImportSecretTarget | null,
+};
+
+/**  The secrets of a pasted snippet to save with its server. */
+export type PastedSecrets = {
+	/**  `ConvertedServer::token`. */
+	token: string,
+	/**  The server's position in the `convert_snippet` answer. */
+	server: number,
+	choices: PastedSecretChoice[],
+};
 
 /**  How a store entity differs from what this machine last applied. */
 export type PendingChangeKind = "added" | "changed" | "removed";

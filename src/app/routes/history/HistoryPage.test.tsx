@@ -22,6 +22,7 @@ import {
   type MockTransportOptions,
 } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { expectNoExternalToken } from "@/test/noExternal";
 
 const LATEST_APPLY: HistoryEntry = {
   id: "a".repeat(40),
@@ -462,6 +463,54 @@ describe("HistoryPage", () => {
     );
     expect(await within(card).findByText(errorMessage("io_error"))).toBeInTheDocument();
     expect(within(card).getByText(t("history.backups.outcome.unchanged"))).toBeInTheDocument();
+  });
+
+  it("names applied and backed-up files outside the home folder without %EXTERNAL% (#39)", async () => {
+    const run: BackupRunEntry = {
+      run: "20261120T100500Z-apply-2",
+      applyId: "apply-2",
+      time: "2026-11-20T10:05:00Z",
+      undoOfRestore: false,
+      files: ["%EXTERNAL%/mcp.json"],
+    };
+    const { user } = renderPage({
+      commands: {
+        listFileBackups: async () => ok([run]),
+        commitDetail: async () =>
+          ok({
+            ...DETAIL,
+            entry: LATEST_APPLY,
+            changes: [],
+            applied: {
+              trigger: "instant",
+              outcome: "ok",
+              targets: [
+                {
+                  client: "claude-code",
+                  scope: "user",
+                  projectId: null,
+                  file: "%EXTERNAL%/mcp.json",
+                  counts: { create: 1, update: 0, remove: 0, disable: 0 },
+                  outcome: "ok",
+                },
+              ],
+            },
+          }),
+      },
+    });
+    const { actions } = await selectRow(user, LATEST_APPLY.summary);
+    await user.click(within(actions).getByRole("button", { name: t("history.action.showDiff") }));
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("…\\mcp.json")).toBeInTheDocument();
+    expectNoExternalToken();
+
+    await user.click(screen.getByRole("tab", { name: t("history.tabs.backups") }));
+    const card = await screen.findByRole("article");
+    expect(within(card).getByText("…\\mcp.json")).toBeInTheDocument();
+    expect(
+      within(card).getByRole("button", { name: t("history.backups.restoreFileAria", { file: "…\\mcp.json" }) }),
+    ).toBeInTheDocument();
+    expectNoExternalToken();
   });
 
   it("shows each remote's state in the strip", async () => {

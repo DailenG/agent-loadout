@@ -13,6 +13,7 @@ import { useInvalidateStore } from "@/app/apply/changeNotice";
 import { orderByRecommended } from "@/app/clients";
 import { AppSelect, type AppSelectOption } from "@/app/components/AppSelect";
 import { useNotifications } from "@/app/components/notifications";
+import { formatPlaceholderPathsIn } from "@/app/components/placeholderPathText";
 import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type {
   ErrorCode,
@@ -23,6 +24,7 @@ import type {
   MigrationSecretChoice,
 } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
+import { displayPath } from "../projects/labels";
 import { SettingsDialog } from "../settings/SettingsDialog";
 
 /** Query key of the dry run. */
@@ -57,13 +59,14 @@ function failureText(error: unknown) {
   return error instanceof IpcFailure ? errorMessage(error.code) : t("app.error.unknown");
 }
 
-/** An item's detail; with an error code, the message with the raw detail in parentheses. */
+/** An item's detail; with an error code, the message with the raw detail in parentheses. Paths never show `%EXTERNAL%`. */
 function itemDetail(code: ErrorCode | null, detail: string): string {
+  const text = formatPlaceholderPathsIn(detail);
   if (!code) {
-    return detail;
+    return text;
   }
   const message = errorMessage(code);
-  return detail ? `${message.replace(/\.$/, "")} (${detail}).` : message;
+  return text ? `${message.replace(/\.$/, "")} (${text}).` : message;
 }
 
 function offerText(offer: MigrationOffer): string {
@@ -282,7 +285,7 @@ export function MigrateWizard({ onClose, onOpenPending }: MigrateWizardProps) {
     ];
     body = (
       <>
-        <p className="migrate-note">{t("migrate.report.intro", { source: report.source })}</p>
+        <p className="migrate-note">{t("migrate.report.intro", { source: displayPath(report.source) })}</p>
         <div className="skills-source-tabs migrate-filter" role="group" aria-label={t("migrate.filter.aria")}>
           {tabs.map((tab) => (
             <button
@@ -300,7 +303,7 @@ export function MigrateWizard({ onClose, onOpenPending }: MigrateWizardProps) {
           {items.map((item, index) => (
             <li key={`${item.kind}-${item.name}-${index}`} className="migrate-item">
               <div className="migrate-item__head">
-                <strong>{item.name}</strong>
+                <strong>{displayPath(item.name)}</strong>
                 <span className="status-badge tone-neutral">{t(`migrate.kind.${item.kind}` as MessageKey)}</span>
                 <span className={`status-badge ${STATUS_TONES[item.status]}`}>{t(STATUS_KEYS[item.status])}</span>
               </div>
@@ -360,7 +363,7 @@ export function MigrateWizard({ onClose, onOpenPending }: MigrateWizardProps) {
           {t("migrate.confirm.question", { servers: report.servers.length, skills: report.skills.length })}
         </p>
         <ul className="migrate-items">
-          <li>{t("migrate.confirm.readOnly", { source: report.source })}</li>
+          <li>{t("migrate.confirm.readOnly", { source: displayPath(report.source) })}</li>
           <li>{t("migrate.confirm.oneCommit")}</li>
           <li>{t("migrate.confirm.noClientFiles")}</li>
         </ul>

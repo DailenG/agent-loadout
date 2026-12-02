@@ -288,3 +288,68 @@ fn skills_sh_addresses_map_to_github_and_refuse_other_sites() {
     assert_eq!(code, 1);
     assert_eq!(doc["error"]["code"], "not_found");
 }
+
+/// #40: an "on" answer from before 0.9.0 (no host list) approved the
+/// catalogs of its time; `catalog online` names skills.sh as waiting, and
+/// `catalog online on` approves it.
+#[test]
+fn an_answer_from_before_0_9_names_skills_sh_until_turned_on_again() {
+    let cli = Cli::new();
+    let state = cli.home.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        state.join("local-settings.toml"),
+        "schema = 1\nonline_catalogs = true\n",
+    )
+    .unwrap();
+
+    let shown = cli.ok(&["catalog", "online"]);
+    assert_eq!(shown["online"], true);
+    assert_eq!(shown["decided"], false);
+    assert_eq!(shown["waiting"], serde_json::json!(["skills.sh"]));
+    assert_eq!(shown["ask"], serde_json::json!(["skills.sh"]));
+    let listed = cli.ok(&["catalog", "ls"]);
+    assert_eq!(listed["waiting"], serde_json::json!(["skills.sh"]));
+    let text = cli.run(&["catalog", "online"]);
+    let text = String::from_utf8_lossy(&text.stdout).into_owned();
+    assert!(
+        text.contains(
+            "on (waiting for your OK: skills.sh; allow with `loadout catalog online on`)"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("contact: registry.modelcontextprotocol.io, github.com."),
+        "{text}"
+    );
+
+    let on = cli.ok(&["catalog", "online", "on"]);
+    assert_eq!(on["decided"], true);
+    assert_eq!(on["waiting"], serde_json::json!([]));
+    let saved = std::fs::read_to_string(state.join("local-settings.toml")).unwrap();
+    for host in [
+        "registry.modelcontextprotocol.io",
+        "github.com",
+        "skills.sh",
+    ] {
+        assert!(saved.contains(host), "{saved}");
+    }
+
+    // A catalog added while catalogs are on says its host waits for an OK.
+    let added = cli.run(&[
+        "catalog",
+        "add",
+        "https://registry.acme.example",
+        "--kind",
+        "registry",
+        "--id",
+        "acme",
+    ]);
+    let added = String::from_utf8_lossy(&added.stdout).into_owned();
+    assert!(
+        added.contains(
+            "Loadout does not contact registry.acme.example until you allow it: `loadout catalog online on`."
+        ),
+        "{added}"
+    );
+}

@@ -7,6 +7,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { storeQueryKeys, useInvalidateStore } from "@/app/apply/changeNotice";
+import { PlaceholderPath } from "@/app/components/PlaceholderPath";
+import { formatPlaceholderPath } from "@/app/components/placeholderPathText";
 import { SettingsGroup, SettingsItem } from "@/app/components/SettingsGroup";
 import { changeText, OfficialBadge } from "@/app/components/TrustDialog";
 import { useNotifications } from "@/app/components/notifications";
@@ -69,7 +71,7 @@ export function SourcesSection() {
       notify({
         tone: "success",
         message: t(kind === "revoke" ? "settings.sources.revoked" : "settings.sources.blockedDone", {
-          source: record.display,
+          source: formatPlaceholderPath(record.display),
         }),
       });
     },
@@ -109,7 +111,7 @@ export function SourcesSection() {
             <li key={record.id} className="sources-list__item">
               <div className="sources-list__copy">
                 <div className="sources-list__title">
-                  <code>{record.display}</code>
+                  <code><PlaceholderPath path={record.display} /></code>
                   <span className={`status-badge ${record.decision === "trust" ? "tone-positive" : "tone-danger"}`}>
                     {t(record.decision === "trust" ? "settings.sources.badge.trusted" : "settings.sources.badge.blocked")}
                   </span>
@@ -130,7 +132,7 @@ export function SourcesSection() {
                   <button
                     className="secondary-button secondary-button--compact semantic-action semantic-action--disable"
                     type="button"
-                    aria-label={t("settings.sources.blockAria", { source: record.display })}
+                    aria-label={t("settings.sources.blockAria", { source: formatPlaceholderPath(record.display) })}
                     onClick={() => setConfirm({ kind: "block", record })}
                   >
                     {t("settings.sources.block")}
@@ -141,7 +143,7 @@ export function SourcesSection() {
                   type="button"
                   aria-label={t(
                     record.decision === "trust" ? "settings.sources.revokeAria" : "settings.sources.unblockAria",
-                    { source: record.display },
+                    { source: formatPlaceholderPath(record.display) },
                   )}
                   onClick={() => setConfirm({ kind: "revoke", record })}
                 >
@@ -170,10 +172,10 @@ function ConfirmDialog(props: { confirm: Confirm; busy: boolean; onCancel: () =>
   const { kind, record } = props.confirm;
   const unblock = kind === "revoke" && record.decision === "block";
   const title = kind === "block"
-    ? t("settings.sources.confirmBlock.title", { source: record.display })
+    ? t("settings.sources.confirmBlock.title", { source: formatPlaceholderPath(record.display) })
     : unblock
-      ? t("settings.sources.confirmUnblock.title", { source: record.display })
-      : t("settings.sources.confirmRevoke.title", { source: record.display });
+      ? t("settings.sources.confirmUnblock.title", { source: formatPlaceholderPath(record.display) })
+      : t("settings.sources.confirmRevoke.title", { source: formatPlaceholderPath(record.display) });
   const description = kind === "block"
     ? t("settings.sources.confirmBlock.description")
     : unblock
@@ -236,7 +238,7 @@ function BlockUrlDialog({ onClose }: { onClose: () => void }) {
       } else {
         unwrap(await commands.blockSourceUrl(url.trim(), scope));
         const option = info.scopes.find((entry) => entry.scope === scope);
-        notify({ tone: "success", message: t("settings.sources.blockedDone", { source: option?.display ?? info.display }) });
+        notify({ tone: "success", message: t("settings.sources.blockedDone", { source: formatPlaceholderPath(option?.display ?? info.display) }) });
         void invalidate();
         onClose();
       }
@@ -305,7 +307,7 @@ function BlockUrlDialog({ onClose }: { onClose: () => void }) {
                 />
                 <span className="trust-dialog__choice-copy">
                   <span>{t(SCOPE_LABELS[option.scope])}</span>
-                  <code>{option.display}</code>
+                  <code><PlaceholderPath path={option.display} focusable={false} /></code>
                 </span>
               </label>
             ))}

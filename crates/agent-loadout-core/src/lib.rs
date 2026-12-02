@@ -23,6 +23,7 @@ pub mod mcp_source;
 pub mod migrate;
 pub mod model;
 pub mod paths;
+pub mod process;
 pub mod remote;
 pub mod scan;
 pub mod secrets;

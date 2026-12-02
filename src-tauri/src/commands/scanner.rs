@@ -182,7 +182,7 @@ pub struct ExternalScannerStatus {
     pub version_tested: bool,
     pub enabled: bool,
     /// Seconds one scan may take (`[skillspector] timeout_secs`, default
-    /// 120).
+    /// 600).
     pub timeout_secs: u32,
     /// A 0.7.0 Snyk Agent Scan install remains (`loadout scanner remove`
     /// deletes it).

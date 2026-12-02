@@ -186,7 +186,7 @@ export function useExternalScan(start: (runId: string) => Promise<CommandResult<
 export type ReviewScan = {
   phase: ScannerPhase;
   scan: ExternalRun;
-  /** The configured run timeout, for "up to N seconds". */
+  /** The configured run timeout, shown as the limit beside the elapsed time. */
   timeoutSecs: number | null;
   /** The version that will run (ready only), named before a result arrives. */
   version: string | null;
@@ -303,6 +303,31 @@ function resultSummary(result: ExternalScanResult): string {
   return t("external.live.result", { scanner: SCANNER_NAMES[result.scanner], summary: parts.filter(Boolean).join(", ") });
 }
 
+/** `mm:ss` for a number of seconds ("01:05", "10:00"). */
+export function formatClock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(whole / 60);
+  return `${String(minutes).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+/** Whole seconds since `running` last turned true, updated each second; 0 while not running. */
+export function useElapsedSeconds(running: boolean): number {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!running) {
+      return;
+    }
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => {
+      clearInterval(timer);
+      // The next run starts again at 00:00.
+      setElapsed(0);
+    };
+  }, [running]);
+  return elapsed;
+}
+
 export type ExternalScanSectionProps = {
   review: ReviewScan;
   /**
@@ -326,6 +351,7 @@ export function ExternalScanSection({ review, actionNote = null, note = t("exter
   const actionFocused = useRef(false);
   const { phase, scan, timeoutSecs, unavailableReason } = review;
   const { result, running, error } = scan;
+  const elapsed = useElapsedSeconds(running);
   const done = !running && (result !== null || error !== null);
   const unavailable = phase === "unavailable" ? notScannedText(unavailableReason) : null;
   const badges =
@@ -398,9 +424,14 @@ export function ExternalScanSection({ review, actionNote = null, note = t("exter
       ) : null}
       {phase === "on" && (running || done) ? <p className="external-scan__detail">{note}</p> : null}
       {running ? (
-        <p className="external-scan__running">
-          {timeoutSecs ? t("external.running", { seconds: timeoutSecs }) : t("external.live.running")}
-        </p>
+        <>
+          <p className="external-scan__running">
+            {timeoutSecs
+              ? t("external.running", { elapsed: formatClock(elapsed), limit: formatClock(timeoutSecs) })
+              : t("external.runningNoLimit", { elapsed: formatClock(elapsed) })}
+          </p>
+          <p className="external-scan__detail">{t("external.runningNote")}</p>
+        </>
       ) : null}
       {!running && error ? <p className="dialog-error">{error}</p> : null}
       {!running && result ? <ExternalScanFindings result={result} /> : null}

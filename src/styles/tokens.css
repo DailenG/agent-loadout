@@ -1111,6 +1111,26 @@ code {
   border: 0;
 }
 
+/* A path outside every known root (#39): a folder icon and `…\name`. */
+.placeholder-path.is-external {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.placeholder-path__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.placeholder-path__icon svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+
 .app-shell {
   --sidebar-width-expanded: 174px;
   --sidebar-width-collapsed: 86px;
@@ -17340,6 +17360,27 @@ button.settings-form-item:disabled {
   margin-left: auto;
 }
 
+/* #45: where each secret of a pasted snippet goes (the Import chooser, with an editable alias). */
+.mcp-paste-secrets {
+  display: grid;
+  gap: 6px;
+}
+
+.mcp-paste-secrets .import-candidate__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.mcp-paste-secret__alias {
+  min-height: 30px;
+  font-size: 0.82rem;
+}
+
+.mcp-paste-secret__placeholder {
+  grid-column: 2 / -1;
+}
+
 .mcp-toml-editor {
   min-height: 260px;
   max-height: 52vh;
@@ -20375,6 +20416,19 @@ button.settings-form-item:disabled {
   font-size: 0.8rem;
 }
 
+/* M60 (#40): "Loadout can now also search skills.sh. Allow it?" above the search. */
+.catalog-new-hosts > div:first-child {
+  display: grid;
+  flex: 1 1 320px;
+  gap: 4px;
+}
+
+.catalog-new-hosts h3 {
+  margin: 0;
+  color: var(--heading);
+  font-size: 0.88rem;
+}
+
 .catalog-search {
   display: grid;
   gap: 6px;
@@ -20712,3 +20766,36 @@ button.settings-form-item:disabled {
   gap: 8px;
 }
 /* end M49, M51 */
+
+/* M60: Settings > Stop managing set apart like a "Danger Zone": the error color (theme tokens, so both
+   themes keep AA; see tokens.contrast.test.ts) for the border, the heading bar and title, and the action
+   buttons, with more space above. Selectors outrank the dark theme's panel, bar and button rules. */
+.settings-group.settings-group--danger {
+  margin-top: 24px;
+}
+
+.settings-group.settings-group--danger > .settings-panel.panel-card {
+  border: 1px solid var(--danger);
+}
+
+.settings-group.settings-group--danger > .settings-group__heading > .settings-group__bar {
+  background: var(--danger);
+  box-shadow: none;
+}
+
+.settings-group.settings-group--danger > .settings-group__heading > .settings-group__title {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.settings-group.settings-group--danger .secondary-button.danger-button {
+  border-color: var(--danger);
+  color: var(--danger-text);
+}
+
+.settings-group.settings-group--danger .secondary-button.danger-button:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+/* end M60 */

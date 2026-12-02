@@ -85,6 +85,28 @@ describe("MigrateWizard", () => {
     expect(transport.calls).not.toContain("applySkilldockMigration");
   });
 
+  it("names items and details outside the home folder without %EXTERNAL% (#39)", async () => {
+    const report: MigrationReport = {
+      ...REPORT,
+      items: [
+        {
+          kind: "skill",
+          name: "%EXTERNAL%/team-skills/notes",
+          status: "skipped",
+          detail: "cannot read %EXTERNAL%/team-skills/notes/SKILL.md: access is denied",
+          code: "io_error",
+          id: null,
+          offers: [],
+        },
+      ],
+    };
+    renderWizard({ planSkilldockMigration: async () => ok(report) });
+    const list = await screen.findByRole("list", { name: "Migration report" });
+    expect(within(list).getByText("…\\team-skills\\notes")).toBeInTheDocument();
+    expect(within(list).getByText(/cannot read …\\team-skills\\notes\\SKILL\.md: access is denied/)).toBeInTheDocument();
+    expect(list.textContent).not.toMatch(/EXTERNAL/);
+  });
+
   it("routes each flagged value and sends the choices with the one migration", async () => {
     const { user, transport } = renderWizard();
     await screen.findByRole("list", { name: "Migration report" });

@@ -82,6 +82,9 @@ pub struct CatalogInfo {
     pub builtin: bool,
     pub official: bool,
     pub attribution: Option<String>,
+    /// Its host may be contacted (approved, or it contacts none): with
+    /// online catalogs on, Browse searches it.
+    pub approved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -89,11 +92,17 @@ pub struct CatalogInfo {
 pub struct CatalogsOverview {
     /// The "Online catalogs" switch of this machine.
     pub online: bool,
-    /// The user answered once (on or off): Browse does not ask again.
+    /// Nothing to ask: the user answered, and no host waits for an answer.
     pub decided: bool,
     /// Hosts the enabled catalogs contact (the sentence before turning
     /// catalogs on).
     pub contacts: Vec<String>,
+    /// While on: contacted hosts the user has not approved and not
+    /// answered "Not now" (Browse asks about them).
+    pub ask: Vec<String>,
+    /// While on: every contacted host not approved (asked about or
+    /// answered "Not now"); not contacted until allowed.
+    pub waiting: Vec<String>,
     pub catalogs: Vec<CatalogInfo>,
 }
 
@@ -262,7 +271,7 @@ pub enum CatalogLink {
     Catalog,
 }
 
-fn info(core: &Core, catalog: &Catalog) -> CatalogInfo {
+fn info(core: &Core, setting: &catalog::OnlineSetting, catalog: &Catalog) -> CatalogInfo {
     CatalogInfo {
         id: catalog.id.clone(),
         kind: catalog.kind.into(),
@@ -273,6 +282,7 @@ fn info(core: &Core, catalog: &Catalog) -> CatalogInfo {
         builtin: catalog.builtin,
         official: catalog.official,
         attribution: catalog.attribution.clone(),
+        approved: catalog::host(catalog).is_none_or(|host| setting.hosts.contains(&host)),
     }
 }
 
@@ -391,18 +401,40 @@ pub fn overview(core: &Core) -> CmdResult<CatalogsOverview> {
     Ok(CatalogsOverview {
         online: setting.on,
         decided: setting.decided(&contacts),
+        ask: setting.to_ask(&contacts),
+        waiting: if setting.on {
+            setting.unapproved(&contacts)
+        } else {
+            Vec::new()
+        },
+        catalogs: catalogs.iter().map(|c| info(core, &setting, c)).collect(),
         contacts,
-        catalogs: catalogs.iter().map(|c| info(core, c)).collect(),
     })
 }
 
-/// The switch; turning it on records the hosts named in the question
+/// The switch; turning it on approves the hosts named in the question
 /// (the overview's `contacts`), so a new host asks again.
 pub fn set_online(core: &Core, on: bool) -> CmdResult<CatalogsOverview> {
     let store = core.open_store()?;
     let catalogs = catalog::list(read(&store)).map_err(|err| ipc(core, &err))?;
     let contacts = catalog::contacts(&catalogs);
     catalog::set_online(core.fs.as_ref(), &core.home, on, &contacts)?;
+    overview(core)
+}
+
+/// The answer to "Loadout can now also search ...": Allow approves
+/// `hosts`, Not now keeps them unused and stops asking (#40). Only hosts
+/// the enabled catalogs contact are recorded.
+pub fn answer_hosts(core: &Core, hosts: &[String], allow: bool) -> CmdResult<CatalogsOverview> {
+    let store = core.open_store()?;
+    let catalogs = catalog::list(read(&store)).map_err(|err| ipc(core, &err))?;
+    let contacts = catalog::contacts(&catalogs);
+    let hosts: Vec<String> = hosts
+        .iter()
+        .filter(|host| contacts.contains(host))
+        .cloned()
+        .collect();
+    catalog::answer_hosts(core.fs.as_ref(), &core.home, &hosts, allow)?;
     overview(core)
 }
 
@@ -649,6 +681,19 @@ pub async fn set_online_catalogs(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn answer_catalog_hosts(
+    state: tauri::State<'_, AppState>,
+    hosts: Vec<String>,
+    allow: bool,
+) -> CmdResult<CatalogsOverview> {
+    blocking(&state, "answer_catalog_hosts", move |core| {
+        answer_hosts(core, &hosts, allow)
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn add_catalog(
     state: tauri::State<'_, AppState>,
     kind: NewCatalogKind,
@@ -788,7 +833,44 @@ pub async fn open_catalog_link(
 
 #[cfg(test)]
 mod tests {
-    use super::openable;
+    use super::{CatalogsOverview, answer_hosts, openable, overview};
+    use crate::commands::tests::Fx;
+
+    fn approved(seen: &CatalogsOverview, id: &str) -> bool {
+        seen.catalogs.iter().find(|c| c.id == id).unwrap().approved
+    }
+
+    /// #40: a pre-0.9 "on" asks only about skills.sh; Not now stops asking
+    /// but keeps it waiting; Allow approves it. Unknown hosts are ignored.
+    #[test]
+    fn a_pre_0_9_answer_waits_only_for_skills_sh() {
+        let fx = Fx::new();
+        let state = fx.core.home.state_dir();
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::write(
+            state.join("local-settings.toml"),
+            "schema = 1\nonline_catalogs = true\n",
+        )
+        .unwrap();
+
+        let seen = overview(&fx.core).unwrap();
+        assert!(seen.online && !seen.decided);
+        assert_eq!(seen.ask, ["skills.sh"]);
+        assert_eq!(seen.waiting, ["skills.sh"]);
+        assert!(approved(&seen, "mcp-registry") && approved(&seen, "anthropic-skills"));
+        assert!(!approved(&seen, "skills-sh"));
+
+        let later = answer_hosts(&fx.core, &["skills.sh".to_owned()], false).unwrap();
+        assert!(later.decided && later.ask.is_empty());
+        assert_eq!(later.waiting, ["skills.sh"], "Settings still shows it");
+
+        let hosts = ["skills.sh".to_owned(), "evil.example".to_owned()];
+        let allowed = answer_hosts(&fx.core, &hosts, true).unwrap();
+        assert!(allowed.decided && allowed.waiting.is_empty());
+        assert!(approved(&allowed, "skills-sh"));
+        let saved = std::fs::read_to_string(state.join("local-settings.toml")).unwrap();
+        assert!(!saved.contains("evil.example"), "{saved}");
+    }
 
     #[test]
     fn only_plain_https_addresses_reach_the_opener() {

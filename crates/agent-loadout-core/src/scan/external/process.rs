@@ -359,9 +359,14 @@ mod tree {
     use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
 
     use super::{DRAIN_GRACE, POLL};
-
-    /// No console window for the child (the app is a GUI process).
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // No console window for the child (the app is a GUI process). Set
+    // through the wrapper: process-wrap's JobObject replaces any creation
+    // flags set on the `Command` itself, so `hide_window` would be lost.
+    // Always set, also under the CLI (as in 1.0.0): the scanner never
+    // talks to a console (stdin closed, stdout and stderr piped, no
+    // prompts), and the CLI's Ctrl+C handler cancels the run by
+    // terminating the job, so nothing needs the CLI's console.
+    use crate::process::CREATE_NO_WINDOW;
 
     pub struct Running(Box<dyn ChildWrapper>);
 
