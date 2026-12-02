@@ -266,7 +266,7 @@ jobs:
             fi
           done
           "stage/$top/usr/bin/loadout" --version
-          cp LICENSE THIRD_PARTY_NOTICES.md "stage/$top/"
+          cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "stage/$top/"
           mkdir -p out
           tar -C stage -czf "out/$top.tar.gz" "$top"
           cp "$deb" "$bundle/rpm/agent-loadout-${VERSION}-1.x86_64.rpm" "$bundle/appimage/agent-loadout_${VERSION}_amd64.AppImage" out/

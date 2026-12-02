@@ -166,4 +166,4 @@ process are in [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 MIT, see [LICENSE](LICENSE). Portions are derived from SkillDock; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
