@@ -119,7 +119,7 @@ project folder is therefore like running code from it, so:
   you choose to share them.
 
 Clients have their own trust prompts for project servers (Claude Code,
-Codex, Gemini CLI, Cursor); Loadout does not bypass them.
+Codex, Gemini CLI, Grok Build); Loadout does not bypass them.
 
 ## Skills
 
@@ -168,10 +168,11 @@ is never contacted. Trust never skips the scan.
 
 [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) 2.13.7 can
 scan skills as a local second opinion (off by default; Settings >
-Security or `loadout scanner enable`, per machine). Loadout never
-installs or bundles it: it runs `uvx --python 3.13 --from
-skillspector==2.13.7 skillspector` once you prepared it, or a
-`skillspector` you installed on `PATH`.
+Security or `loadout scanner enable`, per machine). Loadout never bundles
+it: it runs `uvx --python 3.13 --from skillspector==2.13.7 skillspector`
+once you prepared it, or a `skillspector` you installed on `PATH`. When
+no uv is on `PATH`, **Set up SkillSpector** (or `loadout scanner setup`)
+installs a private uv for that, described below.
 
 What leaves the machine, exactly: SkillSpector runs on this computer and
 never uploads the skill. Nothing leaves this machine except the names and
@@ -180,8 +181,12 @@ look up known vulnerabilities, when the skill has a dependency manifest
 (requirements.txt, package.json, pyproject.toml or Pipfile). Preparing
 the uvx form once downloads SkillSpector 2.13.7 and its dependencies (a
 few hundred MB) from PyPI, and a Python 3.13 build when uv has none;
-scans themselves never download anything. No account, no token, no
-upload of skill content. Loadout runs it only on skills, never on MCP
+scans themselves never download anything. Set up (when uv is missing)
+also downloads uv 0.13.10 (about 16 MB) from GitHub once, checked against
+SHA-256 values built into Loadout, and keeps it, its cache and the Python
+it downloads inside Loadout's data folder; Remove deletes them. No
+account, no token, no upload of skill content. Loadout runs it only on
+skills, never on MCP
 servers (SkillSpector does not read MCP client configs), and only when
 you turn it on (or pass --external).
 
@@ -207,6 +212,41 @@ How each run is contained:
   something Loadout cannot read is "not scanned" or "not understood",
   never clean, and a partial scan is "not fully scanned". While it is on
   and ready, every install and update must carry its report.
+
+### The private uv (Set up)
+
+Set up downloads uv only when no `uv`/`uvx` is on `PATH`; a uv you
+installed is always used instead and never touched.
+
+- **Hosts.** The uv archive comes from `github.com` (the
+  `astral-sh/uv` release), following redirects one at a time, over
+  https only, and only to `github.com`, `objects.githubusercontent.com`
+  or `release-assets.githubusercontent.com`. Through that uv, Prepare
+  then fetches SkillSpector and its dependencies from PyPI and Python
+  3.13 from python-build-standalone (GitHub releases), as uv does.
+- **Pinned by hash.** The archive's SHA-256 and size, and those of the
+  `uv` and `uvx` inside it, are compiled into Loadout
+  (`uv_pin.rs`, uv 0.13.10), never fetched at install time. A mismatch
+  deletes the download and installs nothing
+  (`scanner_verification_failed`). Only those two files are extracted:
+  any other entry, a link, an absolute path or a `..` path is never
+  written. Before each use Loadout re-hashes them; a changed file makes
+  the private uv read as not installed.
+- **What is written where.** Only `<LOADOUT_HOME>/tools/uv/`:
+  `0.13.10/` (`uv`, `uvx`, `installed.json`), and uv's own `cache/`,
+  `python/`, `python-bin/`, `tool/`, `tool-bin/` and `credentials/`.
+  Every process started through it gets `UV_CACHE_DIR`,
+  `UV_PYTHON_INSTALL_DIR`, `UV_PYTHON_BIN_DIR`, `UV_TOOL_DIR`,
+  `UV_TOOL_BIN_DIR` and `UV_CREDENTIALS_DIR` pointing into that folder,
+  `UV_PYTHON_INSTALL_BIN=0`, `UV_PYTHON_INSTALL_REGISTRY=0` (no Windows
+  registry entries), `UV_NO_CONFIG=1` (no user or project `uv.toml`) and
+  `UV_MANAGED_PYTHON=1` (only the Python it downloads into its own
+  folder), replacing any `UV_*` you set. Nothing is added to `PATH`, the
+  profile or the registry. Your own uv runs with your environment as
+  before.
+- **Reversible.** **Remove** in Settings > Security, or `loadout scanner
+  remove`, deletes `tools/uv/` entirely: uv, its cache, SkillSpector's
+  environment and the Python it downloaded.
 
 SkillSpector's bundled YARA rules partly derive from Neo23x0
 signature-base (Detection Rule License 1.1); Loadout ships none of them.
@@ -251,6 +291,15 @@ and the git your remotes and sources use).
   on (a registry server's update check needs its catalog turned on at the
   same address), carry only your search words, and send no telemetry or
   identifiers besides a `Loadout/<version>` user agent.
+- **Hosts contacted.** The built-in catalogs contact
+  `registry.modelcontextprotocol.io`, `github.com` (the Anthropic skills
+  tap, through git) and `skills.sh` (its public search,
+  `GET https://skills.sh/api/search?q=<words>`, the endpoint the
+  open-source `skills` CLI uses; no account or token). The question before
+  turning online catalogs on, and Settings > Catalogs, name the hosts of
+  the catalogs you have turned on. A skills.sh answer that redirects to
+  another site is refused, and skills.sh is never asked anything for an
+  install: it is the git install of the skill's GitHub repository.
 - **Git installs are git sources.** Skills and plugin servers installed
   from a tap, and skills.sh addresses, are git sources like any other:
   installing, updating and checking them for updates contacts the git host

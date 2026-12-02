@@ -2,16 +2,17 @@
 //! a local second opinion on a skill before it is installed or updated,
 //! or on a library skill on request. Off by default.
 //!
-//! Loadout never installs it. It runs, in this order of preference
-//! ([`detect`]):
+//! It runs, in this order of preference ([`detect`]):
 //!
 //! 1. the pinned uvx form, `uvx --python 3.13 --from skillspector==2.13.7
 //!    skillspector ...` (or `uv tool run ...` when only `uv` is on
 //!    `PATH`), once [`prepare`] downloaded it into uv's cache; scans pass
-//!    uv's `--offline`, so a scan never downloads anything;
+//!    uv's `--offline`, so a scan never downloads anything. The uv is the
+//!    user's own on `PATH`, else the private uv "Set up SkillSpector"
+//!    ([`setup`]) put in Loadout's data folder ([`uv::PrivateUv`]);
 //! 2. a `skillspector` the user installed on `PATH` (any version; one
 //!    that is not [`VERSION`] gets a visible "not tested" note);
-//! 3. uv on `PATH` without the download yet: "needs Prepare".
+//! 3. a uv without the download yet: "needs Prepare".
 //!
 //! **What leaves the machine** ([`DISCLOSURE`]): only the names and
 //! versions of the skill's dependencies, sent to OSV.dev when the skill
@@ -29,6 +30,8 @@
 mod adapter;
 #[cfg(test)]
 mod tests;
+pub mod uv;
+pub mod uv_pin;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -37,7 +40,9 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 pub use adapter::{parse, version_of};
+pub use uv::uv_download;
 
+use super::download::Download;
 use super::process::{self, Drained, Ended, MAX_STDOUT, RunDir, passed};
 use super::{Choice, ExternalReport, NotScanned, Scanner, snyk, text};
 use crate::env::{Env, Os};
@@ -46,6 +51,7 @@ use crate::fs::Fs;
 use crate::local_settings::{LocalSettings, SkillSpectorSettings};
 use crate::paths::LoadoutHome;
 use crate::skills::{SkillFiles, content_hash};
+use uv::PrivateUv;
 
 /// The `scanner` of SkillSpector's findings and reports.
 pub const SCANNER: Scanner = Scanner::SkillSpector;
@@ -158,6 +164,43 @@ pub fn child_env(env: &Env, tmp: &Path) -> Vec<(String, OsString)> {
     vars
 }
 
+/// Where the uv of the uvx form comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UvSource {
+    /// The user's own, on `PATH`.
+    System,
+    /// The one "Set up SkillSpector" put in Loadout's data folder
+    /// ([`uv::PrivateUv`]).
+    Private,
+}
+
+impl UvSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            UvSource::System => "system",
+            UvSource::Private => "private",
+        }
+    }
+}
+
+/// The environment of a process `source`'s uv starts (or a `skillspector`
+/// on `PATH`, `None`): [`child_env`], and for the private uv any `UV_*`
+/// dropped and [`uv::PrivateUv::env`] added. A system uv gets nothing of
+/// the private one's.
+fn run_env(
+    env: &Env,
+    home: &LoadoutHome,
+    tmp: &Path,
+    source: Option<UvSource>,
+) -> Vec<(String, OsString)> {
+    let mut vars = child_env(env, tmp);
+    if source == Some(UvSource::Private) {
+        vars.retain(|(name, _)| !name.to_ascii_uppercase().starts_with("UV_"));
+        vars.extend(uv::env_in(&uv::root(home)));
+    }
+    vars
+}
+
 /// SkillSpector's settings on this machine.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
@@ -229,6 +272,8 @@ pub struct Runtime {
     pub program: PathBuf,
     /// What it reported (the uvx form: [`VERSION`]).
     pub version: String,
+    /// Where the uv comes from (the uvx form only).
+    pub uv: Option<UvSource>,
 }
 
 impl Runtime {
@@ -308,12 +353,14 @@ fn is_uv(program: &Path) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Availability {
     Ready(Runtime),
-    /// uv is on `PATH` (`uv`: `uvx`, or `uv` itself) but the pinned
-    /// SkillSpector is not in its cache: [`prepare`] downloads it.
+    /// A uv (`uvx`, or `uv` itself; the user's on `PATH`, else Loadout's
+    /// private one) but the pinned SkillSpector is not in its cache:
+    /// [`prepare`] downloads it.
     NeedsPrepare {
         uv: PathBuf,
+        source: UvSource,
     },
-    /// Neither uv nor a usable `skillspector` is on `PATH` ([`SETUP`]).
+    /// Neither a uv nor a usable `skillspector` ([`SETUP`]).
     NotAvailable,
 }
 
@@ -353,9 +400,26 @@ fn find_program(env: &Env, name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// `uvx`, else `uv`, on `PATH` (what [`prepare`] runs).
-pub fn find_uv(env: &Env) -> Option<PathBuf> {
+/// `uvx`, else `uv`, on `PATH`.
+fn find_system_uv(env: &Env) -> Option<PathBuf> {
     find_program(env, "uvx").or_else(|| find_program(env, "uv"))
+}
+
+/// The private uv, when installed and verified (one that fails
+/// [`PrivateUv::verify`] is treated as absent).
+fn find_private_uv(env: &Env, home: &LoadoutHome) -> Option<PrivateUv> {
+    PrivateUv::for_env(env, home)
+        .ok()
+        .filter(|private| private.installed() && private.verify().is_ok())
+}
+
+/// The uv [`prepare`] runs: `uvx`, else `uv`, on `PATH`; else the
+/// installed and verified private `uvx`.
+pub fn find_uv(env: &Env, home: &LoadoutHome) -> Option<(PathBuf, UvSource)> {
+    if let Some(uv) = find_system_uv(env) {
+        return Some((uv, UvSource::System));
+    }
+    find_private_uv(env, home).map(|private| (private.uvx(), UvSource::Private))
 }
 
 /// Runs `program args...` once, bounded, in a run folder of its own with
@@ -364,6 +428,7 @@ fn probe(
     env: &Env,
     home: &LoadoutHome,
     program: &Path,
+    source: Option<UvSource>,
     args: &[String],
     timeout: Duration,
 ) -> Result<String, String> {
@@ -373,7 +438,7 @@ fn probe(
         .args(args)
         .current_dir(&run.dir)
         .env_clear()
-        .envs(child_env(env, &run.tmp));
+        .envs(run_env(env, home, &run.tmp, source));
     let executed = process::execute(command, timeout, None, PROBE_STDOUT, None)?;
     match executed.ended {
         Ended::Exited(Some(0)) => Ok(executed
@@ -391,40 +456,72 @@ fn probe(
     }
 }
 
-/// Which SkillSpector runs here ([`Availability`]). No network: the uvx
-/// probe runs with `--offline`. Starts up to two `--version` probes.
+/// A `skillspector` on `PATH` that answers `--version` with a version.
+fn path_runtime(env: &Env, home: &LoadoutHome) -> Option<Runtime> {
+    let program = find_program(env, "skillspector")?;
+    let stdout = probe(
+        env,
+        home,
+        &program,
+        None,
+        &["--version".to_owned()],
+        PROBE_TIMEOUT,
+    )
+    .ok()?;
+    let version = version_of(&stdout)?;
+    Some(Runtime {
+        kind: RuntimeKind::Path,
+        program,
+        version,
+        uv: None,
+    })
+}
+
+/// The uvx form through `uv`, when its `--offline` probe answers.
+fn uvx_runtime(env: &Env, home: &LoadoutHome, uv: &Path, source: UvSource) -> Option<Runtime> {
+    let mut args = uvx_prefix(uv, true);
+    args.push("--version".to_owned());
+    let stdout = probe(env, home, uv, Some(source), &args, PROBE_TIMEOUT).ok()?;
+    Some(Runtime {
+        kind: RuntimeKind::Uvx,
+        program: uv.to_owned(),
+        version: version_of(&stdout).unwrap_or_else(|| VERSION.to_owned()),
+        uv: Some(source),
+    })
+}
+
+/// Which SkillSpector runs here ([`Availability`]). What the user installed
+/// always wins: the uvx form through a uv on `PATH` when it is ready, then
+/// a `skillspector` on `PATH`, then the uvx form through the private uv
+/// when it is ready; else "needs Prepare" (the uv on `PATH`, else the
+/// private one) or not available. No network: the uvx probes run with
+/// `--offline`. Starts up to three `--version` probes.
 pub fn detect(env: &Env, home: &LoadoutHome) -> Availability {
-    let uv = find_uv(env);
-    if let Some(uv) = &uv {
-        let mut args = uvx_prefix(uv, true);
-        args.push("--version".to_owned());
-        if let Ok(stdout) = probe(env, home, uv, &args, PROBE_TIMEOUT) {
-            return Availability::Ready(Runtime {
-                kind: RuntimeKind::Uvx,
-                program: uv.clone(),
-                version: version_of(&stdout).unwrap_or_else(|| VERSION.to_owned()),
-            });
-        }
-    }
-    if let Some(program) = find_program(env, "skillspector")
-        && let Ok(stdout) = probe(
-            env,
-            home,
-            &program,
-            &["--version".to_owned()],
-            PROBE_TIMEOUT,
-        )
-        && let Some(version) = version_of(&stdout)
+    let system = find_system_uv(env);
+    if let Some(uv) = &system
+        && let Some(runtime) = uvx_runtime(env, home, uv, UvSource::System)
     {
-        return Availability::Ready(Runtime {
-            kind: RuntimeKind::Path,
-            program,
-            version,
-        });
+        return Availability::Ready(runtime);
     }
-    match uv {
-        Some(uv) => Availability::NeedsPrepare { uv },
-        None => Availability::NotAvailable,
+    if let Some(runtime) = path_runtime(env, home) {
+        return Availability::Ready(runtime);
+    }
+    let private = find_private_uv(env, home);
+    if let Some(private) = &private
+        && let Some(runtime) = uvx_runtime(env, home, &private.uvx(), UvSource::Private)
+    {
+        return Availability::Ready(runtime);
+    }
+    match (system, private) {
+        (Some(uv), _) => Availability::NeedsPrepare {
+            uv,
+            source: UvSource::System,
+        },
+        (None, Some(private)) => Availability::NeedsPrepare {
+            uv: private.uvx(),
+            source: UvSource::Private,
+        },
+        (None, None) => Availability::NotAvailable,
     }
 }
 
@@ -437,6 +534,14 @@ pub struct Status {
     /// A 0.7.0 Snyk Agent Scan install or its settings remain (`loadout
     /// scanner remove` deletes them).
     pub snyk_installed: bool,
+    /// The version of the private uv [`setup`] installed, when it is
+    /// installed ([`remove_private_uv`] deletes it).
+    pub private_uv: Option<String>,
+    /// `tools/uv/` exists, installed or not (a leftover of a failed or
+    /// tampered install, or uv's cache): [`remove_private_uv`] deletes it.
+    pub private_uv_present: bool,
+    /// [`setup`] can install a private uv on this platform.
+    pub setup_supported: bool,
 }
 
 pub fn status(env: &Env, fs: &dyn Fs, home: &LoadoutHome) -> Result<Status, CoreError> {
@@ -445,11 +550,19 @@ pub fn status(env: &Env, fs: &dyn Fs, home: &LoadoutHome) -> Result<Status, Core
         .snyk_agent_scan
         .is_some();
     let snyk_tool = snyk::Tool::pinned(home).is_ok_and(|tool| tool.installed());
+    let availability = detect(env, home);
+    let private = PrivateUv::for_env(env, home).ok();
     Ok(Status {
-        availability: detect(env, home),
+        availability,
         enabled: settings.enabled,
         timeout: settings.timeout(),
         snyk_installed: snyk_settings || snyk_tool,
+        private_uv: private
+            .as_ref()
+            .filter(|private| private.installed())
+            .map(|private| private.version().to_owned()),
+        private_uv_present: uv::root(home).exists(),
+        setup_supported: private.is_some(),
     })
 }
 
@@ -464,9 +577,10 @@ pub fn required(env: &Env, fs: &dyn Fs, home: &LoadoutHome) -> Result<bool, Core
 
 /// Downloads the pinned SkillSpector into uv's cache: runs `uvx --python
 /// 3.13 --from skillspector==2.13.7 skillspector --version` once (PyPI,
-/// and a Python 3.13 build when uv has none), at most [`PREPARE_TIMEOUT`].
+/// and a Python 3.13 build when uv has none), at most [`PREPARE_TIMEOUT`],
+/// with the uv [`find_uv`] finds (never downloads uv itself).
 /// `progress` gets each line uv prints (one line, control characters
-/// removed). `scanner_unavailable` without uv on `PATH`;
+/// removed). `scanner_unavailable` without a uv;
 /// `scanner_download_failed` when uv fails or takes too long; `canceled`
 /// once `cancel` is set (the process tree is killed).
 pub fn prepare(
@@ -475,12 +589,27 @@ pub fn prepare(
     progress: &mut dyn FnMut(&str),
     cancel: Option<&AtomicBool>,
 ) -> Result<Runtime, CoreError> {
-    let Some(uv) = find_uv(env) else {
+    let Some((uv, source)) = find_uv(env, home) else {
         return Err(CoreError::new(
             ErrorCode::ScannerUnavailable,
-            format!("uv is not on PATH, so there is nothing to prepare. {SETUP}"),
+            format!(
+                "uv is not on PATH, so there is nothing to prepare. {}",
+                setup_text(setup_supported(env, home))
+            ),
         ));
     };
+    prepare_with(env, home, uv, source, progress, cancel)
+}
+
+/// [`prepare`] with `uv` from `source`.
+fn prepare_with(
+    env: &Env,
+    home: &LoadoutHome,
+    uv: PathBuf,
+    source: UvSource,
+    progress: &mut dyn FnMut(&str),
+    cancel: Option<&AtomicBool>,
+) -> Result<Runtime, CoreError> {
     let failed = |why: String| CoreError::new(ErrorCode::ScannerDownloadFailed, why);
     let run = process::stage(home, &SkillFiles::new())
         .map_err(|why| failed(format!("cannot prepare SkillSpector: {why}")))?;
@@ -491,7 +620,7 @@ pub fn prepare(
         .args(&args)
         .current_dir(&run.dir)
         .env_clear()
-        .envs(child_env(env, &run.tmp));
+        .envs(run_env(env, home, &run.tmp, Some(source)));
     let mut on_line = |line: &str| {
         let line = text::clean(line, MAX_PROGRESS_LINE);
         if !line.is_empty() {
@@ -516,6 +645,7 @@ pub fn prepare(
                 kind: RuntimeKind::Uvx,
                 program: uv,
                 version: version_of(&stdout).unwrap_or_else(|| VERSION.to_owned()),
+                uv: Some(source),
             })
         }
         Ended::Exited(code) => {
@@ -543,6 +673,70 @@ pub fn prepare(
     }
 }
 
+/// One step of [`setup`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupStep<'a> {
+    /// The private uv is downloading (`total` its pinned size when the
+    /// server sends none).
+    Download { received: u64, total: u64 },
+    /// A line uv printed while preparing (as [`prepare`]'s).
+    Prepare { line: &'a str },
+}
+
+/// "Set up SkillSpector". No uv on `PATH`: installs the private uv
+/// ([`PrivateUv::install`], [`SetupStep::Download`] steps), then prepares
+/// with it ([`SetupStep::Prepare`] steps). uv on `PATH`: prepares with it
+/// only (never downloads uv). No uv on `PATH` but a ready `skillspector`
+/// there (which [`detect`] prefers to the private uv):
+/// `scanner_unavailable` ("already set up"). No pin for this platform:
+/// `not_supported_on_os`. Does not turn SkillSpector on. The ready
+/// runtime.
+pub fn setup(
+    env: &Env,
+    home: &LoadoutHome,
+    download: &dyn Download,
+    progress: &mut dyn FnMut(SetupStep<'_>),
+    cancel: Option<&AtomicBool>,
+) -> Result<Runtime, CoreError> {
+    if let Some(uv) = find_system_uv(env) {
+        return prepare_with(
+            env,
+            home,
+            uv,
+            UvSource::System,
+            &mut |line| progress(SetupStep::Prepare { line }),
+            cancel,
+        );
+    }
+    if path_runtime(env, home).is_some() {
+        return Err(CoreError::new(
+            ErrorCode::ScannerUnavailable,
+            "SkillSpector is already set up (on PATH)",
+        ));
+    }
+    let private = PrivateUv::for_env(env, home)?;
+    private.install(
+        download,
+        &mut |received, total| progress(SetupStep::Download { received, total }),
+        cancel,
+    )?;
+    prepare_with(
+        env,
+        home,
+        private.uvx(),
+        UvSource::Private,
+        &mut |line| progress(SetupStep::Prepare { line }),
+        cancel,
+    )
+}
+
+/// Deletes the private uv with everything it wrote (`tools/uv`: uv, its
+/// cache with SkillSpector's environment, its Python); `false` when there
+/// was nothing. The SkillSpector switch is left as is.
+pub fn remove_private_uv(home: &LoadoutHome) -> Result<bool, CoreError> {
+    uv::remove_root(&uv::root(home))
+}
+
 /// A ready run, or the `not_scanned` report every skill of the command
 /// gets: `not_available` (nothing on `PATH`) or `not_prepared` (uv without
 /// the download).
@@ -562,14 +756,20 @@ pub fn prepare_run(env: &Env, fs: &dyn Fs, home: &LoadoutHome) -> Result<Runner,
         .timeout();
     match detect(env, home) {
         Availability::Ready(runtime) => Ok(Runner::new(runtime, timeout)),
-        Availability::NeedsPrepare { .. } => Err(ExternalReport::not_scanned(
+        Availability::NeedsPrepare { source, .. } => Err(ExternalReport::not_scanned(
             SCANNER,
             VERSION,
             NotScanned::NotPrepared,
-            Some(format!(
-                "uv is on PATH but SkillSpector {VERSION} is not downloaded yet; prepare it \
-                 first (`loadout scanner prepare`, or Prepare in Settings > Security)"
-            )),
+            Some(match source {
+                UvSource::System => format!(
+                    "uv is on PATH but SkillSpector {VERSION} is not downloaded yet; prepare \
+                     it first (`loadout scanner prepare`, or Prepare in Settings > Security)"
+                ),
+                UvSource::Private => format!(
+                    "SkillSpector {VERSION} is not downloaded yet; set it up first (`loadout \
+                     scanner setup`, or Set up in Settings > Security)"
+                ),
+            }),
         )),
         Availability::NotAvailable => Err(ExternalReport::not_scanned(
             SCANNER,
@@ -609,7 +809,7 @@ impl Runner {
         let hash = content_hash(files);
         let mut report = match process::stage(home, files) {
             // The run folder goes when `run` drops.
-            Ok(run) => self.run(env, &run, cancel),
+            Ok(run) => self.run(env, home, &run, cancel),
             Err(why) => ExternalReport::not_scanned(
                 SCANNER,
                 &self.runtime.version,
@@ -623,7 +823,13 @@ impl Runner {
         report
     }
 
-    fn run(&self, env: &Env, run: &RunDir, cancel: Option<&AtomicBool>) -> ExternalReport {
+    fn run(
+        &self,
+        env: &Env,
+        home: &LoadoutHome,
+        run: &RunDir,
+        cancel: Option<&AtomicBool>,
+    ) -> ExternalReport {
         let version = self.runtime.version.as_str();
         let not_scanned = |reason, detail: Option<String>| {
             ExternalReport::not_scanned(SCANNER, version, reason, detail)
@@ -633,7 +839,7 @@ impl Runner {
             .args(self.runtime.argv(&run.skill))
             .current_dir(&run.dir)
             .env_clear()
-            .envs(child_env(env, &run.tmp));
+            .envs(run_env(env, home, &run.tmp, self.runtime.uv));
         let executed = match process::execute(command, self.timeout, cancel, MAX_STDOUT, None) {
             Ok(executed) => executed,
             Err(why) => return not_scanned(NotScanned::Failed, Some(why)),
@@ -675,13 +881,43 @@ Nothing leaves this machine except the names and versions of the skill's depende
 OSV.dev (api.osv.dev) to look up known vulnerabilities, when the skill has a dependency manifest \
 (requirements.txt, package.json, pyproject.toml or Pipfile). Preparing the uvx form once \
 downloads SkillSpector 2.13.7 and its dependencies (a few hundred MB) from PyPI, and a Python \
-3.13 build when uv has none; scans themselves never download anything. No account, no token, no \
-upload of skill content. Loadout runs it only on skills, never on MCP servers (SkillSpector does \
-not read MCP client configs), and only when you turn it on (or pass --external).";
+3.13 build when uv has none; scans themselves never download anything. Set up (when uv is \
+missing) also downloads uv 0.13.10 (about 16 MB) from GitHub once, checked against SHA-256 values \
+built into Loadout, and keeps it, its cache and the Python it downloads inside Loadout's data \
+folder; Remove deletes them. No account, no token, no upload of skill content. Loadout runs it \
+only on skills, never on MCP servers (SkillSpector does not read MCP client configs), and only \
+when you turn it on (or pass --external).";
+
+/// The manual routes of [`SETUP`] (a macro, so `SETUP` stays a `const`).
+macro_rules! manual_setup {
+    () => {
+        "install uv (https://docs.astral.sh/uv/getting-started/installation/) and run `loadout \
+         scanner prepare` (or Prepare in Settings > Security), or install SkillSpector with \
+         `pipx install skillspector==2.13.7 --python 3.13`. It needs Python 3.12 or 3.13: Python \
+         3.14 and later don't work yet (yara-python has no wheels for them)."
+    };
+}
 
 /// How to get SkillSpector when nothing is found.
-pub const SETUP: &str = "Loadout doesn't install SkillSpector. Either install uv \
-(https://docs.astral.sh/uv/getting-started/installation/) and run `loadout scanner prepare` (or \
-Prepare in Settings > Security), or install SkillSpector yourself with `pipx install \
-skillspector==2.13.7 --python 3.13`. It needs Python 3.12 or 3.13: Python 3.14 and later don't \
-work yet (yara-python has no wheels for them).";
+pub const SETUP: &str = concat!(
+    "Choose Set up in Settings > Security, or run `loadout scanner setup`: when uv is missing, \
+     Loadout downloads its own copy into its data folder (Remove deletes it). Or set it up \
+     yourself: ",
+    manual_setup!()
+);
+
+/// [`SETUP`] where [`setup`] is `supported`; else only its manual routes
+/// ("Set it up yourself: ...").
+pub fn setup_text(supported: bool) -> String {
+    if supported {
+        SETUP.to_owned()
+    } else {
+        concat!("Set it up yourself: ", manual_setup!()).to_owned()
+    }
+}
+
+/// [`setup`] can install a private uv here ([`Status::setup_supported`]):
+/// there is a pin for this platform (in debug builds, the test archive's).
+pub fn setup_supported(env: &Env, home: &LoadoutHome) -> bool {
+    PrivateUv::for_env(env, home).is_ok()
+}

@@ -32,9 +32,12 @@ toml_edit.workspace = true
 ureq.workspace = true
 # Source keys of git URLs (#24).
 url.workspace = true
+# Archive folder remotes, restores, and the private uv's `.zip` (M52).
 zip.workspace = true
-# Only to select zip's deflate backend (miniz_oxide).
+# zip's deflate backend (miniz_oxide), and the private uv's `.tar.gz`.
 flate2.workspace = true
+# The private uv's `.tar.gz` entries (M52).
+tar.workspace = true
 # Optional: `specta::Type` for IPC types the app sends (`agent-loadout-app`,
 # SPEC 4.3). Off for the CLI.
 specta = { workspace = true, optional = true }

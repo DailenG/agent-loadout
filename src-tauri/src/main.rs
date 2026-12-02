@@ -120,6 +120,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::catalogs::open_catalog_link,
             commands::scanner::scanner_status,
             commands::scanner::prepare_scanner,
+            commands::scanner::setup_scanner,
+            commands::scanner::remove_private_uv,
             commands::scanner::set_scanner_enabled,
             commands::scanner::external_scan_review,
             commands::scanner::external_scan_update,

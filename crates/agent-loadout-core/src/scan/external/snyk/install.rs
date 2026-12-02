@@ -2,41 +2,28 @@
 //! into `<LOADOUT_HOME>/tools/snyk-agent-scan/<version>/` (machine-local,
 //! never synced, never on `PATH`), verified against the compiled size and
 //! SHA-256 before it is renamed into place; `installed.json` is written
-//! last, so a scanner counts as installed only after verification.
+//! last, so a scanner counts as installed only after verification. The
+//! download itself is [`crate::scan::external::download`]'s.
 //!
 //! These are real files on purpose (`std::fs`, not [`crate::fs::Fs`]): a
 //! process runs them.
 
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use ureq::tls::{RootCerts, TlsConfig};
 
 use super::SCANNER;
 use super::pin::{self, Asset, MAX_DOWNLOAD};
-use crate::catalog::http::proxy;
-use crate::env::Env;
 use crate::error::{CoreError, ErrorCode};
 use crate::paths::LoadoutHome;
-pub(super) use crate::scan::external::process::hex;
+use crate::scan::external::TOOLS_DIR;
+use crate::scan::external::download::{
+    Download, Hashing, canceled, finish_file, hash_file, io, make_executable,
+};
 
-/// `<LOADOUT_HOME>/<TOOLS_DIR>/snyk-agent-scan/<version>/`.
-pub const TOOLS_DIR: &str = "tools";
 /// Written after verification; its absence means "not installed".
 const MARKER: &str = "installed.json";
-/// Hosts a download may be served from: the release page and the two
-/// storage hosts GitHub redirects release assets to.
-pub const DOWNLOAD_HOSTS: &[&str] = &[
-    "github.com",
-    "objects.githubusercontent.com",
-    "release-assets.githubusercontent.com",
-];
-/// Redirects followed (GitHub uses one).
-const MAX_REDIRECTS: usize = 5;
 
 /// What `installed.json` records.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,21 +116,7 @@ impl Tool {
     /// Between this check and the run the file could still change; that
     /// needs the same user, who could also change Loadout itself.
     pub fn verify(&self) -> Result<(), String> {
-        let binary = self.binary();
-        let hashed = std::fs::File::open(&binary).and_then(|mut file| {
-            let mut hasher = Sha256::new();
-            let mut size = 0u64;
-            let mut buf = vec![0u8; 256 * 1024];
-            loop {
-                let n = file.read(&mut buf)?;
-                if n == 0 {
-                    break;
-                }
-                hasher.update(&buf[..n]);
-                size += n as u64;
-            }
-            Ok((size, hex(&hasher.finalize())))
-        });
+        let hashed = hash_file(&self.binary());
         let why = match hashed {
             Ok((size, digest)) if size == self.asset.size && digest == self.asset.sha256 => {
                 return Ok(());
@@ -228,11 +201,7 @@ impl Tool {
     ) -> Result<(), CoreError> {
         let file =
             std::fs::File::create(temp).map_err(|err| io("cannot create file", temp, &err))?;
-        let mut sink = Hashing {
-            inner: std::io::BufWriter::new(file),
-            hasher: Sha256::new(),
-            written: 0,
-        };
+        let mut sink = Hashing::new(std::io::BufWriter::new(file));
         let url = pin::download_url(&self.version, &self.asset.name);
         let size = self.asset.size;
         download.fetch(
@@ -244,24 +213,14 @@ impl Tool {
             },
             cancel,
         )?;
-        sink.inner
-            .flush()
-            .map_err(|err| io("cannot write file", temp, &err))?;
-        let file = sink
-            .inner
-            .into_inner()
-            .map_err(|err| io("cannot write file", temp, err.error()))?;
-        file.sync_all()
-            .map_err(|err| io("cannot write file", temp, &err))?;
-        drop(file);
-        let digest = hex(&sink.hasher.finalize());
-        if sink.written != self.asset.size || digest != self.asset.sha256 {
+        let (written, digest) = finish_file(sink, temp)?;
+        if written != self.asset.size || digest != self.asset.sha256 {
             return Err(CoreError::new(
                 ErrorCode::ScannerVerificationFailed,
                 format!(
                     "the download of {} is not the pinned build (expected {} bytes with SHA-256 {}, \
                      got {} bytes with SHA-256 {digest}); nothing was installed",
-                    self.asset.name, self.asset.size, self.asset.sha256, sink.written
+                    self.asset.name, self.asset.size, self.asset.sha256, written
                 ),
             ));
         }
@@ -295,240 +254,4 @@ impl Tool {
 /// `<LOADOUT_HOME>/tools/snyk-agent-scan`.
 pub(super) fn tool_root(home: &LoadoutHome) -> PathBuf {
     home.path.join(TOOLS_DIR).join(SCANNER.as_str())
-}
-
-fn io(what: &str, path: &Path, err: &std::io::Error) -> CoreError {
-    CoreError::new(ErrorCode::IoError, format!("{what}: {err}")).with_path(path)
-}
-
-#[cfg(unix)]
-fn make_executable(path: &Path) -> Result<(), CoreError> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
-        .map_err(|err| io("cannot make the scanner executable", path, &err))
-}
-
-#[cfg(not(unix))]
-fn make_executable(_path: &Path) -> Result<(), CoreError> {
-    Ok(())
-}
-
-/// Counts and hashes what is written.
-struct Hashing<W: Write> {
-    inner: W,
-    hasher: Sha256,
-    written: u64,
-}
-
-impl<W: Write> Write for Hashing<W> {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let n = self.inner.write(buf)?;
-        self.hasher.update(&buf[..n]);
-        self.written += n as u64;
-        Ok(n)
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.inner.flush()
-    }
-}
-
-/// Fetches one URL into `out`, at most `max` bytes, reporting
-/// `(received, total)` (`total` 0 when unknown) and stopping with
-/// `canceled` once `cancel` is set. Other errors are
-/// `scanner_download_failed`.
-pub trait Download: Send + Sync {
-    fn fetch(
-        &self,
-        url: &str,
-        out: &mut dyn Write,
-        max: u64,
-        progress: &mut dyn FnMut(u64, u64),
-        cancel: Option<&AtomicBool>,
-    ) -> Result<u64, CoreError>;
-}
-
-/// [`Download`] over `ureq` (rustls, the platform's certificate verifier),
-/// with the proxy from the injected [`Env`] (`HTTPS_PROXY`, then
-/// `ALL_PROXY`; a SOCKS or unusable proxy is an error, never a direct
-/// connection). https only; redirects are followed here, one at a time,
-/// and only to [`DOWNLOAD_HOSTS`].
-pub struct UreqDownload {
-    agent: ureq::Agent,
-    problem: Option<String>,
-}
-
-impl std::fmt::Debug for UreqDownload {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("UreqDownload").finish_non_exhaustive()
-    }
-}
-
-impl UreqDownload {
-    pub fn new(env: &Env) -> Self {
-        let (proxy, problem) = match proxy(
-            env,
-            &["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"],
-        ) {
-            Ok(proxy) => (proxy, None),
-            Err(why) => (None, Some(why)),
-        };
-        let agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .https_only(true)
-            .max_redirects(0)
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .timeout_global(Some(Duration::from_secs(15 * 60)))
-            .user_agent(format!("Loadout/{}", env!("CARGO_PKG_VERSION")))
-            .proxy(proxy)
-            .tls_config(
-                TlsConfig::builder()
-                    .root_certs(RootCerts::PlatformVerifier)
-                    .build(),
-            )
-            .build()
-            .new_agent();
-        Self { agent, problem }
-    }
-}
-
-fn failed(url: &str, why: impl std::fmt::Display) -> CoreError {
-    CoreError::new(
-        ErrorCode::ScannerDownloadFailed,
-        format!(
-            "the scanner could not be downloaded from {}: {why}",
-            crate::catalog::http::host_of(url)
-        ),
-    )
-}
-
-/// Refuses an address that is not https on one of [`DOWNLOAD_HOSTS`]
-/// (default port).
-pub fn check_download_url(url: &str) -> Result<url::Url, CoreError> {
-    let parsed = url::Url::parse(url).map_err(|_| failed(url, "the address does not parse"))?;
-    let allowed = parsed.scheme() == "https"
-        && parsed.port().is_none()
-        && parsed.username().is_empty()
-        && parsed.password().is_none()
-        && parsed
-            .host_str()
-            .is_some_and(|host| DOWNLOAD_HOSTS.contains(&host));
-    if !allowed {
-        return Err(failed(
-            url,
-            "it redirected to an address Loadout does not download from",
-        ));
-    }
-    Ok(parsed)
-}
-
-impl Download for UreqDownload {
-    fn fetch(
-        &self,
-        url: &str,
-        out: &mut dyn Write,
-        max: u64,
-        progress: &mut dyn FnMut(u64, u64),
-        cancel: Option<&AtomicBool>,
-    ) -> Result<u64, CoreError> {
-        if let Some(why) = &self.problem {
-            return Err(failed(url, why));
-        }
-        let mut current = check_download_url(url)?;
-        for _ in 0..=MAX_REDIRECTS {
-            let response = self
-                .agent
-                .get(current.as_str())
-                .call()
-                .map_err(|err| match err {
-                    ureq::Error::Timeout(_) => failed(url, "it did not answer in time"),
-                    ureq::Error::HostNotFound => failed(url, "the host was not found"),
-                    ureq::Error::ConnectionFailed => failed(url, "the connection failed"),
-                    other => failed(url, other),
-                })?;
-            let status = response.status().as_u16();
-            if matches!(status, 301 | 302 | 303 | 307 | 308) {
-                let location = response
-                    .headers()
-                    .get("location")
-                    .and_then(|value| value.to_str().ok())
-                    .ok_or_else(|| failed(url, "a redirect without a location"))?;
-                let next = current
-                    .join(location)
-                    .map_err(|_| failed(url, "a redirect that does not parse"))?;
-                current = check_download_url(next.as_str())?;
-                continue;
-            }
-            if status != 200 {
-                return Err(failed(url, format!("HTTP status {status}")));
-            }
-            let total = response
-                .headers()
-                .get("content-length")
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.trim().parse::<u64>().ok())
-                .unwrap_or(0);
-            if total > max {
-                return Err(failed(url, "the file is larger than expected"));
-            }
-            let mut reader = response.into_body().into_reader();
-            return copy(&mut reader, out, max, total, progress, cancel).map_err(|err| {
-                if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
-                    canceled()
-                } else if err.kind() == std::io::ErrorKind::FileTooLarge {
-                    failed(url, "the file is larger than expected")
-                } else {
-                    failed(url, err)
-                }
-            });
-        }
-        Err(failed(url, "too many redirects"))
-    }
-}
-
-/// `canceled`: the user stopped the install.
-pub(super) fn canceled() -> CoreError {
-    CoreError::new(
-        ErrorCode::Canceled,
-        "the scanner install was canceled; nothing was installed",
-    )
-}
-
-/// Copies `reader` into `out`, at most `max` bytes (`FileTooLarge` past
-/// it), reporting progress about every 256 KiB; `Interrupted` once
-/// `cancel` is set.
-pub fn copy(
-    reader: &mut dyn Read,
-    out: &mut dyn Write,
-    max: u64,
-    total: u64,
-    progress: &mut dyn FnMut(u64, u64),
-    cancel: Option<&AtomicBool>,
-) -> std::io::Result<u64> {
-    const STEP: u64 = 256 * 1024;
-    let mut buf = vec![0u8; 64 * 1024];
-    let mut received = 0u64;
-    let mut reported = 0u64;
-    progress(0, total);
-    loop {
-        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
-            return Err(std::io::Error::from(std::io::ErrorKind::Interrupted));
-        }
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        received += n as u64;
-        if received > max {
-            return Err(std::io::Error::from(std::io::ErrorKind::FileTooLarge));
-        }
-        out.write_all(&buf[..n])?;
-        if received - reported >= STEP {
-            reported = received;
-            progress(received, total);
-        }
-    }
-    progress(received, total);
-    Ok(received)
 }

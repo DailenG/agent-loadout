@@ -28,6 +28,11 @@ pub const TEST_KEYRING_ENV_VAR: &str = "LOADOUT_TEST_KEYRING";
 /// path (its size and SHA-256 become the pin) instead of the pinned
 /// Snyk Agent Scan build; release builds ignore it.
 pub const TEST_AGENT_SCAN_ENV_VAR: &str = "LOADOUT_TEST_AGENT_SCAN";
+/// Debug builds of core use the archive at this absolute path as
+/// SkillSpector's private uv (its pin read from `<archive>.pin.json`
+/// beside it, the archive served by `skillspector::uv_download` instead
+/// of GitHub); release builds ignore it.
+pub const TEST_UV_ARCHIVE_ENV_VAR: &str = "LOADOUT_TEST_UV_ARCHIVE";
 /// Variable names `loadout exec` stage 1 hands to stage 2 under `op run`.
 pub const EXEC_ENV_VAR: &str = "LOADOUT_EXEC_ENV";
 /// Prefix of every message `loadout exec` writes (stderr only).

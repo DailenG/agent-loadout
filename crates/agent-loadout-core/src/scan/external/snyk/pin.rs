@@ -102,7 +102,7 @@ impl Asset {
         use sha2::{Digest, Sha256};
         Self {
             name: name.to_owned(),
-            sha256: super::install::hex(&Sha256::digest(bytes)),
+            sha256: crate::scan::external::process::hex(&Sha256::digest(bytes)),
             size: bytes.len() as u64,
         }
     }

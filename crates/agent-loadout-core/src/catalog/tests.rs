@@ -46,7 +46,11 @@ impl Http for Recorded {
             .find(|(part, ..)| url.contains(part))
             .cloned()
             .unwrap_or(("", 404, b"{}".to_vec()));
-        Ok(HttpResponse { status, body })
+        Ok(HttpResponse {
+            status,
+            body,
+            url: None,
+        })
     }
 }
 
@@ -421,8 +425,13 @@ fn contacts_name_the_hosts_of_enabled_catalogs_only() {
     let mut catalogs: Vec<Catalog> = builtins().into_iter().collect();
     assert_eq!(
         contacts(&catalogs),
-        ["registry.modelcontextprotocol.io", "github.com"]
+        [
+            "registry.modelcontextprotocol.io",
+            "github.com",
+            "skills.sh"
+        ]
     );
     catalogs[0].enabled = false;
+    catalogs[2].enabled = false;
     assert_eq!(contacts(&catalogs), ["github.com"]);
 }

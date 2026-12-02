@@ -12,6 +12,7 @@
 //! as a built-in one ([`gate`]); a run that did not happen or whose output
 //! was not understood never blocks and is never shown as clean.
 
+pub mod download;
 mod process;
 pub mod skillspector;
 pub mod snyk;
@@ -23,6 +24,11 @@ pub use process::RUNS_DIR;
 
 use super::{Finding, Severity, Verdict};
 use crate::error::{CoreError, ErrorCode};
+
+/// `<LOADOUT_HOME>/<TOOLS_DIR>/`: tools Loadout downloaded (machine-local,
+/// never synced, never on `PATH`): `snyk-agent-scan/` (0.7.0) and
+/// SkillSpector's private `uv/`.
+pub const TOOLS_DIR: &str = "tools";
 
 /// Which external scanner made a report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

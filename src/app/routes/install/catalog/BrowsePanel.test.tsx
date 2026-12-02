@@ -31,7 +31,6 @@ function page(catalog: string, fields: Partial<CatalogResults> = {}): CatalogRes
     error: null,
     entries: [],
     nextCursor: null,
-    link: null,
     attribution: null,
     ...fields,
   };
@@ -75,7 +74,7 @@ describe("BrowsePanel", () => {
     const { transport } = renderBrowse();
     expect(await screen.findByRole("heading", { name: "Turn on online catalogs?" })).toBeInTheDocument();
     expect(
-      screen.getByText(/Loadout will contact registry\.modelcontextprotocol\.io, github\.com, only when you/),
+      screen.getByText(/Loadout will contact registry\.modelcontextprotocol\.io, github\.com, skills\.sh, only when you/),
     ).toBeInTheDocument();
     expect(screen.getByText(/installing also contacts the entry's own repository or package registry/)).toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).toBeNull();
@@ -84,19 +83,24 @@ describe("BrowsePanel", () => {
     }
   });
 
-  it("searches each enabled catalog on its own after the opt-in, never the link-only one", async () => {
+  it("searches each enabled catalog on its own after the opt-in", async () => {
     const { user, transport } = renderBrowse();
     await user.click(await screen.findByRole("button", { name: "Turn on online catalogs" }));
     await waitFor(() => expect(invoked(transport, "setOnlineCatalogs")).toEqual([[true]]));
     // The answer's button is gone: focus moves to the search field.
     expect(await screen.findByRole("searchbox", { name: "Search catalogs" })).toHaveFocus();
     await waitFor(() =>
-      expect(invoked(transport, "searchCatalog").map((args) => args[0]).sort()).toEqual(["anthropic-skills", "mcp-registry"]),
+      expect(invoked(transport, "searchCatalog").map((args) => args[0]).sort()).toEqual([
+        "anthropic-skills",
+        "mcp-registry",
+        "skills-sh",
+      ]),
     );
-    // An empty search lists the tap; the registry needs 3 characters.
+    // An empty search lists the tap; the registry and skills.sh need a few characters.
     expect(
-      within(section("Official MCP Registry")).getByText("Type at least 3 characters to search this registry."),
+      within(section("Official MCP Registry")).getByText("Type a few more characters to search Official MCP Registry."),
     ).toBeInTheDocument();
+    expect(within(section("skills.sh")).getByText("Type a few more characters to search skills.sh.")).toBeInTheDocument();
     expect(await within(section("Anthropic skills")).findByText("6 results")).toBeInTheDocument();
   });
 
@@ -111,7 +115,7 @@ describe("BrowsePanel", () => {
     ).toBeInTheDocument();
     // As the core: a registry checks the query length first, online or not.
     expect(
-      within(section("Official MCP Registry")).getByText("Type at least 3 characters to search this registry."),
+      within(section("Official MCP Registry")).getByText("Type a few more characters to search Official MCP Registry."),
     ).toBeInTheDocument();
     await search(user, "weather");
     expect(
@@ -167,7 +171,6 @@ describe("BrowsePanel", () => {
                   error: null,
                   entries: [],
                   nextCursor: null,
-                  link: null,
                   attribution: null,
                 } satisfies CatalogResults,
               },
@@ -297,9 +300,42 @@ describe("BrowsePanel", () => {
     expect(transport.calls).not.toContain("reviewCatalogSkill");
   });
 
-  it("links out to skills.sh and reviews a pasted skills.sh address as a git skill", async () => {
+  it("lists skills.sh results with installs and hands one to the skill review with provenance", async () => {
     const { user, transport } = renderBrowse({ online: true, decided: true });
-    const card = await screen.findByRole("region", { name: "skills.sh" });
+    await screen.findByRole("searchbox");
+    await search(user, "pdf");
+    const results = section("skills.sh");
+    const card = await within(results).findByRole("listitem", { name: "pdf-forms" });
+    expect(within(card).getByText(/Publisher: acme\/tools/)).toBeInTheDocument();
+    expect(within(card).getByText(/1\.2k installs/)).toBeInTheDocument();
+    const first = within(results).getAllByRole("listitem")[0];
+    expect(within(first).getByText(/241k installs/)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Open on skills.sh: pdf-forms (acme/tools)" }));
+    expect(invoked(transport, "openCatalogLink")).toEqual([["skills-sh", "acme/tools/pdf-forms", "website"]]);
+    expect(within(results).queryByText("Can't be installed")).toBeNull();
+    await user.click(within(card).getByRole("button", { name: "Details of pdf-forms" }));
+    const detail = await screen.findByRole("article", { name: "pdf-forms" });
+    expect(within(detail).getByText("1,234")).toBeInTheDocument();
+    await user.click(within(detail).getByRole("button", { name: "Review skill" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(invoked(transport, "reviewCatalogSkill")).toEqual([["skills-sh", "acme/tools/pdf-forms", null]]);
+  });
+
+  it("shows a skills.sh skill from a website as not installable", async () => {
+    const { user, transport } = renderBrowse({ online: true, decided: true });
+    await screen.findByRole("searchbox");
+    await search(user, "mintlify");
+    const card = await within(section("skills.sh")).findByRole("listitem", { name: "mintlify" });
+    expect(within(card).getByText("Can't be installed")).toBeInTheDocument();
+    const detail = await openDetails(user, "mintlify");
+    expect(within(detail).getByText(/comes from a website, not a GitHub repository/)).toBeInTheDocument();
+    expect(within(detail).queryByRole("button", { name: /^Review/ })).toBeNull();
+    expect(transport.calls).not.toContain("reviewCatalogSkill");
+  });
+
+  it("reviews a pasted skills.sh address as a git skill", async () => {
+    const { user, transport } = renderBrowse({ online: true, decided: true });
+    const card = await screen.findByRole("region", { name: "Install from a skills.sh address" });
     await user.click(within(card).getByRole("button", { name: "Open skills.sh" }));
     expect(invoked(transport, "openCatalogLink")).toEqual([["skills-sh", null, "catalog"]]);
     const field = within(card).getByRole("textbox", { name: "skills.sh skill address" });
@@ -315,7 +351,7 @@ describe("BrowsePanel", () => {
 
   it("doesn't offer the skills.sh paste while online catalogs are off", async () => {
     const { user, transport } = renderBrowse({ online: false, decided: true });
-    const card = await screen.findByRole("region", { name: "skills.sh" });
+    const card = await screen.findByRole("region", { name: "Install from a skills.sh address" });
     expect(within(card).queryByRole("button", { name: "Review skill" })).toBeNull();
     expect(within(card).queryByRole("textbox")).toBeNull();
     expect(within(card).getByText(/online catalogs need to be on/)).toBeInTheDocument();
@@ -375,7 +411,7 @@ describe("BrowsePanel", () => {
   it("drops a skills.sh review that finishes after the user opened an entry", async () => {
     const pending = deferred<CommandResult<typeof MOCK_SKILL_REVIEW>>();
     const { user, transport } = renderBrowse({ online: true, decided: true }, { reviewGitSkill: () => pending.promise });
-    const card = await screen.findByRole("region", { name: "skills.sh" });
+    const card = await screen.findByRole("region", { name: "Install from a skills.sh address" });
     await user.type(within(card).getByRole("textbox", { name: "skills.sh skill address" }), "https://skills.sh/anthropics/skills/pdf");
     await user.click(within(card).getByRole("button", { name: "Review skill" }));
     await openDetails(user, "pdf");
@@ -476,6 +512,38 @@ describe("BrowsePanel", () => {
     );
     // The retry failed too: the saved results stay, labeled with their age.
     expect(await within(team).findByText(/^Stale: 1 result saved 1 day ago/)).toBeInTheDocument();
+  });
+
+  it("tries skills.sh again by searching again, keeping the saved results while it still fails", async () => {
+    const { user, transport } = renderBrowse({
+      online: true,
+      decided: true,
+      behavior: { "skills-sh": { kind: "stale", ageSecs: 26 * 3_600, message: "could not resolve host skills.sh" } },
+    });
+    await screen.findByRole("searchbox");
+    await search(user, "pdf");
+    const results = section("skills.sh");
+    expect(await within(results).findByText(/^Stale: 3 results saved 1 day ago/)).toBeInTheDocument();
+    await user.click(within(results).getByRole("button", { name: "Search skills.sh again" }));
+    await waitFor(() =>
+      expect(invoked(transport, "searchCatalog").filter((args) => args[0] === "skills-sh" && args[1] === "pdf")).toHaveLength(2),
+    );
+    // Nothing dropped: no refresh, and the saved results stay, labeled with their age.
+    expect(transport.calls).not.toContain("refreshCatalog");
+    expect(await within(results).findByText(/^Stale: 3 results saved 1 day ago/)).toBeInTheDocument();
+    expect(within(results).getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("names the publisher on the buttons of same-named results", async () => {
+    const { user } = renderBrowse({ online: true, decided: true });
+    await screen.findByRole("searchbox");
+    await search(user, "pdf");
+    const results = section("skills.sh");
+    expect(await within(results).findByRole("button", { name: "Details of pdf (anthropics/skills)" })).toBeInTheDocument();
+    expect(within(results).getByRole("button", { name: "Details of pdf (openai/skills)" })).toBeInTheDocument();
+    expect(within(results).getByRole("button", { name: "Open on skills.sh: pdf (openai/skills)" })).toBeInTheDocument();
+    // A unique name keeps the short label.
+    expect(within(results).getByRole("button", { name: "Details of pdf-forms" })).toBeInTheDocument();
   });
 
   it("opens only https links", async () => {

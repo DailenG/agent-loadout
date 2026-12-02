@@ -1746,14 +1746,15 @@ const messages = {
   "catalog.search.label": "Search catalogs",
   "catalog.search.placeholder": "weather, pdf, github…",
   "catalog.search.submit": "Search",
-  "catalog.search.hint": "MCP registries need at least 3 characters; Git taps also list everything when the search is empty.",
+  "catalog.search.hint":
+    "MCP registries need at least 3 characters and skills.sh 2; Git taps also list everything when the search is empty.",
   "catalog.noneEnabled": "No catalogs are turned on. Turn some on in Settings > Catalogs.",
   "catalog.kind.server": "MCP server",
   "catalog.kind.skill": "Skill",
   "catalog.kind.plugin": "Plugin",
   "catalog.catalogKind.registry": "MCP registry",
   "catalog.catalogKind.tap": "Git tap",
-  "catalog.catalogKind.link": "Link only",
+  "catalog.catalogKind.skillsSh": "skills.sh search",
   "catalog.age.now": "just now",
   "catalog.age.minute": "1 minute ago",
   "catalog.age.minutes": "{count} minutes ago",
@@ -1772,8 +1773,7 @@ const messages = {
   "catalog.status.off": "Online catalogs are off: {found} saved {age}.",
   "catalog.status.offEmpty": "Online catalogs are off and nothing is saved for this search.",
   "catalog.status.disabled": "Turned off in Settings > Catalogs.",
-  "catalog.status.tooShort": "Type at least 3 characters to search this registry.",
-  "catalog.status.link": "Opens in your browser.",
+  "catalog.status.tooShort": "Type a few more characters to search {catalog}.",
   "catalog.status.offline": "Offline: {catalog} can't be reached.",
   "catalog.status.timedOut": "Timed out: {catalog} took too long to answer.",
   "catalog.status.error": "Couldn't search {catalog}: {error}",
@@ -1794,8 +1794,11 @@ const messages = {
   "catalog.notInstallable": "Can't be installed",
   "catalog.versionShort": "Version {version}",
   "catalog.updated": "Updated {date}",
+  "catalog.installs.one": "1 install",
+  "catalog.installs.many": "{count} installs",
   "catalog.details": "Details",
   "catalog.detailsAria": "Details of {name}",
+  "catalog.detailsAriaFrom": "Details of {name} ({origin})",
   "catalog.publisher": "Publisher: {name}",
   "catalog.publisher.checked": "Publisher: {name} (namespace ownership checked by the registry)",
   "catalog.pin.version": "Pinned to version {version}",
@@ -1822,6 +1825,10 @@ const messages = {
   "catalog.fact.repository": "Repository",
   "catalog.fact.repositoryClaimed": "Repository (claimed by the publisher, not verified)",
   "catalog.fact.website": "Website",
+  "catalog.fact.skillsShPage": "On skills.sh",
+  "catalog.fact.installs": "Installs (as skills.sh counts them)",
+  "catalog.openSkillsShAria": "Open {name} on skills.sh in your browser",
+  "catalog.openOnSkillsShAria": "Open on skills.sh: {name} ({origin})",
   "catalog.open": "Open",
   "catalog.openRepositoryAria": "Open the repository of {name} in your browser",
   "catalog.openWebsiteAria": "Open the website of {name} in your browser",
@@ -1845,8 +1852,10 @@ const messages = {
   "catalog.install.skillNamed": "Review skill {name}",
   "catalog.install.mcp": "Review MCP server",
   "catalog.origin": "From the catalog {catalog}:",
+  "catalog.openOnSkillsSh": "Open on skills.sh",
+  "catalog.skillsSh.pasteTitle": "Install from a skills.sh address",
   "catalog.skillsSh.explain":
-    "skills.sh has no search Loadout can use, so it opens in your browser. Paste a skill's address from there to install it through the usual review.",
+    "Or paste a skill's address from skills.sh to install it through the usual review.",
   "catalog.skillsSh.open": "Open {catalog}",
   "catalog.skillsSh.label": "skills.sh skill address",
   "catalog.skillsSh.review": "Review skill",
@@ -1895,6 +1904,8 @@ const messages = {
     "SkillSpector runs on this computer and never uploads the skill. Nothing leaves this machine except the names and versions of the skill's dependencies, sent to OSV.dev (api.osv.dev) to look up known vulnerabilities, when the skill has a dependency manifest (requirements.txt, package.json, pyproject.toml or Pipfile).",
   "settings.security.download":
     "Preparing the uvx form once downloads SkillSpector {version} and its dependencies (a few hundred MB) from PyPI, and a Python {python} build when uv has none; scans themselves never download anything.",
+  "settings.security.setupDownload":
+    "Set up, when uv is missing, also downloads uv (about 16 MB) from GitHub once, checked against SHA-256 values built into Loadout, and keeps it, its cache and the Python it downloads inside Loadout's data folder; Remove deletes them.",
   "settings.security.noAccount":
     "No account, no token, no upload of skill content. Loadout runs it only on skills, never on MCP servers (SkillSpector does not read MCP client configs), and only when you turn it on (or pass --external).",
   "settings.security.project": "SkillSpector {version} on GitHub",
@@ -1903,23 +1914,67 @@ const messages = {
   "settings.security.status.needsPrepare": "Needs Prepare",
   "settings.security.status.notAvailable": "Not available",
   "settings.security.status.uvx": "SkillSpector {version} runs through uvx with Python {python}.",
+  "settings.security.status.private":
+    "Ready through uv installed by Loadout: SkillSpector {version} runs with Python {python}, all inside Loadout's data folder.",
   "settings.security.status.path": "SkillSpector {version} on PATH.",
   "settings.security.status.untested":
     "SkillSpector {version} is not tested with this Loadout (tested: {tested}). It runs, but if Loadout can't read its output, the result says \"not understood\" and never counts as clean.",
   "settings.security.status.needsPrepareDetail":
     "uv is on PATH, but SkillSpector {version} isn't downloaded yet. Prepare downloads it once.",
+  "settings.security.status.needsPreparePrivate":
+    "uv installed by Loadout is here, but SkillSpector {version} isn't downloaded yet. Prepare downloads it once.",
   "settings.security.status.notAvailableDetail": "Neither uv nor SkillSpector was found on PATH.",
   "settings.security.status.onNotReady":
     "SkillSpector is on but can't run here yet: reviews say Not scanned, and nothing is blocked, until it's ready.",
   "settings.security.recheck": "Check again",
   "settings.security.checking": "Checking for SkillSpector…",
   "settings.security.setup.title": "Set up SkillSpector",
-  "settings.security.setup.intro": "Loadout never installs SkillSpector or uv itself. Either:",
+  "settings.security.setup.manualTitle": "Or set it up yourself",
+  "settings.security.setup.intro": "Install either one yourself, then choose Check again:",
   "settings.security.setup.uv": "Install uv (Astral's Python tool runner), then choose Check again and Prepare here.",
   "settings.security.setup.uvLink": "How to install uv",
   "settings.security.setup.pipx": "Or install SkillSpector {version} with Python {python} yourself:",
   "settings.security.setup.python":
     "Python 3.14 is not supported yet: SkillSpector's YARA dependency has no build for it. Use Python {python}.",
+  "settings.security.setup.description":
+    "Downloads uv (about 16 MB) from GitHub into Loadout's data folder, then SkillSpector and Python 3.13 (a few hundred MB) from PyPI. Nothing outside Loadout's data folder changes; Remove undoes it.",
+  "settings.security.setup.action": "Set up SkillSpector",
+  "settings.security.setup.cancel": "Cancel setup",
+  "settings.security.setup.starting": "Starting…",
+  "settings.security.setup.downloading": "Downloading uv: {received} of {total} MB",
+  "settings.security.setup.downloadAria": "uv download progress",
+  "settings.security.setup.progressAria": "Setup progress",
+  "settings.security.setup.live": "Setting up SkillSpector.",
+  "settings.security.setup.liveDownload": "Setting up SkillSpector: downloading uv from GitHub.",
+  "settings.security.setup.livePrepare":
+    "Setting up SkillSpector: downloading SkillSpector with uv. This can take several minutes.",
+  "settings.security.setup.done": "SkillSpector {version} is set up. Turn it on when you want it in reviews.",
+  "settings.security.setup.doneOn": "SkillSpector {version} is set up, and it's on.",
+  "settings.security.setup.canceled": "Setup canceled. SkillSpector isn't ready yet.",
+  "settings.security.setup.downloadFailed":
+    "uv or SkillSpector could not be downloaded. Nothing was turned on; check the connection (and any proxy) and try Set up again.",
+  "settings.security.setup.verificationFailed":
+    "The downloaded uv didn't match the build pinned in Loadout, so it was deleted. Nothing was installed.",
+  "settings.security.setup.failed": "Last message: {line}",
+  "settings.security.privateUv.label": "uv installed by Loadout",
+  "settings.security.privateUv.description":
+    "uv {version}, installed by Loadout in its data folder (with its cache and Python)",
+  "settings.security.privateUv.leftover":
+    "Leftover files from uv installed by Loadout, in its data folder (from an unfinished Set up, or uv's cache)",
+  "settings.security.privateUv.remove": "Remove",
+  "settings.security.privateUv.confirmTitle": "Remove uv installed by Loadout?",
+  "settings.security.privateUv.confirmDescription":
+    "Deletes uv {version}, its cache, SkillSpector's environment and the Python it downloaded from Loadout's data folder.",
+  "settings.security.privateUv.confirmLeftover":
+    "Deletes the leftover files of uv installed by Loadout (its cache and any Python it downloaded) from Loadout's data folder.",
+  "settings.security.privateUv.confirmStops": "SkillSpector stops working until you set it up again.",
+  "settings.security.privateUv.confirmOn":
+    "SkillSpector is on: until you set it up again, reviews will read Not scanned.",
+  "settings.security.privateUv.cancel": "Cancel",
+  "settings.security.privateUv.removed": "Removed uv installed by Loadout, with its cache and Python.",
+  "settings.security.privateUv.removedLeftover": "Removed the leftover files of uv installed by Loadout.",
+  "settings.security.privateUv.locked":
+    "uv can't be removed while SkillSpector is being prepared, set up or scanning. Try again once that's done.",
   "settings.security.prepare.label": "Prepare",
   "settings.security.prepare.description":
     "Downloads SkillSpector {version} and its dependencies (a few hundred MB) from PyPI once, with uv, and a Python {python} build if uv has none. It can take several minutes. It doesn't turn SkillSpector on.",
@@ -2097,7 +2152,8 @@ const errorMessages: Record<ErrorCode, string> = {
   folder_on_other_machine: "This server was added from a folder on another machine; it does not run here.",
   catalogs_off: "Online catalogs are off, so nothing was contacted. Turn them on in Settings > Catalogs.",
   catalog_unreachable: "A catalog could not be reached or answered with an error.",
-  scanner_unavailable: "SkillSpector can't be used: it's off, or uv isn't on PATH to prepare it. See Settings > Security.",
+  scanner_unavailable:
+    "SkillSpector can't be used: it's off, or it isn't set up on this computer yet. Turn it on or set it up in Settings > Security (or run loadout scanner status).",
   scanner_download_failed: "SkillSpector could not be downloaded. Nothing was turned on; check the connection and try Prepare again.",
   scanner_verification_failed:
     "The downloaded scanner didn't match the build pinned in Loadout, so it was deleted. Nothing was installed.",

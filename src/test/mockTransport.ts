@@ -53,7 +53,7 @@ export type MockTransportOptions = {
   commands?: Partial<Commands>;
   /** Seeds the catalog mock (M45): online setting, catalogs, how each answers. */
   catalogs?: Partial<CatalogMockState>;
-  /** Seeds the external scanner mock (M50, M51): availability, switch, scan answers, Prepare. */
+  /** Seeds the external scanner mock (M50, M51, M52): availability, switch, scan answers, Prepare, Set up, the private uv. */
   scanner?: Partial<ScannerMockState>;
 };
 
@@ -85,7 +85,7 @@ export const MOCK_DATA_HOME: DataHome = { path: "%LOCALAPPDATA%/Loadout", source
 export const MOCK_CLIENTS: ClientInfo[] = [
   { id: "claude-code", name: "Claude Code", detected: true, supported: true },
   { id: "codex", name: "Codex", detected: true, supported: true },
-  { id: "cursor", name: "Cursor", detected: false, supported: true },
+  { id: "cursor", name: "Grok Build", detected: false, supported: true },
   { id: "claude-desktop", name: "Claude Desktop", detected: false, supported: false },
 ];
 
@@ -172,7 +172,7 @@ export const MOCK_SKILL_CLIENTS: SkillClient[] = [
   { id: "codex", name: "Codex", detected: true, readOnly: null },
   { id: "pi", name: "Pi", detected: false, readOnly: null },
   { id: "copilot", name: "GitHub Copilot", detected: false, readOnly: null },
-  { id: "cursor", name: "Cursor", detected: false, readOnly: null },
+  { id: "cursor", name: "Grok Build", detected: false, readOnly: null },
 ];
 
 export const MOCK_SKILL_LIST: SkillList = {

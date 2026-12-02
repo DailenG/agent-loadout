@@ -60,7 +60,8 @@ enum CatalogCommand {
         state: Option<OnOff>,
     },
     /// Search every enabled catalog (or one). An MCP registry needs at
-    /// least 3 characters; a tap lists everything for an empty query.
+    /// least 3 characters and skills.sh at least 2 (its ids are
+    /// <owner>/<repo>/<skill>); a tap lists everything for an empty query.
     Search {
         query: String,
         /// Search only this catalog.
@@ -76,7 +77,9 @@ enum CatalogCommand {
         #[arg(value_name = "SOURCE/ID")]
         entry: String,
     },
-    /// Drop the cache and fetch again (every enabled catalog, or one).
+    /// Fetch again (every enabled catalog, or one): a tap is indexed again;
+    /// a registry or skills.sh is asked whether it answers and its saved
+    /// results are dropped only then. A failed refresh keeps them.
     Refresh { id: Option<String> },
 }
 
@@ -211,12 +214,13 @@ fn list(ctx: &Context) -> Result<u8, CoreError> {
     let store = ctx.open_store()?;
     let catalogs = catalog::list(store.as_ref().map(|s| s as &dyn StoreRead))?;
     let setting = catalog::online(ctx.fs(), &ctx.home)?;
+    let contacts = catalog::contacts(&catalogs);
     if ctx.json {
         print_json(&json!({
             "schema": JSON_SCHEMA,
             "online": setting.on,
-            "decided": setting.decided,
-            "contacts": catalog::contacts(&catalogs),
+            "decided": setting.decided(&contacts),
+            "contacts": contacts,
             "catalogs": catalogs.iter().map(catalog_json).collect::<Vec<_>>(),
         }));
         return Ok(0);
@@ -257,18 +261,18 @@ fn on_text(on: bool) -> &'static str {
 }
 
 fn online(ctx: &Context, state: Option<OnOff>) -> Result<u8, CoreError> {
-    if let Some(state) = state {
-        catalog::set_online(ctx.fs(), &ctx.home, state == OnOff::On)?;
-    }
-    let setting = catalog::online(ctx.fs(), &ctx.home)?;
     let store = ctx.open_store()?;
     let catalogs = catalog::list(store.as_ref().map(|s| s as &dyn StoreRead))?;
     let contacts = catalog::contacts(&catalogs);
+    if let Some(state) = state {
+        catalog::set_online(ctx.fs(), &ctx.home, state == OnOff::On, &contacts)?;
+    }
+    let setting = catalog::online(ctx.fs(), &ctx.home)?;
     if ctx.json {
         print_json(&json!({
             "schema": JSON_SCHEMA,
             "online": setting.on,
-            "decided": setting.decided,
+            "decided": setting.decided(&contacts),
             "contacts": contacts,
         }));
     } else {
@@ -343,6 +347,7 @@ pub(super) fn entry_json(entry: &CatalogEntry) -> Value {
         "install_mcp": entry.install_mcp,
         "install_skill": entry.install_skill,
         "problem": entry.problem,
+        "installs": entry.installs,
     })
 }
 
@@ -354,7 +359,6 @@ fn results_json(results: &Results) -> Value {
         "age_secs": age_secs(results.age),
         "error": results.error.as_ref().map(error_json),
         "next_cursor": results.next_cursor,
-        "link": results.link,
         "attribution": results.attribution,
         "entries": results.entries.iter().map(entry_json).collect::<Vec<_>>(),
     })
@@ -376,6 +380,20 @@ pub(super) fn plain(text: &str, max: usize) -> String {
     }
 }
 
+/// `1 install`, `950 installs`, `241,954 installs`.
+fn installs_text(count: u64) -> String {
+    let digits = count.to_string();
+    let mut grouped = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    let noun = if count == 1 { "install" } else { "installs" };
+    format!("{grouped} {noun}")
+}
+
 fn print_results(results: &Results) {
     let status = match (results.status, results.age) {
         (ResultStatus::Cached, Some(age)) => format!("cached, {}", age_text(age)),
@@ -388,9 +406,6 @@ fn print_results(results: &Results) {
     println!("== {} ({status})", results.catalog);
     if let Some(attribution) = &results.attribution {
         println!("   {attribution}");
-    }
-    if let Some(link) = &results.link {
-        println!("   Open {link} in a browser; paste a skill's address into `loadout skills add`.");
     }
     if let Some(err) = &results.error {
         println!("   [{}] {}", err.code(), err.message());
@@ -417,9 +432,13 @@ fn print_results(results: &Results) {
             format!(" [{}]", marks.join(", "))
         };
         println!(
-            "  {}  {}{version}{marks}",
+            "  {}  {}{version}{marks}{}",
             plain(&entry.reference(), 120),
-            plain(&entry.name, 60)
+            plain(&entry.name, 60),
+            entry
+                .installs
+                .map(|n| format!(" ({})", installs_text(n)))
+                .unwrap_or_default()
         );
         if let Some(description) = &entry.description {
             println!("      {}", plain(description, 100));
@@ -459,7 +478,6 @@ fn search(
                 ResultStatus::Fresh
                     | ResultStatus::Cached
                     | ResultStatus::Stale
-                    | ResultStatus::Link
                     | ResultStatus::QueryTooShort
                     | ResultStatus::Disabled
             )
@@ -537,6 +555,9 @@ pub(super) fn print_entry(entry: &CatalogEntry) {
             Some(checked) => line("Publisher:", &format!("{} ({checked})", publisher.name)),
             None => line("Publisher:", &publisher.name),
         }
+    }
+    if let Some(installs) = entry.installs {
+        line("Installs:", &installs_text(installs));
     }
     if entry.official {
         line("Official:", "yes (a repository of github.com/anthropics)");
@@ -671,9 +692,6 @@ fn refresh(ctx: &Context, only: Option<&str>) -> Result<u8, CoreError> {
                     err.code(),
                     err.message()
                 ),
-                None if results.status == ResultStatus::Link => {
-                    println!("{}: a link, nothing to fetch", results.catalog)
-                }
                 None => println!(
                     "{}: refreshed ({} entries)",
                     results.catalog,
@@ -691,4 +709,18 @@ pub(super) fn not_here(what: &str) -> CoreError {
         ErrorCode::InvalidValue,
         format!("{what} does not apply to a catalog entry"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::installs_text;
+
+    #[test]
+    fn installs_are_counted_in_full_with_separators() {
+        assert_eq!(installs_text(0), "0 installs");
+        assert_eq!(installs_text(1), "1 install");
+        assert_eq!(installs_text(999), "999 installs");
+        assert_eq!(installs_text(999_950), "999,950 installs");
+        assert_eq!(installs_text(241_954_000), "241,954,000 installs");
+    }
 }

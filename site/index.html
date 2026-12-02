@@ -96,10 +96,10 @@
               <li data-dst="omp"><span class="jack" aria-hidden="true"></span><b>omp</b><span class="chip">Recommended</span><span class="led" aria-hidden="true"></span></li>
               <li data-dst="claude-code"><span class="jack" aria-hidden="true"></span><b>Claude Code</b><span class="led" aria-hidden="true"></span></li>
               <li data-dst="codex"><span class="jack" aria-hidden="true"></span><b>Codex</b><span class="led" aria-hidden="true"></span></li>
-              <li data-dst="cursor"><span class="jack" aria-hidden="true"></span><b>Cursor</b><span class="foreign mono">+1 foreign, untouched</span><span class="led" aria-hidden="true"></span></li>
+              <li data-dst="cursor"><span class="jack" aria-hidden="true"></span><b>Grok Build</b><span class="foreign mono">+1 foreign, untouched</span><span class="led" aria-hidden="true"></span></li>
               <li data-dst="copilot"><span class="jack" aria-hidden="true"></span><b>GitHub Copilot</b><span class="led" aria-hidden="true"></span></li>
               <li data-dst="gemini"><span class="jack" aria-hidden="true"></span><b>Gemini CLI</b><span class="led" aria-hidden="true"></span></li>
-              <li class="jacks__more"><span class="mono">Claude Desktop · Pi · OpenCode · Grok Build · Windsurf · and 27 more</span></li>
+              <li class="jacks__more"><span class="mono">Claude Desktop · Pi · OpenCode · Grok Build TUI · Windsurf · and 27 more</span></li>
             </ul>
           </section>
           <svg class="cables" aria-hidden="true"></svg>
@@ -118,7 +118,7 @@
         <li><b>omp</b><code>~/.omp/agent/mcp.json</code><span class="fmt mono">JSON · mcpServers</span></li>
         <li><b>Claude Code</b><code>~/.claude.json</code><span class="fmt mono">JSON · mcpServers</span></li>
         <li><b>Codex</b><code>~/.codex/config.toml</code><span class="fmt mono">TOML · mcp_servers</span></li>
-        <li><b>Cursor</b><code>~/.cursor/mcp.json</code><span class="fmt mono">JSON · mcpServers</span></li>
+        <li><b>Grok Build</b><code>~/.cursor/mcp.json</code><span class="fmt mono">JSON · mcpServers</span></li>
         <li><b>OpenCode</b><code>~/.config/opencode/opencode.jsonc</code><span class="fmt mono">JSONC · mcp</span></li>
         <li><b>Goose</b><code>~/.config/goose/config.yaml</code><span class="fmt mono">YAML · extensions</span></li>
       </ul>
@@ -206,7 +206,7 @@ $ loadout rollback last</code></pre>
         <li class="mod"><h3>MCP servers from Git or a folder</h3><p>Point Install at a repository or folder. Loadout reads its MCP Registry <code>server.json</code>, MCPB manifest or committed client configs, or treats the repository itself as the server, and proposes drafts you review, edit and enable per client. Commands are pinned to the resolved commit or package version (a package without a version is marked Not pinned), and secrets become references. <code>loadout server add --from &lt;url|path&gt;</code></p></li>
         <li class="mod"><h3>Do you trust this source?</h3><p>The first install, update or save from a source you have not trusted asks: this time only, always (the repository, its owner, or a self-hosted host), or cancel. A force-push or a moved repository makes trust lapse, and an unencrypted <code>http://</code> or <code>git://</code> address is never covered by HTTPS trust. Settings &gt; Sources lists every decision, and a block beats any trust. <code>loadout source ls</code></p></li>
         <li class="mod"><h3>Built-in offline scan</h3><p>Every skill and server draft is scanned on your machine before it is saved: download-and-run commands, credential theft, hidden text and prompt overrides, native binaries, unpinned commands. Dangerous findings block until you choose <b>Install anyway</b>; trusting a source never skips the scan.</p></li>
-        <li class="mod"><h3>A second opinion, on your machine</h3><p>Optionally add NVIDIA SkillSpector in Settings &gt; Security. Loadout never installs it: it runs the pinned 2.13.7 through uv after a one-time Prepare, or the <code>skillspector</code> you installed. Scans are static, local and bounded, with AI provider keys kept out of its environment; only a skill's dependency names and versions go to OSV.dev. It is off until you turn it on; a dangerous verdict needs the same <b>Install anyway</b>, and "not scanned" never blocks. <code>loadout scanner prepare</code></p></li>
+        <li class="mod"><h3>A second opinion, on your machine</h3><p>Optionally add NVIDIA SkillSpector: <b>Set up SkillSpector</b> in Settings &gt; Security gets it in one step. Without uv on your PATH, Loadout downloads a hash-pinned uv into its own data folder, then the pinned 2.13.7 and Python 3.13; nothing outside that folder changes, and <b>Remove</b> undoes it. Your own uv or <code>skillspector</code> works too. Scans are static, local and bounded, with AI provider keys kept out of its environment; only a skill's dependency names and versions go to OSV.dev. It is off until you turn it on; a dangerous verdict needs the same <b>Install anyway</b>, and "not scanned" never blocks. <code>loadout scanner setup</code></p></li>
       </ul>
       <p class="aside">Trust is never implicit: <code>--yes</code> never grants it, and a run without a terminal needs an explicit <code>--trust-source</code>. Details: <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/user-guide.md#source-trust">user guide, Source trust</a> and <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/security.md">docs/security.md</a>.</p>
     </section>
@@ -254,8 +254,8 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
 }</code></pre>
           </article>
           <article class="render">
-            <h3 class="rosetta__h"><span>Cursor</span> <code>~/.cursor/mcp.json</code></h3>
-            <pre tabindex="0" aria-label="Cursor entry"><code>"github": {
+            <h3 class="rosetta__h"><span>Grok Build</span> <code>~/.cursor/mcp.json</code></h3>
+            <pre tabindex="0" aria-label="Grok Build entry"><code>"github": {
   "command": "npx",
   "args": ["-y", "@modelcontextprotocol/server-github"],
   "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": <mark>"${env:GITHUB_PAT}"</mark> }
@@ -293,14 +293,14 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
               <tr><th scope="row">Claude Desktop <span class="mono os">Windows, macOS</span></th><td><code>&lt;AppData&gt;/Claude/claude_desktop_config.json</code></td></tr>
               <tr><th scope="row">Pi</th><td><code>~/.pi/agent/mcp.json</code></td></tr>
               <tr><th scope="row">GitHub Copilot</th><td><code>~/.copilot/mcp-config.json</code></td></tr>
-              <tr><th scope="row">Cursor</th><td><code>~/.cursor/mcp.json</code></td></tr>
+              <tr><th scope="row">Grok Build</th><td><code>~/.cursor/mcp.json</code></td></tr>
             </tbody>
           </table>
         </section>
         <section class="tier" aria-labelledby="tier-supported">
           <header class="tier__head"><h3 id="tier-supported">Supported</h3><p class="mono">Tier C</p></header>
           <ul class="names" role="list">
-            <li>Gemini CLI</li><li>Antigravity</li><li>OpenCode</li><li>Grok Build</li>
+            <li>Gemini CLI</li><li>Antigravity</li><li>OpenCode</li><li>Grok Build TUI</li>
           </ul>
         </section>
         <section class="tier" aria-labelledby="tier-best">

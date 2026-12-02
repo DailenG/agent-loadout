@@ -1,15 +1,20 @@
 //! The optional external scanner, NVIDIA SkillSpector (#30), for
 //! Settings > Security and the install and update reviews: status,
 //! Prepare (the one-time uvx download, with progress events, cancelable),
+//! Set up (M52: with no uv on `PATH`, the pinned uv downloaded into
+//! Loadout's data folder, then Prepare with it) and removing that uv,
 //! the switch, and one run on an install review, an available update or a
 //! library skill. Nothing runs unless the user turned the scanner on.
 //! Details and progress lines are scrubbed of the home folder.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
-use agent_loadout_core::scan::external::skillspector::{self, Availability, RuntimeKind};
+use agent_loadout_core::scan::external::download::Download;
+use agent_loadout_core::scan::external::skillspector::{
+    self, Availability, RuntimeKind, SetupStep, UvSource,
+};
 use agent_loadout_core::scan::external::{ExternalReport, ExternalStatus, NotScanned, Scanner};
 use agent_loadout_core::skills::install::{self, Prepared};
 use agent_loadout_core::skills::{SkillFiles, content_hash, store as skill_store};
@@ -161,6 +166,24 @@ impl From<RuntimeKind> for ScannerRuntime {
     }
 }
 
+/// Where the uv that runs SkillSpector comes from: the user's own (on
+/// `PATH`) or the one Loadout installed in its data folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ScannerUvSource {
+    System,
+    Private,
+}
+
+impl From<UvSource> for ScannerUvSource {
+    fn from(source: UvSource) -> Self {
+        match source {
+            UvSource::System => Self::System,
+            UvSource::Private => Self::Private,
+        }
+    }
+}
+
 /// SkillSpector on this machine.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -184,27 +207,62 @@ pub struct ExternalScannerStatus {
     /// A 0.7.0 Snyk Agent Scan install remains (`loadout scanner remove`
     /// deletes it).
     pub snyk_installed: bool,
+    /// Ready through uvx or needs_prepare: where that uv comes from;
+    /// otherwise none.
+    pub uv_source: Option<ScannerUvSource>,
+    /// The version of the uv Loadout installed in its data folder, if any
+    /// (`remove_private_uv` deletes it).
+    pub private_uv: Option<String>,
+    /// Loadout's uv folder exists, installed or not (a leftover of a failed
+    /// or canceled Set up, or uv's cache): `remove_private_uv` deletes it.
+    pub private_uv_present: bool,
+    /// This platform has a pinned uv, so `setup_scanner` can download it.
+    pub setup_supported: bool,
 }
 
-/// One line of uv's output while `prepare_scanner` runs (control
-/// characters removed, the home folder scrubbed).
+/// Progress of `prepare_scanner` and `setup_scanner`: one line of uv's
+/// output (control characters removed, the home folder scrubbed), or,
+/// while `setup_scanner` downloads uv, the bytes received of `total`
+/// (`line` empty then).
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct ScannerPrepareProgress {
     pub line: String,
+    pub received: Option<u32>,
+    pub total: Option<u32>,
 }
 
-/// Runs in flight (each cancelable, by the caller's run id; Prepare has
-/// none) and the external reports of update reviews, by skill id, until
-/// `update_skill` uses them.
+impl ScannerPrepareProgress {
+    fn line(line: String) -> Self {
+        Self {
+            line,
+            received: None,
+            total: None,
+        }
+    }
+}
+
+/// Runs in flight (each cancelable, by the caller's run id; Prepare and
+/// Set up have none) and the external reports of update reviews, by skill
+/// id, until `update_skill` uses them.
 #[derive(Default)]
 pub(crate) struct ScannerState {
-    /// Runs and the Prepare (id `None`); `preparing` and
-    /// `cancel_pending` change only under this lock.
+    /// Runs and the Prepare or Set up (id `None`); `preparing`,
+    /// `removing` and `cancel_pending` change only under this lock.
     running: Mutex<Vec<(Option<String>, Arc<AtomicBool>)>>,
+    /// The Prepare slot is taken: a Prepare, a Set up or a removal of the
+    /// private uv runs (one at a time).
     preparing: AtomicBool,
-    /// `cancel_external_scan(null)` arrived while no Prepare was
-    /// registered (the GUI's Cancel can beat `prepare_scanner` to the
-    /// backend): the next Prepare is canceled before it starts.
+    /// The private uv is being removed: no scan starts (it could run
+    /// through the uvx being deleted).
+    removing: AtomicBool,
+    /// Held for reading while the status probes SkillSpector (possibly
+    /// through the private uvx), for writing while Remove deletes the
+    /// private uv: a status asked for meanwhile waits for the removal.
+    uv_files: Arc<RwLock<()>>,
+    /// `cancel_external_scan(null)` arrived while no Prepare or Set up was
+    /// registered (the GUI's Cancel can beat `prepare_scanner` or
+    /// `setup_scanner` to the backend): the next one is canceled before it
+    /// starts.
     cancel_pending: AtomicBool,
     /// Bumped each time the scanner is turned off: a run attaches or
     /// remembers its report only if it did not change since the run began.
@@ -218,15 +276,24 @@ impl ScannerState {
     }
 
     /// A cancel flag for one run (`run_id`: the caller's, for a per-run
-    /// cancel), registered until the guard drops.
-    pub(crate) fn start(&self, run_id: Option<String>) -> Running<'_> {
+    /// cancel), registered until the guard drops; `locked` while the
+    /// private uv is being removed.
+    pub(crate) fn start(&self, run_id: Option<String>) -> CmdResult<Running<'_>> {
+        let mut running = self.running();
+        if self.removing.load(Ordering::SeqCst) {
+            return Err(IpcError {
+                code: ErrorCode::Locked,
+                message: "the uv installed by Loadout is being removed; scan again once that ends"
+                    .to_owned(),
+            });
+        }
         let flag = Arc::new(AtomicBool::new(false));
-        self.running().push((run_id, Arc::clone(&flag)));
-        Running { state: self, flag }
+        running.push((run_id, Arc::clone(&flag)));
+        Ok(Running { state: self, flag })
     }
 
-    /// Cancels the run `run_id`, or every run and Prepare with `None`
-    /// (the next Prepare too, when none is registered yet).
+    /// Cancels the run `run_id`, or every run and the Prepare or Set up
+    /// with `None` (the next one too, when none is registered yet).
     pub(crate) fn cancel(&self, run_id: Option<&str>) {
         let running = self.running();
         for (id, flag) in running.iter() {
@@ -239,14 +306,15 @@ impl ScannerState {
         }
     }
 
-    /// The Prepare slot with its cancel flag; `locked` while another
-    /// Prepare runs, `canceled` when a cancel arrived before it.
+    /// The Prepare slot with its cancel flag, for a Prepare or a Set up;
+    /// `locked` while either runs (or the private uv is being removed),
+    /// `canceled` when a cancel arrived before it.
     pub(crate) fn begin_prepare(&self) -> CmdResult<Preparing<'_>> {
         let mut running = self.running();
         if self.preparing.load(Ordering::SeqCst) {
             return Err(IpcError {
                 code: ErrorCode::Locked,
-                message: "SkillSpector is already being prepared".to_owned(),
+                message: "SkillSpector is already being prepared or set up".to_owned(),
             });
         }
         if self.cancel_pending.swap(false, Ordering::SeqCst) {
@@ -259,6 +327,35 @@ impl ScannerState {
         let flag = Arc::new(AtomicBool::new(false));
         running.push((None, Arc::clone(&flag)));
         Ok(Preparing { state: self, flag })
+    }
+
+    /// The Prepare slot for removing the private uv (nothing to cancel; a
+    /// cancel kept for the next Prepare stays kept): `locked` while a
+    /// Prepare or Set up runs, or a scan (which may run through that uv).
+    /// No scan starts until the guard drops.
+    pub(crate) fn begin_remove(&self) -> CmdResult<Removing<'_>> {
+        let running = self.running();
+        if self.preparing.load(Ordering::SeqCst) {
+            return Err(IpcError {
+                code: ErrorCode::Locked,
+                message: "SkillSpector is being prepared or set up; remove its uv once that ends"
+                    .to_owned(),
+            });
+        }
+        if running.iter().any(|(id, _)| id.is_some()) {
+            return Err(IpcError {
+                code: ErrorCode::Locked,
+                message: "a SkillSpector scan is running; remove its uv once it ends".to_owned(),
+            });
+        }
+        self.preparing.store(true, Ordering::SeqCst);
+        self.removing.store(true, Ordering::SeqCst);
+        Ok(Removing { state: self })
+    }
+
+    /// The lock status probes take for reading and Remove for writing.
+    pub(crate) fn uv_files(&self) -> Arc<RwLock<()>> {
+        Arc::clone(&self.uv_files)
     }
 
     /// The current switch-off generation.
@@ -356,6 +453,19 @@ impl Drop for Preparing<'_> {
     }
 }
 
+/// Holds the Prepare slot while the private uv is removed.
+pub(crate) struct Removing<'a> {
+    state: &'a ScannerState,
+}
+
+impl Drop for Removing<'_> {
+    fn drop(&mut self) {
+        let _running = self.state.running();
+        self.state.preparing.store(false, Ordering::SeqCst);
+        self.state.removing.store(false, Ordering::SeqCst);
+    }
+}
+
 fn ipc(core: &Core, err: &CoreError) -> IpcError {
     scrubbed(&core.env, err, None)
 }
@@ -367,18 +477,20 @@ fn u32_of(value: u64) -> u32 {
 pub fn status(core: &Core) -> CmdResult<ExternalScannerStatus> {
     let status = skillspector::status(&core.env, core.fs.as_ref(), &core.home)
         .map_err(|err| ipc(core, &err))?;
-    let (availability, runtime, version) = match &status.availability {
+    let (availability, runtime, version, uv_source) = match &status.availability {
         Availability::Ready(runtime) => (
             ScannerAvailability::Ready,
             Some(runtime.kind.into()),
             Some(runtime.version.clone()),
+            runtime.uv.map(ScannerUvSource::from),
         ),
-        Availability::NeedsPrepare { .. } => (
+        Availability::NeedsPrepare { source, .. } => (
             ScannerAvailability::NeedsPrepare,
             Some(ScannerRuntime::Uvx),
             None,
+            Some((*source).into()),
         ),
-        Availability::NotAvailable => (ScannerAvailability::NotAvailable, None, None),
+        Availability::NotAvailable => (ScannerAvailability::NotAvailable, None, None, None),
     };
     Ok(ExternalScannerStatus {
         scanner: skillspector::SCANNER.into(),
@@ -393,6 +505,10 @@ pub fn status(core: &Core) -> CmdResult<ExternalScannerStatus> {
         enabled: status.enabled,
         timeout_secs: u32_of(status.timeout.as_secs()),
         snyk_installed: status.snyk_installed,
+        uv_source,
+        private_uv: status.private_uv,
+        private_uv_present: status.private_uv_present,
+        setup_supported: status.setup_supported,
     })
 }
 
@@ -412,6 +528,45 @@ pub fn prepare(
         Some(cancel),
     )
     .map_err(|err| ipc(core, &err))?;
+    status(core)
+}
+
+/// Sets SkillSpector up: with no uv on `PATH`, downloads the pinned uv
+/// through `download` into Loadout's data folder (`progress` gets the bytes
+/// received of the total), then prepares with it (`progress` gets each
+/// line uv prints, scrubbed); with uv on `PATH`, prepares only.
+/// `canceled` once `cancel` is set. Does not turn the scanner on.
+pub fn setup(
+    core: &Core,
+    download: &dyn Download,
+    progress: &mut dyn FnMut(ScannerPrepareProgress),
+    cancel: &AtomicBool,
+) -> CmdResult<ExternalScannerStatus> {
+    let env = &core.env;
+    skillspector::setup(
+        env,
+        &core.home,
+        download,
+        &mut |step| {
+            progress(match step {
+                SetupStep::Download { received, total } => ScannerPrepareProgress {
+                    line: String::new(),
+                    received: Some(u32_of(received)),
+                    total: Some(u32_of(total)),
+                },
+                SetupStep::Prepare { line } => ScannerPrepareProgress::line(scrub(env, line, None)),
+            });
+        },
+        Some(cancel),
+    )
+    .map_err(|err| ipc(core, &err))?;
+    status(core)
+}
+
+/// Deletes the uv Loadout installed in its data folder (with its cache,
+/// SkillSpector's environment and Python); the switch is left as is.
+pub fn remove_uv(core: &Core) -> CmdResult<ExternalScannerStatus> {
+    skillspector::remove_private_uv(&core.home).map_err(|err| ipc(core, &err))?;
     status(core)
 }
 
@@ -549,13 +704,18 @@ pub fn scan_library(core: &Core, id: &str, cancel: &AtomicBool) -> CmdResult<Ext
 #[tauri::command]
 #[specta::specta]
 pub async fn scanner_status(state: tauri::State<'_, AppState>) -> CmdResult<ExternalScannerStatus> {
-    blocking(&state, status).await
+    let uv_files = state.scanner.uv_files();
+    blocking(&state, move |core| {
+        let _probe = uv_files.read().unwrap_or_else(PoisonError::into_inner);
+        status(core)
+    })
+    .await
 }
 
-/// Downloads the pinned SkillSpector once (uv on `PATH`), emitting
-/// `ScannerPrepareProgress`; `cancel_external_scan(null)` stops it
-/// (`canceled`). Does not turn the scanner on. A second Prepare while one
-/// runs is `locked`.
+/// Downloads the pinned SkillSpector once (uv on `PATH`, or the uv Loadout
+/// installed), emitting `ScannerPrepareProgress`;
+/// `cancel_external_scan(null)` stops it (`canceled`). Does not turn the
+/// scanner on. `locked` while a Prepare or Set up runs.
 #[tauri::command]
 #[specta::specta]
 pub async fn prepare_scanner(
@@ -568,16 +728,64 @@ pub async fn prepare_scanner(
         prepare(
             core,
             &mut |line| {
-                let _ = ScannerPrepareProgress {
-                    line: line.to_owned(),
-                }
-                .emit(&app);
+                let _ = ScannerPrepareProgress::line(line.to_owned()).emit(&app);
             },
             &flag,
         )
     })
     .await;
     drop(preparing);
+    result
+}
+
+/// Sets SkillSpector up: with no uv on `PATH`, downloads the pinned uv
+/// from GitHub into Loadout's data folder (checked against the SHA-256
+/// values built into Loadout), then prepares with it, emitting
+/// `ScannerPrepareProgress` (`received`/`total` while uv downloads, then
+/// uv's lines). Shares Prepare's slot: `locked` while a Prepare or Set up
+/// runs; `cancel_external_scan(null)` stops it (`canceled`), also before it
+/// starts. Does not turn the scanner on.
+#[tauri::command]
+#[specta::specta]
+pub async fn setup_scanner(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> CmdResult<ExternalScannerStatus> {
+    let preparing = state.scanner.begin_prepare()?;
+    let flag = Arc::clone(&preparing.flag);
+    let result = blocking(&state, move |core| {
+        let download = skillspector::uv_download(&core.env);
+        setup(
+            core,
+            download.as_ref(),
+            &mut |progress| {
+                let _ = progress.emit(&app);
+            },
+            &flag,
+        )
+    })
+    .await;
+    drop(preparing);
+    result
+}
+
+/// Deletes the uv Loadout installed in its data folder, with its cache,
+/// SkillSpector's environment and Python. `locked` while a Prepare or Set
+/// up runs. Leaves the switch as is.
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_private_uv(
+    state: tauri::State<'_, AppState>,
+) -> CmdResult<ExternalScannerStatus> {
+    let removing = state.scanner.begin_remove()?;
+    let uv_files = state.scanner.uv_files();
+    let result = blocking(&state, move |core| {
+        // A status probe running through the private uvx ends first.
+        let _files = uv_files.write().unwrap_or_else(PoisonError::into_inner);
+        remove_uv(core)
+    })
+    .await;
+    drop(removing);
     result
 }
 
@@ -603,7 +811,12 @@ pub async fn set_scanner_enabled(
     state: tauri::State<'_, AppState>,
     enabled: bool,
 ) -> CmdResult<ExternalScannerStatus> {
-    let status = blocking(&state, move |core| set_enabled(core, enabled)).await?;
+    let uv_files = state.scanner.uv_files();
+    let status = blocking(&state, move |core| {
+        let _probe = uv_files.read().unwrap_or_else(PoisonError::into_inner);
+        set_enabled(core, enabled)
+    })
+    .await?;
     if !enabled {
         turned_off(&state);
     }
@@ -624,7 +837,7 @@ pub async fn external_scan_review(
     let since = state.scanner.generation();
     let generation = state.scanner.generation_counter();
     let review = state.review(&token)?;
-    let running = state.scanner.start(Some(run_id));
+    let running = state.scanner.start(Some(run_id))?;
     let flag = Arc::clone(&running.flag);
     let result = blocking(&state, move |core| {
         let mut prepared = review.lock().unwrap_or_else(PoisonError::into_inner);
@@ -651,7 +864,7 @@ pub async fn external_scan_update(
     let _ = latest;
     let since = state.scanner.generation();
     let _ = state.scanner.take_update(&id);
-    let running = state.scanner.start(Some(run_id));
+    let running = state.scanner.start(Some(run_id))?;
     let flag = Arc::clone(&running.flag);
     let key = id.clone();
     let result = blocking(&state, move |core| scan_update(core, &id, &flag)).await;
@@ -671,7 +884,7 @@ pub async fn external_scan_skill(
     id: String,
     run_id: String,
 ) -> CmdResult<ExternalScanResult> {
-    let running = state.scanner.start(Some(run_id));
+    let running = state.scanner.start(Some(run_id))?;
     let flag = Arc::clone(&running.flag);
     let result = blocking(&state, move |core| scan_library(core, &id, &flag)).await;
     drop(running);
@@ -679,7 +892,7 @@ pub async fn external_scan_skill(
 }
 
 /// Cancels the external scan `run_id`; `null` cancels every running scan
-/// and a running Prepare.
+/// and a running Prepare or Set up (the next one, when none runs yet).
 #[tauri::command]
 #[specta::specta]
 pub async fn cancel_external_scan(

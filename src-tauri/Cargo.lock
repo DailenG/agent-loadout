@@ -68,6 +68,7 @@ dependencies = [
  "sha2 0.11.1",
  "similar",
  "specta",
+ "tar",
  "toml 1.2.2+spec-1.1.0",
  "toml_edit 0.25.20+spec-1.1.0",
  "ureq",
@@ -81,10 +82,13 @@ name = "agent-loadout-testkit"
 version = "0.8.0"
 dependencies = [
  "agent-loadout-core",
+ "flate2",
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "tar",
  "tempfile",
+ "zip",
 ]
 
 [[package]]

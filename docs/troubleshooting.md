@@ -155,8 +155,8 @@ more, and it checks the permissions again. Details:
 
 - Claude Desktop loads servers only at launch: quit it fully (also from the
   system tray or menu bar) and start it again.
-- Cursor lists project servers as disabled until you turn each on once in
-  Cursor (Customize > MCPs).
+- Grok Build (formerly Cursor) lists project servers as disabled until you
+  turn each on once in Grok Build (Customize > MCPs).
 - Claude Code, Codex and Gemini CLI ask before using project servers, or
   load them only in trusted folders.
 - A slow server never starts in omp: omp's `timeout` (milliseconds) also
@@ -456,11 +456,14 @@ server or skill from its repository with **From Git or folder**.
 ### Not scanned: "SkillSpector was not found" / "isn't available on this computer"
 
 Neither uv nor a `skillspector` was found on `PATH` (on Windows only
-`.exe` files count). Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
-and run `loadout scanner prepare` (or **Prepare** in Settings >
-Security), or `pipx install skillspector==2.13.7 --python 3.13`. The app
-and the CLI see the `PATH` they were started with: restart the app (or
-open a new terminal) after installing.
+`.exe` files count), and Loadout has no uv of its own. Choose **Set up
+SkillSpector** in Settings > Security or run `loadout scanner setup`
+(it downloads a private uv into Loadout's data folder). Or install
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and run
+`loadout scanner prepare` (or **Prepare** in Settings > Security), or
+`pipx install skillspector==2.13.7 --python 3.13`. The app and the CLI
+see the `PATH` they were started with: restart the app (or open a new
+terminal) after installing.
 
 ### Not scanned: "SkillSpector is not downloaded yet" / "isn't prepared yet"
 
@@ -476,6 +479,52 @@ The error shows uv's last line. Common causes: no network or a proxy
 can't be used. SkillSpector needs Python 3.12 or 3.13; 3.14 and later
 fail while installing yara-python. The uvx form asks uv for 3.13 and
 downloads it when uv has none.
+
+### Set up fails
+
+- **Download failed** (`scanner_download_failed`): "uv or SkillSpector
+  could not be downloaded. Nothing was turned on; check the connection
+  (and any proxy) and try Set up again." The CLI names the host ("the
+  file could not be downloaded from <host>: ..."). The uv download goes
+  only to `github.com` and GitHub's release asset hosts
+  (`objects.githubusercontent.com`, `release-assets.githubusercontent.com`)
+  over https; a firewall that blocks them stops Set up. When the uv
+  download worked, the failure is in Prepare (see above), and the app
+  shows uv's "Last message: ...".
+- **Verification failed** (`scanner_verification_failed`): "The
+  downloaded uv didn't match the build pinned in Loadout, so it was
+  deleted. Nothing was installed." The file was altered in transit (often
+  a TLS-inspecting proxy serving something else) or truncated. Try again
+  from another network; never replace the file by hand.
+- **Canceled:** partial files are removed; Set up again starts over.
+- **Not offered:** Set up needs a pinned uv build for this platform
+  (Windows x64, Linux x64 and Arm64, macOS). Elsewhere, set it up
+  yourself as the Settings page and `loadout scanner status` describe.
+
+### Set up behind a proxy
+
+Loadout's uv download uses `HTTPS_PROXY` (then `ALL_PROXY`, lowercase
+forms too) from the environment it was started with. A SOCKS proxy, or
+one Loadout can't use, is an error, never a silent direct connection:
+use an HTTP(S) proxy, or download nothing and install uv yourself. uv
+then gets the same proxy and CA variables for Prepare (see above).
+
+### Removing the private uv
+
+**Remove** on the **uv installed by Loadout** row in Settings > Security,
+or `loadout scanner remove`, deletes `<LOADOUT_HOME>/tools/uv/` with its
+cache, SkillSpector's environment and Python. SkillSpector stops working
+until you set it up again; the on/off switch stays as it was, so while it
+is on, reviews read "Not scanned". In the app, Remove is refused while a
+Prepare or Set up runs: cancel it first.
+
+### Loadout's uv reads as not installed
+
+Before each use Loadout re-hashes its private `uv` and `uvx` against the
+SHA-256 values built in. If either was changed on disk (by another
+program, an antivirus quarantine, or by hand), it is treated as not
+installed and never run. Choose **Set up SkillSpector** again (it
+downloads a fresh copy), or **Remove** it.
 
 ### "SkillSpector X is not tested with this Loadout"
 

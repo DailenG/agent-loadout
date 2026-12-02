@@ -16,6 +16,10 @@ serde_json.workspace = true
 # The scanner stub's asset hash (agent_scan_stub).
 sha2.workspace = true
 tempfile.workspace = true
+# Test uv archives (skillspector_stub::uv_archive): `.zip` and `.tar.gz`.
+zip.workspace = true
+flate2.workspace = true
+tar.workspace = true
 
 [lints]
 workspace = true

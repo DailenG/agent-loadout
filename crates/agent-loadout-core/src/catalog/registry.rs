@@ -305,6 +305,7 @@ fn parse_item(catalog: &Catalog, item: &Value) -> Option<(CatalogEntry, bool)> {
             .then(|| "this entry lists no package or remote Loadout can run".to_owned()),
         server_json: serde_json::to_string(server).ok(),
         mcp_servers: None,
+        installs: None,
     };
     Some((entry, is_latest))
 }

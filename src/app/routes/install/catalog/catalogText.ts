@@ -32,8 +32,28 @@ export const KIND_LABELS: Record<CatalogEntryKind, MessageKey> = {
 export const CATALOG_KIND_LABELS: Record<CatalogInfo["kind"], MessageKey> = {
   mcp_registry: "catalog.catalogKind.registry",
   git_tap: "catalog.catalogKind.tap",
-  link: "catalog.catalogKind.link",
+  skills_sh: "catalog.catalogKind.skillsSh",
 };
+
+/** "1 install", "950 installs", "1.2k installs", "3.4M installs". */
+export function installsText(count: number): string {
+  if (count === 1) {
+    return t("catalog.installs.one");
+  }
+  const short =
+    count >= 1_000_000
+      ? `${trimmed(count / 1_000_000)}M`
+      : count >= 1_000
+        ? `${trimmed(count / 1_000)}k`
+        : String(count);
+  return t("catalog.installs.many", { count: short });
+}
+
+/** One decimal under 100 ("1.2", "24.5"), none above ("241"), no trailing ".0". */
+function trimmed(value: number): string {
+  const fixed = value < 100 ? Math.floor(value * 10) / 10 : Math.floor(value);
+  return String(fixed);
+}
 
 /** "5 minutes ago", "3 hours ago", "2 days ago". */
 export function formatAge(seconds: number): string {
@@ -145,9 +165,7 @@ export function statusLine(title: string, results: CatalogResults): StatusLine {
     case "disabled":
       return { tone: "neutral", text: t("catalog.status.disabled") };
     case "query_too_short":
-      return { tone: "neutral", text: t("catalog.status.tooShort") };
-    case "link":
-      return { tone: "neutral", text: t("catalog.status.link") };
+      return { tone: "neutral", text: t("catalog.status.tooShort", { catalog: title }) };
     case "error": {
       const gitMissing = isOffline() ? null : gitMissingLine(results.error);
       if (gitMissing) {

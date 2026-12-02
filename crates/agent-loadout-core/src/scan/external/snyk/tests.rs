@@ -12,6 +12,8 @@ use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::paths::HomeSource;
+use crate::scan::external::download::{Download, check_download_url, copy};
+use crate::scan::external::process::hex;
 use crate::scan::external::{ExternalStatus, gate};
 use crate::scan::{Finding, Severity, Verdict};
 
@@ -459,7 +461,7 @@ impl Download for Bytes {
 fn asset_of(bytes: &[u8]) -> Asset {
     Asset {
         name: "agent-scan-test".to_owned(),
-        sha256: install::hex(&Sha256::digest(bytes)),
+        sha256: hex(&Sha256::digest(bytes)),
         size: bytes.len() as u64,
     }
 }

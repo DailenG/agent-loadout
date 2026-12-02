@@ -177,12 +177,28 @@ export const commands = {
 	openCatalogLink: (catalog: string, entry: string | null, link: CatalogLink, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_catalog_link", { catalog, entry, link }, options)),
 	scannerStatus: (options?: InvokeOptions) => typedError<ExternalScannerStatus, IpcError>(__TAURI_INVOKE("scanner_status", undefined, options)),
 	/**
-	 *  Downloads the pinned SkillSpector once (uv on `PATH`), emitting
-	 *  `ScannerPrepareProgress`; `cancel_external_scan(null)` stops it
-	 *  (`canceled`). Does not turn the scanner on. A second Prepare while one
-	 *  runs is `locked`.
+	 *  Downloads the pinned SkillSpector once (uv on `PATH`, or the uv Loadout
+	 *  installed), emitting `ScannerPrepareProgress`;
+	 *  `cancel_external_scan(null)` stops it (`canceled`). Does not turn the
+	 *  scanner on. `locked` while a Prepare or Set up runs.
 	 */
 	prepareScanner: (options?: InvokeOptions) => typedError<ExternalScannerStatus, IpcError>(__TAURI_INVOKE("prepare_scanner", undefined, options)),
+	/**
+	 *  Sets SkillSpector up: with no uv on `PATH`, downloads the pinned uv
+	 *  from GitHub into Loadout's data folder (checked against the SHA-256
+	 *  values built into Loadout), then prepares with it, emitting
+	 *  `ScannerPrepareProgress` (`received`/`total` while uv downloads, then
+	 *  uv's lines). Shares Prepare's slot: `locked` while a Prepare or Set up
+	 *  runs; `cancel_external_scan(null)` stops it (`canceled`), also before it
+	 *  starts. Does not turn the scanner on.
+	 */
+	setupScanner: (options?: InvokeOptions) => typedError<ExternalScannerStatus, IpcError>(__TAURI_INVOKE("setup_scanner", undefined, options)),
+	/**
+	 *  Deletes the uv Loadout installed in its data folder, with its cache,
+	 *  SkillSpector's environment and Python. `locked` while a Prepare or Set
+	 *  up runs. Leaves the switch as is.
+	 */
+	removePrivateUv: (options?: InvokeOptions) => typedError<ExternalScannerStatus, IpcError>(__TAURI_INVOKE("remove_private_uv", undefined, options)),
 	/**
 	 *  Turns the scanner on or off; off cancels every external scan (not a
 	 *  Prepare) and drops the external reports of open reviews.
@@ -207,7 +223,7 @@ export const commands = {
 	externalScanSkill: (id: string, runId: string, options?: InvokeOptions) => typedError<ExternalScanResult, IpcError>(__TAURI_INVOKE("external_scan_skill", { id, runId }, options)),
 	/**
 	 *  Cancels the external scan `run_id`; `null` cancels every running scan
-	 *  and a running Prepare.
+	 *  and a running Prepare or Set up (the next one, when none runs yet).
 	 */
 	cancelExternalScan: (runId: string | null, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("cancel_external_scan", { runId }, options)),
 	listSkills: (scope: SkillScope, options?: InvokeOptions) => typedError<SkillList, IpcError>(__TAURI_INVOKE("list_skills", { scope }, options)),
@@ -597,6 +613,8 @@ export type CatalogEntry = {
 	installMcp: boolean,
 	installSkill: boolean,
 	problem: string | null,
+	/**  How many times skills.sh counted the skill installed. */
+	installs: number | null,
 };
 
 export type CatalogEntryDetail = {
@@ -620,7 +638,7 @@ export type CatalogInfo = {
 	attribution: string | null,
 };
 
-export type CatalogKind = "mcp_registry" | "git_tap" | "link";
+export type CatalogKind = "mcp_registry" | "git_tap" | "skills_sh";
 
 /**  Which link `open_catalog_link` opens. */
 export type CatalogLink = "repository" | "website" | "catalog";
@@ -657,7 +675,7 @@ export type CatalogRemote = {
 	url: string,
 };
 
-export type CatalogResultStatus = "fresh" | "cached" | "stale" | "off" | "disabled" | "query_too_short" | "link" | "error";
+export type CatalogResultStatus = "fresh" | "cached" | "stale" | "off" | "disabled" | "query_too_short" | "error";
 
 export type CatalogResults = {
 	catalog: string,
@@ -668,7 +686,6 @@ export type CatalogResults = {
 	error: IpcError | null,
 	entries: CatalogEntry[],
 	nextCursor: string | null,
-	link: string | null,
 	attribution: string | null,
 };
 
@@ -1142,7 +1159,7 @@ export type ErrorCode =
 "duplicate_via_compat" | 
 /**
  *  Warning: a client runs same-named entries of its own files as
- *  separate servers (Cursor's user and project files, gate V2 CUR-5),
+ *  separate servers (Grok Build's user and project files, gate V2 CUR-5),
  *  so two servers of that name run (SPEC 6.4).
  */
 "duplicate_across_layers" | 
@@ -1182,7 +1199,7 @@ export type ErrorCode =
 "read_only_format" | 
 /**
  *  Info: a client lists each new server of its project file as disabled
- *  until the user enables it once in the client (Cursor > Customize >
+ *  until the user enables it once in the client (Grok Build > Customize >
  *  MCPs, gate V2 CUR-2). The toggle is the client's own state, so
  *  Loadout cannot read it; the entry is written anyway.
  */
@@ -1329,6 +1346,23 @@ export type ExternalScannerStatus = {
 	 *  deletes it).
 	 */
 	snykInstalled: boolean,
+	/**
+	 *  Ready through uvx or needs_prepare: where that uv comes from;
+	 *  otherwise none.
+	 */
+	uvSource: ScannerUvSource | null,
+	/**
+	 *  The version of the uv Loadout installed in its data folder, if any
+	 *  (`remove_private_uv` deletes it).
+	 */
+	privateUv: string | null,
+	/**
+	 *  Loadout's uv folder exists, installed or not (a leftover of a failed
+	 *  or canceled Set up, or uv's cache): `remove_private_uv` deletes it.
+	 */
+	privateUvPresent: boolean,
+	/**  This platform has a pinned uv, so `setup_scanner` can download it. */
+	setupSupported: boolean,
 };
 
 /**
@@ -2726,15 +2760,25 @@ export type ScanVerdict = "clean" | "warning" | "dangerous";
 export type ScannerAvailability = "ready" | "needs_prepare" | "not_available";
 
 /**
- *  One line of uv's output while `prepare_scanner` runs (control
- *  characters removed, the home folder scrubbed).
+ *  Progress of `prepare_scanner` and `setup_scanner`: one line of uv's
+ *  output (control characters removed, the home folder scrubbed), or,
+ *  while `setup_scanner` downloads uv, the bytes received of `total`
+ *  (`line` empty then).
  */
 export type ScannerPrepareProgress = {
 	line: string,
+	received: number | null,
+	total: number | null,
 };
 
 /**  How SkillSpector runs. */
 export type ScannerRuntime = "uvx" | "path";
+
+/**
+ *  Where the uv that runs SkillSpector comes from: the user's own (on
+ *  `PATH`) or the one Loadout installed in its data folder.
+ */
+export type ScannerUvSource = "system" | "private";
 
 export type SecretDestinationKind = "keyring" | "onepassword" | "env";
 

@@ -94,6 +94,10 @@ process-wrap = { version = "11", default-features = false, features = ["std", "j
 # other zip codecs are left out.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# SkillSpector's private uv (M52): the `.tar.gz` release archives on
+# Linux and macOS. Only the entries Loadout reads itself (no unpacking,
+# no xattr); MIT/Apache.
+tar = { version = "0.4", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

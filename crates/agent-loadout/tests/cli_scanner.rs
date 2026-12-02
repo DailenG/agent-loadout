@@ -6,6 +6,8 @@
 //! and updates for each kind of report, the gate, and what reaches the
 //! scanner (its log). `scanner remove` still cleans up a 0.7.0 Snyk Agent
 //! Scan install (`agent-scan-stub` through `LOADOUT_TEST_AGENT_SCAN`).
+//! `scanner setup` downloads a test uv archive (the stub as `uv`/`uvx`,
+//! served from a local file through `LOADOUT_TEST_UV_ARCHIVE`).
 
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -16,7 +18,7 @@ use agent_loadout_core::scan::external::snyk;
 use agent_loadout_testkit::TempHome;
 use agent_loadout_testkit::agent_scan_stub::{self, AgentScanStub};
 use agent_loadout_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
-use agent_loadout_testkit::skillspector_stub::{SkillSpectorStub, StubConfig, output};
+use agent_loadout_testkit::skillspector_stub::{self, SkillSpectorStub, StubConfig, output};
 use serde_json::Value;
 
 const SKILL: &str = "---\nname: tidy\ndescription: Tidies.\n---\n\n# Tidy\n\nSort the imports.\n";
@@ -43,6 +45,8 @@ struct Cli {
     /// The system git, for the tests that need one (then also on `PATH`,
     /// after the stub's `bin`).
     git: Option<PathBuf>,
+    /// The test uv archive `scanner setup` "downloads", when a test makes one.
+    uv_archive: Option<PathBuf>,
 }
 
 impl Cli {
@@ -58,6 +62,7 @@ impl Cli {
             stub,
             snyk: None,
             git: None,
+            uv_archive: None,
         }
     }
 
@@ -81,6 +86,9 @@ impl Cli {
         let mut command = self.th.command(env!("CARGO_BIN_EXE_loadout"));
         if let Some(git) = &self.git {
             command.envs(git_vars(&self.th, git));
+        }
+        if let Some(archive) = &self.uv_archive {
+            command.env(brand::TEST_UV_ARCHIVE_ENV_VAR, archive);
         }
         if self.snyk.is_some() {
             command.env(brand::TEST_AGENT_SCAN_ENV_VAR, agent_scan_stub::binary());
@@ -162,6 +170,21 @@ impl Cli {
         self.snyk = Some(AgentScanStub::install(&home));
         snyk::set_enabled(&agent_loadout_core::fs::RealFs, &home, true).unwrap();
         self
+    }
+
+    /// A test uv archive to set up from, and the stub handle over the
+    /// private uv folder (`<home>/tools/uv`), configured with `config`.
+    fn with_uv_archive(mut self, config: &StubConfig) -> (Self, SkillSpectorStub) {
+        let dir = self.th.root().join("uv-release");
+        std::fs::create_dir_all(&dir).unwrap();
+        self.uv_archive = Some(skillspector_stub::uv_archive(&dir));
+        let private = SkillSpectorStub::private(&self.loadout_home());
+        private.set(config);
+        (self, private)
+    }
+
+    fn private_uv_root(&self) -> PathBuf {
+        self.home.join("tools").join("uv")
     }
 
     fn git(&self, cwd: &Path, args: &[&str]) {
@@ -304,10 +327,7 @@ fn status_when_it_needs_prepare_or_is_not_available() {
     assert!(doc["setup"].as_str().unwrap().contains("pipx"), "{doc:#}");
     let (code, text, _) = cli.text(&["scanner", "status"]);
     assert_eq!(code, 0);
-    assert!(
-        text.contains("Loadout doesn't install SkillSpector"),
-        "{text}"
-    );
+    assert!(text.contains("Or set it up yourself"), "{text}");
 
     cli.stub.add("uvx");
     let doc = cli.ok(&["scanner", "status"]);
@@ -417,10 +437,7 @@ fn enable_and_disable() {
     assert_eq!(code, 0);
     assert!(text.contains("SkillSpector is on"), "{text}");
     assert!(text.contains("never uploads the skill"), "{text}");
-    assert!(
-        text.contains("Loadout doesn't install SkillSpector"),
-        "{text}"
-    );
+    assert!(text.contains("Or set it up yourself"), "{text}");
     assert!(cli.settings_text().contains("[skillspector]"));
 
     cli.stub.add("uvx");
@@ -811,4 +828,212 @@ fn skills_update_external_gates_a_dangerous_update() {
     assert_eq!(cli.stub.scans().len(), scans, "nothing ran");
     let doc = cli.ok(&["skills", "update", "alpha", "--check", "--no-external"]);
     assert_eq!(doc["skills"][0]["status"], "up_to_date", "{doc:#}");
+}
+
+/// `scanner setup` with nothing on PATH: the disclosure, the uv download's
+/// progress, then uv's lines on stderr; ready through the private uv.
+#[test]
+fn setup_downloads_uv_then_prepares() {
+    let (cli, private) = Cli::new().with_uv_archive(&StubConfig {
+        prepare_lines: vec!["Installed 42 packages in 3s".to_owned()],
+        ..StubConfig::default()
+    });
+    let doc = cli.ok(&["scanner", "status"]);
+    assert_eq!(doc["availability"], "not_available", "{doc:#}");
+    assert_eq!(doc["setup_supported"], true, "{doc:#}");
+    assert!(doc["private_uv"].is_null(), "{doc:#}");
+    assert!(doc["uv_source"].is_null(), "{doc:#}");
+    let (_, text, _) = cli.text(&["scanner", "status"]);
+    assert!(text.contains("`loadout scanner setup`"), "{text}");
+
+    let (code, text, stderr) = cli.text(&["scanner", "setup"]);
+    assert_eq!(code, 0, "{text}\n{stderr}");
+    assert!(
+        stderr.starts_with("SkillSpector runs on this computer"),
+        "{stderr}"
+    );
+    let download = stderr.find("Downloading uv from GitHub").expect(&stderr);
+    let installed = stderr.find("  Installed 42 packages").expect(&stderr);
+    assert!(download < installed, "{stderr}");
+    assert!(stderr.contains(" MB\n"), "{stderr}");
+    // Decimal MB, as the GUI and "about 16 MB".
+    let size = std::fs::metadata(cli.uv_archive.as_ref().unwrap())
+        .unwrap()
+        .len();
+    assert!(
+        stderr.contains(&format!(
+            "Downloading uv from GitHub ({:.1} MB)...",
+            size as f64 / 1_000_000.0
+        )),
+        "{stderr}"
+    );
+    assert!(
+        text.contains("is ready (uvx, uv installed by Loadout)"),
+        "{text}"
+    );
+    assert!(text.contains("loadout scanner enable"), "{text}");
+    assert!(private.prepared());
+    assert!(cli.private_uv_root().is_dir());
+
+    let doc = cli.ok(&["scanner", "status"]);
+    assert_eq!(doc["availability"], "ready", "{doc:#}");
+    assert_eq!(doc["uv_source"], "private", "{doc:#}");
+    assert_eq!(doc["private_uv"], "0.13.10", "{doc:#}");
+    assert_eq!(doc["private_uv_present"], true, "{doc:#}");
+    assert_eq!(doc["enabled"], false, "{doc:#}");
+    let (_, text, _) = cli.text(&["scanner", "status"]);
+    assert!(
+        text.contains("uv 0.13.10 installed by Loadout in its data folder; `loadout scanner remove` deletes it"),
+        "{text}"
+    );
+
+    // Again, as JSON: nothing downloaded, still ready.
+    let (code, doc, stderr) = cli.json(&["scanner", "setup"]);
+    assert_eq!(code, 0, "{doc:#}\n{stderr}");
+    assert_eq!(doc["set_up"], true, "{doc:#}");
+    assert_eq!(doc["availability"], "ready", "{doc:#}");
+    assert_eq!(doc["uv_source"], "private", "{doc:#}");
+    assert!(!stderr.contains("Downloading uv"), "{stderr}");
+}
+
+/// uv on PATH: setup prepares with it and never downloads uv.
+#[test]
+fn setup_with_uv_on_path_does_not_download() {
+    let (cli, _private) = Cli::new().with_uv_archive(&StubConfig::default());
+    cli.stub.add("uvx");
+    let (code, doc, stderr) = cli.json(&["scanner", "setup"]);
+    assert_eq!(code, 0, "{doc:#}\n{stderr}");
+    assert_eq!(doc["set_up"], true, "{doc:#}");
+    assert_eq!(doc["uv_source"], "system", "{doc:#}");
+    assert!(doc["private_uv"].is_null(), "{doc:#}");
+    assert!(!stderr.contains("Downloading uv"), "{stderr}");
+    assert!(cli.stub.prepared());
+    assert!(!cli.private_uv_root().join("0.13.10").exists());
+}
+
+/// A ready skillspector on PATH and no uv: nothing to set up.
+#[test]
+fn setup_is_refused_when_skillspector_is_on_path() {
+    let (cli, _private) = Cli::new().with_uv_archive(&StubConfig::default());
+    cli.stub.add("skillspector");
+    let doc = cli.fails(&["scanner", "setup"], "scanner_unavailable");
+    assert!(
+        doc["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("already set up"),
+        "{doc:#}"
+    );
+    assert!(!cli.private_uv_root().join("0.13.10").exists());
+
+    // Also with the private uv installed: the one on PATH runs.
+    let (cli, _private) = Cli::new().with_uv_archive(&StubConfig::default());
+    cli.ok(&["scanner", "setup"]);
+    cli.stub.add("skillspector");
+    let doc = cli.ok(&["scanner", "status"]);
+    assert_eq!(doc["availability"], "ready", "{doc:#}");
+    assert_eq!(doc["runtime"], "path", "{doc:#}");
+    assert!(doc["uv_source"].is_null(), "{doc:#}");
+    assert_eq!(doc["private_uv"], "0.13.10", "{doc:#}");
+    let doc = cli.fails(&["scanner", "setup"], "scanner_unavailable");
+    assert!(
+        doc["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("already set up"),
+        "{doc:#}"
+    );
+}
+
+/// No uv pinned for this platform (here: a test pin that cannot be read):
+/// only the manual routes, in status and in prepare's error.
+#[test]
+fn without_setup_support_only_the_manual_routes_are_offered() {
+    let mut cli = Cli::new();
+    cli.uv_archive = Some(cli.th.root().join("no-such-uv.zip"));
+    let doc = cli.ok(&["scanner", "status"]);
+    assert_eq!(doc["availability"], "not_available", "{doc:#}");
+    assert_eq!(doc["setup_supported"], false, "{doc:#}");
+    let setup = doc["setup"].as_str().unwrap();
+    assert!(
+        setup.starts_with("Set it up yourself: install uv"),
+        "{doc:#}"
+    );
+    assert!(!setup.contains("loadout scanner setup"), "{doc:#}");
+    let (_, text, _) = cli.text(&["scanner", "status"]);
+    assert!(text.contains("Set it up yourself: install uv"), "{text}");
+    assert!(!text.contains("loadout scanner setup"), "{text}");
+    let doc = cli.fails(&["scanner", "prepare"], "scanner_unavailable");
+    let message = doc["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("Set it up yourself: install uv"),
+        "{doc:#}"
+    );
+    assert!(!message.contains("loadout scanner setup"), "{doc:#}");
+    // With a pin (the test archive's), the whole text leads with Set up.
+    let (cli, _private) = Cli::new().with_uv_archive(&StubConfig::default());
+    let doc = cli.ok(&["scanner", "status"]);
+    let setup = doc["setup"].as_str().unwrap();
+    assert!(setup.contains("loadout scanner setup"), "{doc:#}");
+    let doc = cli.fails(&["scanner", "prepare"], "scanner_unavailable");
+    assert!(
+        doc["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("loadout scanner setup"),
+        "{doc:#}"
+    );
+}
+
+/// A `tools/uv` without an installed uv (a failed or tampered setup, or a
+/// leftover cache) is reported, and `remove` deletes it.
+#[test]
+fn a_leftover_private_uv_folder_is_reported_and_removed() {
+    let (cli, _private) = Cli::new().with_uv_archive(&StubConfig::default());
+    let root = cli.private_uv_root();
+    std::fs::create_dir_all(root.join("cache")).unwrap();
+    std::fs::write(root.join("cache").join("f"), b"x").unwrap();
+    let doc = cli.ok(&["scanner", "status"]);
+    assert!(doc["private_uv"].is_null(), "{doc:#}");
+    assert_eq!(doc["private_uv_present"], true, "{doc:#}");
+    let (_, text, _) = cli.text(&["scanner", "status"]);
+    assert!(
+        text.contains("an incomplete uv setup remains in Loadout's data folder"),
+        "{text}"
+    );
+    let doc = cli.ok(&["scanner", "remove"]);
+    assert_eq!(doc["private_uv"], true, "{doc:#}");
+    assert!(!root.exists());
+    let doc = cli.ok(&["scanner", "status"]);
+    assert_eq!(doc["private_uv_present"], false, "{doc:#}");
+}
+
+/// `scanner remove` deletes the private uv with its cache and Python, and
+/// a 0.7.0 Snyk install, saying what it removed.
+#[test]
+fn remove_deletes_the_private_uv_and_snyk() {
+    let (cli, _private) = Cli::new()
+        .with_snyk_0_7_0()
+        .with_uv_archive(&StubConfig::default());
+    cli.ok(&["scanner", "setup"]);
+    let root = cli.private_uv_root();
+    for folder in ["cache", "python"] {
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+        std::fs::write(root.join(folder).join("f"), b"x").unwrap();
+    }
+    let (code, text, stderr) = cli.text(&["scanner", "remove"]);
+    assert_eq!(code, 0, "{text}\n{stderr}");
+    assert!(text.contains("Removed the uv Loadout installed"), "{text}");
+    assert!(text.contains("Removed Snyk Agent Scan"), "{text}");
+    assert!(!root.exists());
+    let doc = cli.ok(&["scanner", "status"]);
+    assert!(doc["private_uv"].is_null(), "{doc:#}");
+    assert_eq!(doc["private_uv_present"], false, "{doc:#}");
+    assert_eq!(doc["snyk_installed"], false, "{doc:#}");
+    assert_eq!(doc["availability"], "not_available", "{doc:#}");
+    let doc = cli.ok(&["scanner", "remove"]);
+    assert_eq!(doc["removed"], false, "{doc:#}");
+    assert_eq!(doc["private_uv"], false, "{doc:#}");
+    let (_, text, _) = cli.text(&["scanner", "remove"]);
+    assert!(text.contains("Nothing to remove."), "{text}");
 }

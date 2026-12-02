@@ -8,6 +8,48 @@ is tracked in [issues](https://github.com/DailenG/agent-loadout/issues).
 
 ## [Unreleased]
 
+### Added
+
+- SkillSpector can be set up in one step (M52): **Set up SkillSpector** in
+  Settings > Security, or `loadout scanner setup`. When no uv is on your
+  `PATH`, Loadout downloads uv 0.13.10 (about 16 MB) from GitHub once,
+  checks it against SHA-256 values built into Loadout, and keeps it, its
+  cache and the Python 3.13 it downloads inside its data folder
+  (`tools/uv/`), then downloads SkillSpector from PyPI as Prepare does.
+  Nothing outside Loadout's data folder changes: **Remove** (or `loadout
+  scanner remove`) deletes it all. A uv you installed is always used
+  instead. Set up doesn't turn SkillSpector on. `loadout scanner status`
+  shows the private uv (`--json`: `private_uv`, `setup_supported`,
+  `uv_source`).
+- skills.sh is searchable in **Install > Browse** (M53): its results show
+  with the other catalogs (name, `owner/repo`, install count, **Open on
+  skills.sh**) and install through the usual skill review from the
+  skill's GitHub repository. `loadout catalog search <Q> --catalog
+  skills-sh` and `loadout skills add catalog:skills-sh/<owner>/<repo>/<skill>`
+  work too. Searching needs online catalogs on and at least 2 characters;
+  Loadout uses skills.sh's public search (the one the open-source `skills`
+  CLI uses), sends only your search words, and saves results for 24 hours.
+  The question before turning online catalogs on and Settings > Catalogs
+  now name `skills.sh`. Pasting a skills.sh address still works.
+
+### Changed
+
+- Cursor is now named Grok Build, following its rename on 2026-11-30: the
+  desktop app shows as **Grok Build** and the terminal client (formerly
+  labeled Grok Build) as **Grok Build TUI**. Nothing to migrate: the app
+  still reads `.cursor/`, and the client ids `cursor` and `grok` (for
+  `--client`) are unchanged.
+- The effective view of Grok Build TUI also lists `~/.cursor/mcp.json`,
+  which the TUI now reads for compatibility, and flags servers it gets
+  twice (`duplicate_via_compat`).
+- `loadout catalog search --json` results no longer carry `link`, and
+  `loadout catalog ls --json` reports the built-in skills.sh catalog's
+  kind as `skills_sh` instead of `link` (M53). Entries gain `installs`.
+- If you turned online catalogs on before 0.9.0, Browse asks once more,
+  naming `skills.sh`, before it contacts it; it asks again whenever a
+  host you weren't told about joins the list. `catalog refresh` drops a
+  registry's or skills.sh's saved results only once it answers.
+
 ## [0.8.0] - 2026-11-26
 
 ### Added

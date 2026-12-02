@@ -65,6 +65,38 @@ pub(crate) fn read<T: DeserializeOwned>(
     })
 }
 
+/// The newest cached search page of `catalog` (a `(entries, cursor)`
+/// file whose key starts with `prefix`) that holds the entry `id`, with
+/// when that page was fetched. Any age; no request.
+pub(crate) fn entry_in_pages(
+    sx: &SkillsEnv<'_>,
+    catalog: &str,
+    prefix: &str,
+    id: &str,
+) -> Option<Hit<super::CatalogEntry>> {
+    let pages = sx.fs.read_dir(&root(sx).join(catalog)).unwrap_or_default();
+    pages
+        .iter()
+        .filter_map(|path| sx.fs.read(path).ok())
+        .filter_map(|bytes| {
+            serde_json::from_slice::<File<(Vec<super::CatalogEntry>, Option<String>)>>(&bytes).ok()
+        })
+        .filter(|file| file.key.starts_with(prefix))
+        .filter_map(|file| {
+            let fetched_at = file.fetched_at;
+            file.data
+                .0
+                .into_iter()
+                .find(|e| e.id == id && e.catalog == catalog)
+                .map(|entry| (fetched_at, entry))
+        })
+        .max_by_key(|(fetched_at, _)| *fetched_at)
+        .map(|(fetched_at, data)| Hit {
+            data,
+            fetched_at: UNIX_EPOCH + Duration::from_secs(fetched_at),
+        })
+}
+
 /// Caches `data` under `name` for `key`, fetched now.
 pub(crate) fn write<T: Serialize>(
     sx: &SkillsEnv<'_>,

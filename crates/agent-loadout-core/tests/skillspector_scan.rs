@@ -18,7 +18,7 @@ use agent_loadout_core::adapters::detect::NoRegistry;
 use agent_loadout_core::remote::git::SystemRunner;
 use agent_loadout_core::scan::external::skillspector::{
     self, Availability, PASSED_VARS, Runner, Runtime, RuntimeKind, SCANNER, SET_VARS, TEMP_VARS,
-    VERSION,
+    UvSource, VERSION,
 };
 use agent_loadout_core::scan::external::{
     self, Choice, ExternalReport, ExternalStatus, NotScanned,
@@ -435,7 +435,10 @@ fn detection_prefers_a_ready_uvx_then_skillspector_then_prepare() {
     let uvx = stub.add("uvx");
     assert_eq!(
         availability(&fx, &stub),
-        Availability::NeedsPrepare { uv: uvx.clone() }
+        Availability::NeedsPrepare {
+            uv: uvx.clone(),
+            source: UvSource::System
+        }
     );
     // A skillspector on PATH runs meanwhile.
     let path = stub.add("skillspector");
@@ -472,7 +475,10 @@ fn detection_prefers_a_ready_uvx_then_skillspector_then_prepare() {
     let uv = program(&stub, "uv");
     assert_eq!(
         availability(&fx, &stub),
-        Availability::NeedsPrepare { uv: uv.clone() }
+        Availability::NeedsPrepare {
+            uv: uv.clone(),
+            source: UvSource::System
+        }
     );
     stub.set_prepared(true);
     let runtime = ready(&path_env(&fx, &stub), &fx);
@@ -497,7 +503,10 @@ fn detection_prefers_a_ready_uvx_then_skillspector_then_prepare() {
     let uvx = stub.add("uvx");
     assert_eq!(
         availability(&fx, &stub),
-        Availability::NeedsPrepare { uv: uvx }
+        Availability::NeedsPrepare {
+            uv: uvx,
+            source: UvSource::System
+        }
     );
     // Nor one that prints no version.
     let fx = Fx::new();

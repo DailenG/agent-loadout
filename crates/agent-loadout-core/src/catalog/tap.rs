@@ -458,6 +458,7 @@ impl TapCtx<'_> {
             problem: None,
             server_json: None,
             mcp_servers: None,
+            installs: None,
         }
     }
 }

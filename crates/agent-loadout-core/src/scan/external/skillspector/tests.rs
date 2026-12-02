@@ -3,6 +3,7 @@
 //! the scrubbed environment and the settings. No process runs here
 //! (`tests/skillspector_scan.rs` runs the stub).
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::*;
@@ -290,6 +291,7 @@ fn versions_are_read_defensively() {
         kind: RuntimeKind::Path,
         program: PathBuf::from("/usr/bin/skillspector"),
         version: version.to_owned(),
+        uv: None,
     };
     assert_eq!(runtime(VERSION).note(), None);
     assert_eq!(
@@ -305,6 +307,7 @@ fn a_scan_passes_exactly_the_documented_arguments() {
         kind: RuntimeKind::Uvx,
         program: PathBuf::from("/usr/local/bin/uvx"),
         version: VERSION.to_owned(),
+        uv: Some(UvSource::System),
     };
     let argv: Vec<String> = uvx
         .argv(skill)
@@ -344,6 +347,7 @@ fn a_scan_passes_exactly_the_documented_arguments() {
         kind: RuntimeKind::Path,
         program: PathBuf::from("/usr/bin/skillspector"),
         version: VERSION.to_owned(),
+        uv: None,
     };
     let argv: Vec<String> = path
         .argv(skill)
@@ -489,4 +493,165 @@ fn nothing_on_path_is_not_available() {
     let err = prepare(&env, &home, &mut |_| {}, None).unwrap_err();
     assert_eq!(err.code(), ErrorCode::ScannerUnavailable);
     assert!(err.message().contains("pipx install skillspector==2.13.7"));
+}
+
+#[test]
+fn the_disclosure_and_setup_name_the_private_uv() {
+    assert!(
+        DISCLOSURE.contains(&format!(
+            "Set up (when uv is missing) also downloads uv {} (about 16 MB) from GitHub once",
+            uv_pin::VERSION
+        )),
+        "{DISCLOSURE}"
+    );
+    assert!(DISCLOSURE.contains("Remove deletes them."), "{DISCLOSURE}");
+    assert!(
+        SETUP.starts_with("Choose Set up in Settings > Security, or run `loadout scanner setup`"),
+        "{SETUP}"
+    );
+    assert!(SETUP.contains("pipx install skillspector==2.13.7"));
+    assert_eq!(setup_text(true), SETUP);
+    let manual = setup_text(false);
+    assert!(
+        manual.starts_with("Set it up yourself: install uv (https://docs.astral.sh/uv/"),
+        "{manual}"
+    );
+    assert!(!manual.contains("Set up in Settings"), "{manual}");
+    assert!(!manual.contains("loadout scanner setup"), "{manual}");
+    assert!(SETUP.ends_with(manual.trim_start_matches("Set it up yourself: ")));
+    assert!(manual.contains("pipx install skillspector==2.13.7"));
+    assert_eq!(UvSource::System.as_str(), "system");
+    assert_eq!(UvSource::Private.as_str(), "private");
+}
+
+#[test]
+fn the_uv_pins_are_well_formed() {
+    let hex = |text: &str| {
+        text.len() == 64
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    };
+    assert_eq!(uv_pin::VERSION, "0.13.10");
+    assert_eq!(uv_pin::PINNED.len(), 5);
+    for (index, pin) in uv_pin::PINNED.iter().enumerate() {
+        assert!(
+            uv_pin::PINNED[..index]
+                .iter()
+                .all(|other| (other.os, other.arch) != (pin.os, pin.arch)),
+            "{pin:?} twice"
+        );
+        let windows = pin.os == "windows";
+        assert_eq!(pin.archive.ends_with(".zip"), windows, "{pin:?}");
+        assert_eq!(pin.archive.ends_with(".tar.gz"), !windows, "{pin:?}");
+        assert!(hex(pin.archive_sha256), "{pin:?}");
+        assert!(pin.archive_size <= uv_pin::MAX_DOWNLOAD, "{pin:?}");
+        let suffix = if windows { ".exe" } else { "" };
+        for (file, name) in [(&pin.uv, "uv"), (&pin.uvx, "uvx")] {
+            assert!(hex(file.sha256), "{file:?}");
+            assert!(file.size <= uv_pin::MAX_FILE, "{file:?}");
+            assert!(
+                file.path == format!("{name}{suffix}")
+                    || file.path.ends_with(&format!("/{name}{suffix}")),
+                "{file:?}"
+            );
+            uv::check_entry_path(file.path).unwrap();
+        }
+        let url = uv_pin::download_url(uv_pin::VERSION, pin.archive);
+        assert!(crate::scan::external::download::check_download_url(&url).is_ok());
+        assert_eq!(uv_pin::pinned_for(pin.os, pin.arch), Some(pin));
+    }
+    assert_eq!(
+        uv_pin::download_url("0.13.10", "uv-x86_64-pc-windows-msvc.zip"),
+        "https://github.com/astral-sh/uv/releases/download/0.13.10/uv-x86_64-pc-windows-msvc.zip"
+    );
+    // Windows on Arm: SkillSpector has no yara-python wheel there.
+    assert_eq!(uv_pin::pinned_for("windows", "aarch64"), None);
+    let host = matches!(
+        (std::env::consts::OS, std::env::consts::ARCH),
+        ("windows" | "linux" | "macos", "x86_64") | ("linux" | "macos", "aarch64")
+    );
+    assert_eq!(uv_pin::pinned().is_some(), host);
+    for bad in [
+        "", "/uv", "../uv", "a/../uv", "./uv", "a//uv", r"a\uv", "C:uv",
+    ] {
+        assert!(uv::check_entry_path(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn the_private_uv_alone_gets_its_own_folders() {
+    let (_dir, home) = temp_home();
+    let env = crate::env::Env::builder(Os::Linux, "/home/someone")
+        .var("PATH", "/usr/bin")
+        .var("UV_CACHE_DIR", "/data/uv-cache")
+        .var("UV_PYTHON_INSTALL_DIR", "/data/uv-python")
+        .var("UV_TOOL_DIR", "/data/uv-tools")
+        .var("UV_INDEX_URL", "https://index.example")
+        .build();
+    let tmp = Path::new("/home/someone/loadout/cache/scan-external/run-1/tmp");
+    let uv_names = |vars: &[(String, OsString)]| -> Vec<String> {
+        vars.iter()
+            .filter(|(name, _)| name.starts_with("UV_"))
+            .map(|(name, _)| name.clone())
+            .collect()
+    };
+    // A system uv (and a skillspector on PATH): the user's own, as before.
+    for source in [Some(UvSource::System), None] {
+        let vars = run_env(&env, &home, tmp, source);
+        assert_eq!(vars, child_env(&env, tmp));
+        assert_eq!(
+            uv_names(&vars),
+            ["UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_TOOL_DIR"]
+        );
+    }
+    // The private uv: exactly `PrivateUv::env`, nothing of the user's.
+    let private = run_env(&env, &home, tmp, Some(UvSource::Private));
+    let expected = uv::env_in(&uv::root(&home));
+    let ours: Vec<(String, OsString)> = private
+        .iter()
+        .filter(|(name, _)| name.starts_with("UV_"))
+        .cloned()
+        .collect();
+    assert_eq!(ours, expected);
+    assert_eq!(
+        uv_names(&expected),
+        [
+            "UV_CACHE_DIR",
+            "UV_PYTHON_INSTALL_DIR",
+            "UV_PYTHON_BIN_DIR",
+            "UV_PYTHON_INSTALL_BIN",
+            "UV_PYTHON_INSTALL_REGISTRY",
+            "UV_TOOL_DIR",
+            "UV_TOOL_BIN_DIR",
+            "UV_CREDENTIALS_DIR",
+            "UV_NO_CONFIG",
+            "UV_MANAGED_PYTHON",
+        ]
+    );
+    let root = home.path.join("tools").join("uv");
+    for (name, value) in &expected {
+        let value = value.to_string_lossy();
+        assert!(!value.contains("/data/"), "{name}={value}");
+        if value.len() > 1 {
+            assert!(
+                Path::new(value.as_ref()).starts_with(&root),
+                "{name}={value}"
+            );
+        }
+    }
+    // Everything else is the same scrubbed environment.
+    let rest: Vec<_> = private
+        .iter()
+        .filter(|(name, _)| !name.starts_with("UV_"))
+        .cloned()
+        .collect();
+    let scrubbed: Vec<_> = child_env(&env, tmp)
+        .into_iter()
+        .filter(|(name, _)| !name.starts_with("UV_"))
+        .collect();
+    assert_eq!(rest, scrubbed);
+    let private_uv = uv::PrivateUv::new(&home, "0.13.10", uv::UvPin::from(&uv_pin::PINNED[0]));
+    assert_eq!(private_uv.env(), expected);
+    assert_eq!(private_uv.root(), root);
 }

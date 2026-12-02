@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use agent_loadout_testkit::skillspector_stub::{
     CONFIG_FILE, HEARTBEAT_ARG, LOG_FILE, PREPARED_FILE, SKILL_ESCAPED_PLACEHOLDER,
-    SKILL_PLACEHOLDER, StubCall, StubConfig, UV_OFFLINE_ERROR,
+    SKILL_PLACEHOLDER, StubCall, StubConfig, UV_OFFLINE_ERROR, stub_dir,
 };
 
 fn main() -> ExitCode {
@@ -21,7 +21,7 @@ fn main() -> ExitCode {
         heartbeat(argv.get(1).map(Path::new));
     }
     let exe = std::env::current_exe().expect("current exe");
-    let dir = exe.parent().expect("stub directory").to_owned();
+    let dir = stub_dir(&exe);
     let config: StubConfig = std::fs::read_to_string(dir.join(CONFIG_FILE))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())

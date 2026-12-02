@@ -3,7 +3,7 @@
 Loadout keeps one store of MCP servers, skills and secret references and
 writes them into the config files of your AI coding clients (oh-my-pi, the
 recommended client, plus Claude Code, Codex, Pi, Claude Desktop, GitHub
-Copilot, Cursor and 31 more). Loadout is built and tested with
+Copilot, Grok Build (formerly Cursor) and 31 more). Loadout is built and tested with
 [omp](https://github.com/can1357/oh-my-pi) first, so the app lists it first
 and marks it "Recommended"; the Tools page offers "Get omp" when it isn't
 installed. The recommendation is presentation only: Loadout never enables
@@ -750,7 +750,7 @@ and Pi (their session history) already know, that exist and are not
 projects here yet, each with an id. `--add ID` (repeatable) or `--all` adds
 them in one commit. A folder without a manifest gets a private
 `project.local.toml`, as Init writes it. Nothing is trusted: each project
-waits for `loadout project trust` like any other. VS Code and Cursor keep
+waits for `loadout project trust` like any other. VS Code and Grok Build keep
 their recent folders in a database without a documented format, so they
 are not read. In the app, **Discover projects** (Projects toolbar, the
 empty Projects page, or the Import page) lists the same folders with the
@@ -783,8 +783,8 @@ shows the manifests (or their diff) and trusts them.
 
 Clients have their own trust gates too: Claude Code asks before using
 servers from `.mcp.json`, Codex, Gemini CLI and others load project servers
-only in trusted folders, and Cursor lists project servers as disabled
-until you turn each on once in Cursor (Customize > MCPs). Loadout reports
+only in trusted folders, and Grok Build lists project servers as disabled
+until you turn each on once in Grok Build (Customize > MCPs). Loadout reports
 these as hints; it cannot change them for you.
 
 ## Secrets
@@ -941,7 +941,7 @@ all, Restore from remote...).
 
 Skills live in the store (`store/skills/<id>`) and are linked or copied
 into each client's skill folder. Loadout distributes skills to Claude
-Code, oh-my-pi, Codex, Pi, GitHub Copilot and Cursor; the folders are in
+Code, oh-my-pi, Codex, Pi, GitHub Copilot and Grok Build; the folders are in
 [adapters.md](adapters.md).
 
 - Install: `loadout skills add <git URL|folder|archive> [--path DIR] [--ref REF] [--id ID]`.
@@ -1079,12 +1079,25 @@ The verdict is the worst finding: `clean`, `warning` or `dangerous`.
 
 [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) (Apache-2.0)
 can scan skills as a local second opinion beside the built-in scan, never
-instead of it. It is off by default and Loadout never installs it. Turn
-it on in **Settings > Security** or with `loadout scanner enable`.
+instead of it. It is off by default. Turn it on in **Settings > Security**
+or with `loadout scanner enable`.
 
-**Getting it.** Loadout runs SkillSpector 2.13.7 in one of two ways:
+**Getting it.** Loadout runs SkillSpector 2.13.7 in one of three ways:
 
-- **With uv** (preferred): install [uv](https://docs.astral.sh/uv/getting-started/installation/),
+- **Set up by Loadout** (simplest): click **Set up SkillSpector** in
+  Settings > Security, or run `loadout scanner setup`. When no uv is on
+  your `PATH`, Loadout downloads uv 0.13.10 (about 16 MB) from GitHub
+  once, checks it against SHA-256 values built into Loadout, and keeps it
+  in its data folder (`tools/uv/`). Then it prepares SkillSpector with it
+  (below): SkillSpector and Python 3.13, a few hundred MB, from PyPI.
+  Everything that uv writes (its cache, SkillSpector's environment, the
+  Python it downloads) stays in that folder, so nothing outside Loadout's
+  data folder changes. The progress shows "Downloading uv: N of M MB",
+  then uv's output; **Cancel setup** stops it. Set up doesn't turn
+  SkillSpector on. When uv is already on `PATH`, Set up only prepares with
+  it and downloads no uv. Set up is offered on Windows x64, Linux x64 and
+  Arm64, and macOS (Apple silicon and Intel).
+- **With your own uv:** install [uv](https://docs.astral.sh/uv/getting-started/installation/),
   then click **Prepare** in Settings > Security or run `loadout scanner
   prepare`. Prepare runs `uvx --python 3.13 --from skillspector==2.13.7
   skillspector --version` once, which downloads SkillSpector and its
@@ -1098,15 +1111,43 @@ it on in **Settings > Security** or with `loadout scanner enable`.
 
 SkillSpector needs Python 3.12 or 3.13; Python 3.14 and later don't work
 yet (one of its dependencies, yara-python, has no packages for them).
-`loadout scanner status` (or the Status line in Settings) says which form
-will run, its version, and what to do when neither is found.
+
+**Your own tools win.** A uv on your `PATH` is always used before the one
+Loadout set up, and Set up never downloads uv while you have one. With a
+ready `skillspector` on your `PATH` and no uv, Set up answers that
+SkillSpector is already set up (on PATH). The only exception: once
+Loadout's uv is installed and prepared, it runs before a `skillspector`
+on `PATH` (Remove it to go back). Loadout's uv runs with its own cache,
+Python and settings (your `UV_*` variables and `uv.toml` don't apply to
+it), and Loadout re-checks its SHA-256 before using it: a uv that was
+changed on disk counts as not installed.
+
+**Status.** `loadout scanner status` (or the Status line in Settings)
+says which form will run, its version, and what to do when none is found
+(`loadout scanner setup` when Set up is offered). Through Loadout's uv it
+reads "Ready through uv installed by Loadout" in Settings and `uvx, uv
+installed by Loadout` on the command line, with a `Private uv:` line
+("uv 0.13.10 installed by Loadout in its data folder; `loadout scanner
+remove` deletes it"). `--json` adds `private_uv`, `setup_supported` and
+`uv_source` (`system`, `private` or null).
+
+**Removing it.** While Loadout's uv is installed, Settings > Security
+shows the row **uv installed by Loadout** ("uv 0.13.10, installed by
+Loadout in its data folder (with its cache and Python)") with
+**Remove**. After you confirm, it deletes `tools/uv/` entirely: uv, its
+cache, SkillSpector's environment and the Python it downloaded.
+`loadout scanner remove` does the same (`--json`:
+`{removed, private_uv, snyk}`). SkillSpector stops working until you set
+it up again; the on/off switch is left as it is, so while it is on,
+reviews read "Not scanned".
 
 **What leaves the machine.** SkillSpector runs on this computer and never
 uploads the skill. Nothing leaves the machine except the names and
 versions of the skill's dependencies, sent to OSV.dev (`api.osv.dev`) to
 look up known vulnerabilities, when the skill has a dependency manifest
 (`requirements.txt`, `package.json`, `pyproject.toml` or `Pipfile`), plus
-the one-time Prepare download. No account, no token. Loadout runs it with
+the one-time Prepare download (and Set up's one-time uv download from
+GitHub). No account, no token. Loadout runs it with
 `--no-llm`, never with an AI provider: provider keys in your environment
 (`OPENAI_*`, `ANTHROPIC_*`, `AWS_*`, ...) are removed from its
 environment and LangSmith tracing is turned off. It scans skills only;
@@ -1240,14 +1281,19 @@ Built in (each can be turned off):
 - **Anthropic skills** (`github.com/anthropics/skills`), a Git tap: its
   skill folders and its Claude Code plugin marketplace. It is marked
   **Official** because it is published under `github.com/anthropics`.
-- **skills.sh**: a link only. skills.sh has no search Loadout can use, so
-  Browse opens it in your browser; paste a skill's address
-  (`https://skills.sh/<owner>/<repo>/<skill>`) to install that skill from
-  its GitHub repository. In the app the paste field appears only while
-  online catalogs are on, like any install from Browse; on the command
-  line, `loadout skills add https://skills.sh/...` is a plain git install
-  of that repository. Skills that skills.sh lists from other websites
-  can't be installed this way.
+- **skills.sh**: its search. Browse lists skills.sh results with the other
+  catalogs: the skill's name, its `owner/repo`, how many times skills.sh
+  counted it installed ("1.2k installs") and **Open on skills.sh**. A
+  search needs at least 2 characters. **Details** and **Review skill**
+  install it from its GitHub repository with that skill picked, through
+  the usual git skill review. You can also paste a skill's address
+  (`https://skills.sh/<owner>/<repo>/<skill>`) in **Install from a
+  skills.sh address**; that field appears only while online catalogs are
+  on, like any install from Browse. On the command line, `loadout catalog
+  search pdf --catalog skills-sh` searches it and `loadout skills add
+  catalog:skills-sh/<owner>/<repo>/<skill>` (or the skills.sh address)
+  installs a skill. Skills that skills.sh lists from other websites are
+  shown but can't be installed.
 
 You can add any server that answers the MCP Registry API, and any Git
 repository of skills or Claude Code plugin marketplace (a "tap").
@@ -1256,7 +1302,9 @@ repository of skills or Claude Code plugin marketplace (a "tap").
 
 Searching contacts the catalogs, so it is off until you say yes. The first
 time you open **Install > Browse**, Loadout asks once, naming the hosts it
-would contact; nothing is requested before you answer. With online
+would contact; nothing is requested before you answer. If online catalogs
+are on and a host you weren't told about joins the list (skills.sh in
+0.9.0, or a catalog you add or turn on), Browse asks again, naming it. With online
 catalogs on, Loadout contacts only the catalogs you turned on, only when you
 open Browse, search, open an entry or install, and sends them only your
 search words: nothing runs in the background and there is no telemetry.
@@ -1333,8 +1381,10 @@ loadout catalog search weather             # every catalog that is on; --catalog
 loadout catalog show mcp-registry/io.github.acme/weather
 loadout server add --from catalog:mcp-registry/io.github.acme/weather
 loadout skills add catalog:anthropic-skills/pdf
+loadout catalog search pdf --catalog skills-sh
+loadout skills add catalog:skills-sh/anthropics/skills/pdf
 loadout skills add https://skills.sh/anthropics/skills/pdf
-loadout catalog refresh                    # drop saved results and fetch again
+loadout catalog refresh                    # fetch again; saved results are dropped only once a catalog answers
 ```
 
 - `loadout catalog add <url>` adds an MCP registry or a Git tap (`--kind
@@ -1347,14 +1397,20 @@ loadout catalog refresh                    # drop saved results and fetch again
   helper). `catalog rm <id>` removes one you
   added; `catalog enable|disable <id>` turns any catalog on or off,
   built-ins included. These change `store/catalogs.toml` (one commit each).
-- `catalog search <query>` needs at least 3 characters for a registry; a
-  tap lists everything for an empty query. Each catalog reports its own
-  status (`fresh`, `cached` with its age, `stale` when it could not be
-  reached, `off`, `error`). A registry's next page:
+- `catalog search <query>` needs at least 3 characters for a registry and
+  2 for skills.sh; a tap lists everything for an empty query. Each catalog
+  reports its own status (`fresh`, `cached` with its age, `stale` when it
+  could not be reached, `off`, `error`); skills.sh results show their
+  install count. A registry's next page:
   `--catalog <id> --cursor <next_cursor>`. The command exits 1 when no
   catalog answered.
+- `catalog refresh [id]` indexes a tap again, and asks a registry or
+  skills.sh whether it answers, dropping its saved results only then; a
+  refresh that fails keeps them.
 - Entry ids: a registry server's name (`io.github.acme/weather`), a tap
-  skill's folder name (`pdf`), or `plugin/<name>` for a marketplace plugin.
+  skill's folder name (`pdf`), `plugin/<name>` for a marketplace plugin,
+  or a skills.sh id (`<owner>/<repo>/<skill>`, such as
+  `anthropics/skills/pdf`).
 - `server add --from catalog:<source>/<id>` drafts from a registry entry's
   `server.json` (its latest version, or `--ref <version>` to pin one) or a
   plugin's `.mcp.json`, then runs the usual review, trust prompt
@@ -1373,7 +1429,7 @@ loadout catalog refresh                    # drop saved results and fetch again
 ## The Loadout skill for agents
 
 Loadout ships a skill that teaches coding agents (omp, Claude Code, Codex,
-Cursor, Pi, Copilot) how to read your setup: `loadout status`, `effective`,
+Grok Build, Pi, Copilot) how to read your setup: `loadout status`, `effective`,
 `diff`, `import --scan`, `apply --dry-run` and the other read and plan
 commands, what their error codes mean, and step-by-step answers to questions
 such as "why isn't this server loading in Claude Code?" or "what would

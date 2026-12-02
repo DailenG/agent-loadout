@@ -29,7 +29,11 @@ export type TransportEvents = {
    * skill folder change (SPEC 8.5); resolves to the unsubscribe.
    */
   onTargetsChanged(handler: () => void): Promise<() => void>;
-  /** Calls `handler` with each line uv prints while `prepare_scanner` runs (M50); resolves to the unsubscribe. */
+  /**
+   * Calls `handler` with each line uv prints while `prepare_scanner` or `setup_scanner` runs (M50, M52), and with
+   * the private uv's download progress (`received`/`total`, line "") while `setup_scanner` downloads it; resolves
+   * to the unsubscribe.
+   */
   onScannerPrepareProgress(handler: (progress: ScannerPrepareProgress) => void): Promise<() => void>;
 };
 

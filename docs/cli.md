@@ -53,6 +53,7 @@ and task-oriented examples are in the [user guide](user-guide.md#the-command-lin
 - [`loadout scanner`](#loadout-scanner)
   - [`loadout scanner ls`](#loadout-scanner-ls)
   - [`loadout scanner status`](#loadout-scanner-status)
+  - [`loadout scanner setup`](#loadout-scanner-setup)
   - [`loadout scanner prepare`](#loadout-scanner-prepare)
   - [`loadout scanner enable`](#loadout-scanner-enable)
   - [`loadout scanner disable`](#loadout-scanner-disable)
@@ -888,9 +889,9 @@ Commands:
   enable   Turn a catalog on
   disable  Turn a catalog off: it is not searched or contacted
   online   Show or set the online catalogs setting of this machine (off until turned on: nothing contacts a catalog before that)
-  search   Search every enabled catalog (or one). An MCP registry needs at least 3 characters; a tap lists everything for an empty query
+  search   Search every enabled catalog (or one). An MCP registry needs at least 3 characters and skills.sh at least 2 (its ids are <owner>/<repo>/<skill>); a tap lists everything for an empty query
   show     Show one entry: <SOURCE>/<ID> (or catalog:<SOURCE>/<ID>)
-  refresh  Drop the cache and fetch again (every enabled catalog, or one)
+  refresh  Fetch again (every enabled catalog, or one): a tap is indexed again; a registry or skills.sh is asked whether it answers and its saved results are dropped only then. A failed refresh keeps them
   help     Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1006,7 +1007,7 @@ Options:
 ## `loadout catalog search`
 
 ```text
-Search every enabled catalog (or one). An MCP registry needs at least 3 characters; a tap lists everything for an empty query
+Search every enabled catalog (or one). An MCP registry needs at least 3 characters and skills.sh at least 2 (its ids are <owner>/<repo>/<skill>); a tap lists everything for an empty query
 
 Usage: loadout catalog search [OPTIONS] <QUERY>
 
@@ -1042,7 +1043,7 @@ Options:
 ## `loadout catalog refresh`
 
 ```text
-Drop the cache and fetch again (every enabled catalog, or one)
+Fetch again (every enabled catalog, or one): a tap is indexed again; a registry or skills.sh is asked whether it answers and its saved results are dropped only then. A failed refresh keeps them
 
 Usage: loadout catalog refresh [OPTIONS] [ID]
 
@@ -1066,11 +1067,12 @@ Usage: loadout scanner [OPTIONS] <COMMAND>
 Commands:
   ls       List the scanners: the built-in scanner (always on) and SkillSpector (optional, local)
   status   Show SkillSpector on this machine: how it runs (uvx or on PATH), its version, on or off, the timeout, and what leaves the machine
+  setup    Set SkillSpector up: when no uv is on PATH, download the pinned uv into Loadout's data folder (checked against SHA-256 values built into Loadout), then prepare SkillSpector with it. Does not turn it on; `loadout scanner remove` undoes it
   prepare  Download the pinned SkillSpector into uv's cache once (runs `uvx --python 3.13 --from skillspector==2.13.7 skillspector --version`). Needs uv on PATH; scans never download anything
   enable   Run SkillSpector on skill installs and updates on this machine (locally; see `loadout scanner status`)
   disable  Stop running SkillSpector on skill installs and updates
   run      Scan a library skill (its store content) with SkillSpector now; reports only. Exits 0 when it was scanned, 1 otherwise
-  remove   Delete a Snyk Agent Scan install left by Loadout 0.7.0 and its settings
+  remove   Delete the uv `loadout scanner setup` installed (with its cache, Python and SkillSpector's environment), and a Snyk Agent Scan install left by Loadout 0.7.0 and its settings
   help     Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1100,6 +1102,20 @@ Options:
 Show SkillSpector on this machine: how it runs (uvx or on PATH), its version, on or off, the timeout, and what leaves the machine
 
 Usage: loadout scanner status [OPTIONS]
+
+Options:
+      --home <PATH>  Data directory to use instead of LOADOUT_HOME or the per-OS default
+      --json         Print machine-readable JSON to stdout
+      --yes          Answer yes to confirmations (rolling back an older apply run)
+  -h, --help         Print help
+```
+
+## `loadout scanner setup`
+
+```text
+Set SkillSpector up: when no uv is on PATH, download the pinned uv into Loadout's data folder (checked against SHA-256 values built into Loadout), then prepare SkillSpector with it. Does not turn it on; `loadout scanner remove` undoes it
+
+Usage: loadout scanner setup [OPTIONS]
 
 Options:
       --home <PATH>  Data directory to use instead of LOADOUT_HOME or the per-OS default
@@ -1170,7 +1186,7 @@ Options:
 ## `loadout scanner remove`
 
 ```text
-Delete a Snyk Agent Scan install left by Loadout 0.7.0 and its settings
+Delete the uv `loadout scanner setup` installed (with its cache, Python and SkillSpector's environment), and a Snyk Agent Scan install left by Loadout 0.7.0 and its settings
 
 Usage: loadout scanner remove [OPTIONS]
 

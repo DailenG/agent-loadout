@@ -54,7 +54,7 @@ fn masked(core: &Core, url: &str) -> String {
 pub enum CatalogKind {
     McpRegistry,
     GitTap,
-    Link,
+    SkillsSh,
 }
 
 impl From<CoreCatalogKind> for CatalogKind {
@@ -62,7 +62,7 @@ impl From<CoreCatalogKind> for CatalogKind {
         match kind {
             CoreCatalogKind::McpRegistry => Self::McpRegistry,
             CoreCatalogKind::GitTap => Self::GitTap,
-            CoreCatalogKind::Link => Self::Link,
+            CoreCatalogKind::SkillsSh => Self::SkillsSh,
         }
     }
 }
@@ -111,7 +111,6 @@ pub enum CatalogResultStatus {
     Off,
     Disabled,
     QueryTooShort,
-    Link,
     Error,
 }
 
@@ -124,7 +123,6 @@ impl From<ResultStatus> for CatalogResultStatus {
             ResultStatus::Off => Self::Off,
             ResultStatus::Disabled => Self::Disabled,
             ResultStatus::QueryTooShort => Self::QueryTooShort,
-            ResultStatus::Link => Self::Link,
             ResultStatus::Error => Self::Error,
         }
     }
@@ -217,6 +215,8 @@ pub struct CatalogEntry {
     pub install_mcp: bool,
     pub install_skill: bool,
     pub problem: Option<String>,
+    /// How many times skills.sh counted the skill installed.
+    pub installs: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -230,7 +230,6 @@ pub struct CatalogResults {
     pub error: Option<IpcError>,
     pub entries: Vec<CatalogEntry>,
     pub next_cursor: Option<String>,
-    pub link: Option<String>,
     pub attribution: Option<String>,
 }
 
@@ -347,6 +346,7 @@ fn entry_info(core: &Core, entry: &CoreEntry) -> CatalogEntry {
         install_mcp: entry.install_mcp,
         install_skill: entry.install_skill,
         problem: entry.problem.clone(),
+        installs: entry.installs.map(|n| u32::try_from(n).unwrap_or(u32::MAX)),
     }
 }
 
@@ -371,7 +371,6 @@ fn results_info(core: &Core, results: &Results) -> CatalogResults {
             .map(|entry| entry_info(core, entry))
             .collect(),
         next_cursor: results.next_cursor.clone(),
-        link: results.link.clone(),
         attribution: results.attribution.clone(),
     }
 }
@@ -385,16 +384,22 @@ pub fn overview(core: &Core) -> CmdResult<CatalogsOverview> {
     let store = core.open_store()?;
     let catalogs = catalog::list(read(&store)).map_err(|err| ipc(core, &err))?;
     let setting = catalog::online(core.fs.as_ref(), &core.home)?;
+    let contacts = catalog::contacts(&catalogs);
     Ok(CatalogsOverview {
         online: setting.on,
-        decided: setting.decided,
-        contacts: catalog::contacts(&catalogs),
+        decided: setting.decided(&contacts),
+        contacts,
         catalogs: catalogs.iter().map(|c| info(core, c)).collect(),
     })
 }
 
+/// The switch; turning it on records the hosts named in the question
+/// (the overview's `contacts`), so a new host asks again.
 pub fn set_online(core: &Core, on: bool) -> CmdResult<CatalogsOverview> {
-    catalog::set_online(core.fs.as_ref(), &core.home, on)?;
+    let store = core.open_store()?;
+    let catalogs = catalog::list(read(&store)).map_err(|err| ipc(core, &err))?;
+    let contacts = catalog::contacts(&catalogs);
+    catalog::set_online(core.fs.as_ref(), &core.home, on, &contacts)?;
     overview(core)
 }
 

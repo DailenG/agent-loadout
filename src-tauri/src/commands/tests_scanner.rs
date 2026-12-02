@@ -1,30 +1,38 @@
-//! M50: NVIDIA SkillSpector in the app (#30), hermetic: a stub stands in
-//! for `skillspector`, `uvx` and `uv` (testkit `skillspector_stub`) on a
-//! `PATH` of its own; nothing is downloaded. Status per availability,
-//! Prepare (progress, failure, cancel, one at a time), the switch
-//! dropping reports, scans of a local review, the gates
-//! (`scan_blocked`, `external_scan_required`) and not-scanned reports
-//! that never block.
+//! M50, M52: NVIDIA SkillSpector in the app (#30), hermetic: a stub stands
+//! in for `skillspector`, `uvx` and `uv` (testkit `skillspector_stub`) on a
+//! `PATH` of its own, and for the pinned uv Set up downloads (a test
+//! archive behind the debug-only `LOADOUT_TEST_UV_ARCHIVE`, served from
+//! disk); nothing is downloaded from the network. Status per availability,
+//! Prepare (progress, failure, cancel, one at a time), Set up (download
+//! progress, then uv's lines; cancel; sharing Prepare's slot) and removing
+//! the private uv, the switch dropping reports, scans of a local review,
+//! the gates (`scan_blocked`, `external_scan_required`) and not-scanned
+//! reports that never block.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
+use agent_loadout_core::brand;
 use agent_loadout_core::scan::external::ExternalReport;
+use agent_loadout_core::scan::external::download::Download;
 use agent_loadout_core::scan::external::skillspector;
 use agent_loadout_core::skills::install::Prepared;
 use agent_loadout_core::skills::{content_hash, install};
 use agent_loadout_core::{CoreError, ErrorCode};
 use agent_loadout_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
-use agent_loadout_testkit::skillspector_stub::{SkillSpectorStub, StubConfig, output};
+use agent_loadout_testkit::skillspector_stub::{
+    FakeDownload, SkillSpectorStub, StubConfig, output, uv_archive,
+};
 
 use super::scan::ScanVerdict;
 use super::scanner::{
     self, ExternalNotScanned, ExternalScanResult, ExternalScanStatus, ExternalScanner,
-    ScannerAvailability, ScannerRuntime, ScannerState,
+    ScannerAvailability, ScannerRuntime, ScannerState, ScannerUvSource,
 };
 use super::skills;
 use super::sources::{SourceScope, TrustGrantArg};
@@ -157,12 +165,22 @@ fn status_follows_availability() {
     assert_eq!((status.runtime, status.version.as_deref()), (None, None));
     assert!(status.version_tested && !status.enabled && !status.snyk_installed);
     assert_eq!(status.timeout_secs, 120);
+    assert!(!status.private_uv_present);
+    assert_eq!(
+        (status.uv_source, status.private_uv.as_deref()),
+        (None, None)
+    );
+    assert_eq!(
+        status.setup_supported,
+        skillspector::uv_pin::pinned().is_some()
+    );
 
     stub.add("uvx");
     let status = scanner::status(&fx.core).unwrap();
     assert_eq!(status.availability, ScannerAvailability::NeedsPrepare);
     assert_eq!(status.runtime, Some(ScannerRuntime::Uvx));
     assert_eq!(status.version, None);
+    assert_eq!(status.uv_source, Some(ScannerUvSource::System));
 
     stub.set_prepared(true);
     let status = scanner::status(&fx.core).unwrap();
@@ -170,6 +188,7 @@ fn status_follows_availability() {
     assert_eq!(status.runtime, Some(ScannerRuntime::Uvx));
     assert_eq!(status.version.as_deref(), Some("2.13.7"));
     assert!(status.version_tested);
+    assert_eq!(status.uv_source, Some(ScannerUvSource::System));
     let json = serde_json::to_string(&status).unwrap();
     for key in [
         "\"scanner\":\"skillspector\"",
@@ -179,6 +198,10 @@ fn status_follows_availability() {
         "\"snykInstalled\":false",
         "\"availability\":\"ready\"",
         "\"runtime\":\"uvx\"",
+        "\"uvSource\":\"system\"",
+        "\"privateUv\":null",
+        "\"privateUvPresent\":false",
+        "\"setupSupported\":",
     ] {
         assert!(json.contains(key), "{key} in {json}");
     }
@@ -198,6 +221,7 @@ fn an_untested_skillspector_on_path_is_ready() {
     assert_eq!(status.runtime, Some(ScannerRuntime::Path));
     assert_eq!(status.version.as_deref(), Some("2.14.0"));
     assert!(!status.version_tested);
+    assert_eq!(status.uv_source, None, "no uv runs it");
 }
 
 #[test]
@@ -305,8 +329,8 @@ fn a_cancel_before_prepare_starts_cancels_it() {
 #[test]
 fn cancel_reaches_one_run_or_every_run() {
     let state = ScannerState::default();
-    let first = state.start(Some("run-1".to_owned()));
-    let second = state.start(Some("run-2".to_owned()));
+    let first = state.start(Some("run-1".to_owned())).unwrap();
+    let second = state.start(Some("run-2".to_owned())).unwrap();
     let prepare = state.begin_prepare().unwrap();
     state.cancel(Some("run-1"));
     assert!(first.flag.load(Ordering::SeqCst));
@@ -319,7 +343,7 @@ fn cancel_reaches_one_run_or_every_run() {
         "null cancels Prepare too"
     );
     drop((first, second, prepare));
-    let later = state.start(Some("run-1".to_owned()));
+    let later = state.start(Some("run-1".to_owned())).unwrap();
     assert!(
         !later.flag.load(Ordering::SeqCst),
         "a new run starts uncanceled"
@@ -333,7 +357,7 @@ fn turning_the_scanner_off_cancels_runs_and_forgets_update_reports() {
     let status = scanner::set_enabled(&fx.core, true).unwrap();
     assert!(status.enabled);
     let state = ScannerState::default();
-    let run = state.start(Some("run-1".to_owned()));
+    let run = state.start(Some("run-1".to_owned())).unwrap();
     let prepare = state.begin_prepare().unwrap();
     state.remember_update("tidy", dangerous(&fx.th.root().join("run")));
     let status = scanner::set_enabled(&fx.core, false).unwrap();
@@ -396,7 +420,7 @@ fn a_switch_off_during_a_review_scan_leaves_nothing_attached() {
             // What `external_scan_review` does.
             let since = state.scanner.generation();
             let generation = state.scanner.generation_counter();
-            let running = state.scanner.start(Some("run-1".to_owned()));
+            let running = state.scanner.start(Some("run-1".to_owned())).unwrap();
             let mut prepared = review.lock().unwrap();
             scanner::scan_review(&fx.core, &mut prepared, &running.flag, &generation, since)
         });
@@ -688,4 +712,328 @@ fn update_skill_gates_on_the_remembered_report() {
     let updated = update_skill(&fx, false).unwrap();
     assert_eq!(updated.to, latest);
     assert!(updated.external.is_none());
+}
+
+/// A [`Download`] that must not be used: with uv on `PATH`, Set up never
+/// downloads uv.
+struct NoDownload;
+
+impl Download for NoDownload {
+    fn fetch(
+        &self,
+        url: &str,
+        _out: &mut dyn Write,
+        _max: u64,
+        _progress: &mut dyn FnMut(u64, u64),
+        _cancel: Option<&AtomicBool>,
+    ) -> Result<u64, CoreError> {
+        panic!("nothing is downloaded with uv on PATH, yet {url} was asked for");
+    }
+}
+
+/// `setup_scanner` takes Prepare's slot (`begin_prepare`), so a Set up
+/// while a Prepare runs (and the reverse) is `locked`, and so is
+/// `remove_private_uv`; a removal holds the slot too and leaves a cancel
+/// kept for the next Prepare or Set up as it is.
+#[test]
+fn setup_and_remove_share_the_prepare_slot() {
+    let state = ScannerState::default();
+    let prepare = state.begin_prepare().unwrap();
+    for code in [
+        state.begin_prepare().err().map(|err| err.code),
+        state.begin_remove().err().map(|err| err.code),
+    ] {
+        assert_eq!(code, Some(ErrorCode::Locked));
+    }
+    drop(prepare);
+
+    let removing = state.begin_remove().unwrap();
+    assert_eq!(
+        state.begin_prepare().err().map(|err| err.code),
+        Some(ErrorCode::Locked)
+    );
+    drop(removing);
+
+    // A Cancel that beat `setup_scanner` to the backend outlives a removal
+    // and cancels the next Set up before it starts, once.
+    state.cancel(None);
+    drop(state.begin_remove().unwrap());
+    assert_eq!(
+        state.begin_prepare().err().map(|err| err.code),
+        Some(ErrorCode::Canceled)
+    );
+    assert!(state.begin_prepare().is_ok());
+}
+
+/// A scan may run through the private uvx: Remove is `locked` while one
+/// is registered, and no scan starts while Remove deletes it (on Windows a
+/// running uvx would leave a half-deleted folder).
+#[test]
+fn remove_and_scans_exclude_each_other() {
+    let state = ScannerState::default();
+    let scan = state.start(Some("run-1".to_owned())).unwrap();
+    let err = state.begin_remove().err().unwrap();
+    assert_eq!(err.code, ErrorCode::Locked);
+    assert!(err.message.contains("scan is running"), "{}", err.message);
+    drop(scan);
+
+    let removing = state.begin_remove().unwrap();
+    assert_eq!(
+        state
+            .start(Some("run-2".to_owned()))
+            .err()
+            .map(|err| err.code),
+        Some(ErrorCode::Locked)
+    );
+    drop(removing);
+    let scan = state.start(Some("run-2".to_owned())).unwrap();
+    assert!(!scan.flag.load(Ordering::SeqCst));
+    drop(scan);
+    // A Prepare running (id `None`) still locks Remove as before; a scan
+    // runs beside a Prepare.
+    let prepare = state.begin_prepare().unwrap();
+    assert!(state.start(Some("run-3".to_owned())).is_ok());
+    assert_eq!(
+        state.begin_remove().err().map(|err| err.code),
+        Some(ErrorCode::Locked)
+    );
+    drop(prepare);
+}
+
+/// uv on `PATH`: Set up prepares with it and downloads nothing; every
+/// event is one of uv's lines.
+#[test]
+fn setup_with_uv_on_path_only_prepares() {
+    let mut fx = Fx::new();
+    let stub = stub(&mut fx, &["uvx"], false);
+    stub.set(&StubConfig {
+        prepare_lines: vec!["Resolved 42 packages".to_owned()],
+        ..StubConfig::default()
+    });
+    let cancel = AtomicBool::new(false);
+    let mut events = Vec::new();
+    let status = scanner::setup(
+        &fx.core,
+        &NoDownload,
+        &mut |progress| events.push(progress),
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(status.availability, ScannerAvailability::Ready);
+    assert_eq!(status.uv_source, Some(ScannerUvSource::System));
+    assert_eq!(status.private_uv, None);
+    assert!(!status.enabled, "Set up does not turn it on");
+    assert!(stub.prepared());
+    assert!(
+        events
+            .iter()
+            .all(|event| event.received.is_none() && event.total.is_none()),
+        "{events:?}"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| event.line == "Resolved 42 packages"),
+        "{events:?}"
+    );
+    assert!(!skillspector::uv::root(&fx.core.home).exists());
+}
+
+/// No uv on `PATH` (an empty stub folder alone on it), the test uv
+/// archive behind the debug hook; the archive and a handle over the
+/// private uv's folder (the installed stub's config, log and `prepared`).
+fn no_uv(fx: &mut Fx) -> (PathBuf, SkillSpectorStub) {
+    let _ = stub(fx, &[], false);
+    let archive = uv_archive(&fx.th.root().join("uv-release"));
+    fx.core.env = fx
+        .core
+        .env
+        .with_var(brand::TEST_UV_ARCHIVE_ENV_VAR, archive.clone());
+    (archive, SkillSpectorStub::private(&fx.core.home))
+}
+
+/// No uv on `PATH`: the uv download's progress (`received` of `total`,
+/// no line), then uv's lines (scrubbed, no byte counts); ready through
+/// the private uv, not turned on.
+#[test]
+fn setup_downloads_uv_then_prepares_with_it() {
+    let mut fx = Fx::new();
+    let (archive, private) = no_uv(&mut fx);
+    let home = fx.core.env.home().display().to_string();
+    private.set(&StubConfig {
+        prepare_lines: vec![
+            "Resolved 42 packages".to_owned(),
+            format!("Installed into {home}\u{1b}[0m cache"),
+        ],
+        ..StubConfig::default()
+    });
+    let size = u32::try_from(std::fs::metadata(&archive).unwrap().len()).unwrap();
+    let download = FakeDownload::file(&archive).slow(16 * 1024, Duration::from_millis(1));
+    let cancel = AtomicBool::new(false);
+    let mut events = Vec::new();
+    let status = scanner::setup(
+        &fx.core,
+        &download,
+        &mut |progress| events.push(progress),
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(download.asked().len(), 1);
+    assert_eq!(status.availability, ScannerAvailability::Ready);
+    assert_eq!(status.runtime, Some(ScannerRuntime::Uvx));
+    assert_eq!(status.uv_source, Some(ScannerUvSource::Private));
+    assert_eq!(
+        status.private_uv.as_deref(),
+        Some(skillspector::uv_pin::VERSION)
+    );
+    assert!(status.setup_supported);
+    assert!(!status.enabled, "Set up does not turn it on");
+    assert!(private.prepared());
+
+    let split = events
+        .iter()
+        .position(|event| event.received.is_none())
+        .expect("uv's lines follow the download");
+    let (downloads, lines) = events.split_at(split);
+    assert!(downloads.len() > 1, "{downloads:?}");
+    for event in downloads {
+        assert_eq!((event.line.as_str(), event.total), ("", Some(size)));
+    }
+    assert_eq!(
+        downloads.last().and_then(|event| event.received),
+        Some(size)
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|event| event.received.is_none() && event.total.is_none()),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|event| event.line == "Resolved 42 packages"),
+        "{lines:?}"
+    );
+    for event in lines {
+        assert!(!event.line.contains(&home), "{event:?}");
+        assert!(!event.line.chars().any(char::is_control), "{event:?}");
+    }
+    let json = serde_json::to_string(&downloads[0]).unwrap();
+    assert!(
+        json.contains("\"received\":") && json.contains(&format!("\"total\":{size}")),
+        "{json}"
+    );
+    let json = serde_json::to_string(&status).unwrap();
+    for key in [
+        "\"uvSource\":\"private\"",
+        &format!("\"privateUv\":\"{}\"", skillspector::uv_pin::VERSION),
+        "\"setupSupported\":true",
+    ] {
+        assert!(json.contains(key), "{key} in {json}");
+    }
+    fx.assert_no_root(&json);
+
+    // Set up again: already installed, nothing downloaded.
+    let again = FakeDownload::file(&archive);
+    scanner::setup(&fx.core, &again, &mut |_| {}, &cancel).unwrap();
+    assert!(again.asked().is_empty());
+}
+
+/// `cancel_external_scan(null)` mid-download: `canceled`, no private uv.
+#[test]
+fn setup_is_canceled_mid_download() {
+    let mut fx = Fx::new();
+    let (archive, _private) = no_uv(&mut fx);
+    let download = FakeDownload::file(&archive).slow(4 * 1024, Duration::from_millis(20));
+    let state = ScannerState::default();
+    let preparing = state.begin_prepare().unwrap();
+    let mut received = Vec::new();
+    let err = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            state.cancel(None);
+        });
+        scanner::setup(
+            &fx.core,
+            &download,
+            &mut |progress| received.extend(progress.received),
+            &preparing.flag,
+        )
+        .unwrap_err()
+    });
+    assert_eq!(err.code, ErrorCode::Canceled);
+    assert!(!received.is_empty(), "it was downloading");
+    let status = scanner::status(&fx.core).unwrap();
+    assert_eq!(status.availability, ScannerAvailability::NotAvailable);
+    assert_eq!(status.private_uv, None);
+}
+
+/// A failed uv download: `scanner_download_failed`, nothing installed, no
+/// home folder in the message.
+#[test]
+fn setup_fails_when_uv_cannot_be_downloaded() {
+    let mut fx = Fx::new();
+    let (_, private) = no_uv(&mut fx);
+    let home = fx.core.env.home().display().to_string();
+    let download = FakeDownload::default().failing(&format!("no route from {home}"));
+    let err =
+        scanner::setup(&fx.core, &download, &mut |_| {}, &AtomicBool::new(false)).unwrap_err();
+    assert_eq!(err.code, ErrorCode::ScannerDownloadFailed);
+    assert!(!err.message.contains(&home), "{}", err.message);
+    assert!(!private.prepared());
+    assert_eq!(scanner::status(&fx.core).unwrap().private_uv, None);
+}
+
+/// `remove_private_uv` deletes the private uv with its cache and Python
+/// (the whole folder) and leaves the switch on; again, nothing to do.
+#[test]
+fn remove_private_uv_deletes_its_folder_and_leaves_the_switch() {
+    let mut fx = Fx::new();
+    let (archive, _private) = no_uv(&mut fx);
+    let cancel = AtomicBool::new(false);
+    scanner::setup(
+        &fx.core,
+        &FakeDownload::file(&archive),
+        &mut |_| {},
+        &cancel,
+    )
+    .unwrap();
+    scanner::set_enabled(&fx.core, true).unwrap();
+    assert!(scanner::status(&fx.core).unwrap().private_uv_present);
+    let root = skillspector::uv::root(&fx.core.home);
+    for folder in ["cache", "python"] {
+        std::fs::create_dir_all(root.join(folder).join("left")).unwrap();
+    }
+    let status = scanner::remove_uv(&fx.core).unwrap();
+    assert!(!root.exists());
+    assert_eq!(status.availability, ScannerAvailability::NotAvailable);
+    assert_eq!(
+        (status.uv_source, status.private_uv.as_deref()),
+        (None, None)
+    );
+    assert!(!status.private_uv_present);
+    assert!(status.enabled, "the switch is left as is");
+    let status = scanner::remove_uv(&fx.core).unwrap();
+    assert_eq!(status.private_uv, None);
+}
+
+/// Loadout's uv folder without an installed uv (a failed or canceled Set
+/// up, uv's cache): present but no version; Remove deletes it too.
+#[test]
+fn a_leftover_uv_folder_is_present_and_removed() {
+    let mut fx = Fx::new();
+    let (_, _private) = no_uv(&mut fx);
+    let root = skillspector::uv::root(&fx.core.home);
+    std::fs::create_dir_all(root.join("cache").join("left")).unwrap();
+    let status = scanner::status(&fx.core).unwrap();
+    assert_eq!(status.availability, ScannerAvailability::NotAvailable);
+    assert_eq!(status.private_uv, None);
+    assert!(status.private_uv_present);
+    let json = serde_json::to_string(&status).unwrap();
+    assert!(json.contains("\"privateUvPresent\":true"), "{json}");
+
+    let status = scanner::remove_uv(&fx.core).unwrap();
+    assert!(!root.exists());
+    assert!(!status.private_uv_present);
 }

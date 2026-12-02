@@ -20,6 +20,7 @@ import {
   failureLine,
   formatDate,
   KIND_LABELS,
+  installsText,
   pinningText,
   publisherText,
   statusLine,
@@ -131,8 +132,8 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
       />
     );
   } else {
-    const searchable = data.catalogs.filter((catalog) => catalog.enabled && catalog.kind !== "link");
-    const links = data.catalogs.filter((catalog) => catalog.enabled && catalog.kind === "link");
+    const searchable = data.catalogs.filter((catalog) => catalog.enabled);
+    const skillsSh = searchable.filter((catalog) => catalog.kind === "skills_sh");
     body = (
       <>
         {data.online ? null : (
@@ -169,7 +170,7 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
           </div>
           <p className="repo-form__hint-title">{t("catalog.search.hint")}</p>
         </form>
-        {searchable.length === 0 && links.length === 0 ? (
+        {searchable.length === 0 ? (
           <p className="catalog-muted">{t("catalog.noneEnabled")}</p>
         ) : null}
         {searchable.map((catalog) => (
@@ -181,7 +182,7 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
             onOpen={(entry) => setSelected({ catalog, entry })}
           />
         ))}
-        {links.map((catalog) => (
+        {skillsSh.map((catalog) => (
           <SkillsShCard
             key={catalog.id}
             catalog={catalog}
@@ -276,10 +277,16 @@ function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
     mutationFn: async (topic: string) => unwrap(await commands.openHelp(topic)),
     onError: (error) => notify({ tone: "error", message: failureText(error) }),
   });
+  const openSite = useMutation({
+    mutationFn: async (entry: string) => unwrap(await commands.openCatalogLink(catalog.id, entry, "website")),
+    onError: (error) => notify({ tone: "error", message: failureText(error) }),
+  });
 
   const pages = search.data?.pages ?? [];
   const first = pages[0];
   const entries = pages.flatMap((page) => page.entries);
+  // Names shown more than once (skills.sh lists "pdf" from several repositories): their buttons name the publisher.
+  const repeated = new Set(entries.map((entry) => entry.name).filter((name, i, all) => all.indexOf(name) !== i));
   const attribution = first?.attribution ?? catalog.attribution;
   // A failed later page keeps the pages so far; only a failed first search is the catalog's status.
   const searchFailed = search.isError && !search.isFetchNextPageError;
@@ -292,7 +299,14 @@ function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
     line = statusLine(catalog.title, { ...first, entries });
   }
   const canRetry =
-    online && !search.isPending && !refresh.isPending && (searchFailed || first?.status === "stale" || first?.status === "error");
+    online &&
+    !search.isPending &&
+    !search.isFetching &&
+    !refresh.isPending &&
+    (searchFailed || first?.status === "stale" || first?.status === "error");
+  // skills.sh has nothing to re-index: Try again runs the search again, which falls back to the saved page
+  // while skills.sh still fails; other catalogs refresh (a tap clones again).
+  const retry = () => (catalog.kind === "skills_sh" ? void search.refetch() : refresh.mutate());
 
   return (
     <section className="catalog-section" aria-labelledby={headingId}>
@@ -317,7 +331,7 @@ function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
             className="secondary-button secondary-button--compact"
             type="button"
             aria-label={t("catalog.retryAria", { catalog: catalog.title })}
-            onClick={() => refresh.mutate()}
+            onClick={retry}
           >
             {t("catalog.retry")}
           </button>
@@ -327,7 +341,17 @@ function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
       {entries.length > 0 ? (
         <ul className="catalog-results" aria-label={t("catalog.resultsAria", { catalog: catalog.title })}>
           {entries.map((entry) => (
-            <ResultCard key={entry.ref} entry={entry} onOpen={() => onOpen(entry)} />
+            <ResultCard
+              key={entry.ref}
+              entry={entry}
+              ambiguous={repeated.has(entry.name)}
+              onOpen={() => onOpen(entry)}
+              onOpenSite={
+                catalog.kind === "skills_sh" && entry.website
+                  ? () => openSite.mutate(entry.id)
+                  : undefined
+              }
+            />
           ))}
         </ul>
       ) : null}
@@ -360,9 +384,20 @@ function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
   );
 }
 
-function ResultCard({ entry, onOpen }: { entry: CatalogEntry; onOpen: () => void }) {
+type ResultCardProps = {
+  entry: CatalogEntry;
+  onOpen: () => void;
+  /** A skills.sh result: open its page on skills.sh. */
+  onOpenSite?: () => void;
+  /** Another result of the section has the same name. */
+  ambiguous?: boolean;
+};
+
+function ResultCard({ entry, onOpen, onOpenSite, ambiguous }: ResultCardProps) {
   const titleId = useId();
   const publisher = publisherText(entry);
+  // What tells same-named results apart: the publisher (`owner/repo` for skills.sh), else the id.
+  const origin = entry.publisher?.name ?? entry.id;
   return (
     <li className="catalog-result" aria-labelledby={titleId}>
       <div className="catalog-result__head">
@@ -379,6 +414,7 @@ function ResultCard({ entry, onOpen }: { entry: CatalogEntry; onOpen: () => void
           publisher,
           entry.version ? t("catalog.versionShort", { version: entry.version }) : null,
           pinningText(entry),
+          entry.installs === null ? null : installsText(entry.installs),
           entry.updatedAt ? t("catalog.updated", { date: formatDate(entry.updatedAt) }) : null,
         ]
           .filter(Boolean)
@@ -390,11 +426,25 @@ function ResultCard({ entry, onOpen }: { entry: CatalogEntry; onOpen: () => void
           className="secondary-button secondary-button--compact"
           type="button"
           data-catalog-entry={entry.ref}
-          aria-label={t("catalog.detailsAria", { name: entry.name })}
+          aria-label={
+            ambiguous
+              ? t("catalog.detailsAriaFrom", { name: entry.name, origin })
+              : t("catalog.detailsAria", { name: entry.name })
+          }
           onClick={onOpen}
         >
           {t("catalog.details")}
         </button>
+        {onOpenSite ? (
+          <button
+            className="secondary-button secondary-button--compact"
+            type="button"
+            aria-label={t("catalog.openOnSkillsShAria", { name: entry.name, origin })}
+            onClick={onOpenSite}
+          >
+            {t("catalog.openOnSkillsSh")}
+          </button>
+        ) : null}
       </div>
     </li>
   );
@@ -411,9 +461,8 @@ type SkillsShCardProps = {
 };
 
 /**
- * skills.sh has no search Loadout can use (research: its API needs a Vercel
- * deployment credential), so it is a link-out: open it in the browser, then
- * paste a skill's address here for the usual git skill review.
+ * The second way into skills.sh (besides its search results): paste a
+ * skill's address from the site for the usual git skill review.
  */
 function SkillsShCard({ catalog, online, turningOn, onTurnOn, onOpenSkills }: SkillsShCardProps) {
   const { commands } = useTransport();
@@ -457,8 +506,7 @@ function SkillsShCard({ catalog, online, turningOn, onTurnOn, onOpenSkills }: Sk
   return (
     <section className="catalog-section catalog-link-card" aria-labelledby={titleId}>
       <div className="catalog-section__head">
-        <h3 id={titleId}>{catalog.title}</h3>
-        <span className="status-badge tone-neutral">{t("catalog.catalogKind.link")}</span>
+        <h3 id={titleId}>{t("catalog.skillsSh.pasteTitle")}</h3>
       </div>
       <p>{t("catalog.skillsSh.explain")}</p>
       <div className="catalog-result__actions">

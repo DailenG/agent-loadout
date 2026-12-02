@@ -8,7 +8,8 @@
 //!   (`state/local-settings.toml`, off until the user turns it on), and
 //!   only on a request: search, show, refresh, install. Never in the
 //!   background.
-//! - MCP registries through [`http::Http`] ([`registry`]); git taps through
+//! - MCP registries through [`http::Http`] ([`registry`]); skills.sh
+//!   through it too ([`skills_sh`]); git taps through
 //!   the system git (`tap`). Results are cached in
 //!   `cache/catalogs/<id>` for [`TTL`]; when a fetch fails the old results
 //!   come back labeled stale with their age. Catalogs are searched each on
@@ -21,6 +22,7 @@
 mod cache;
 pub mod http;
 pub mod registry;
+pub mod skills_sh;
 mod tap;
 #[cfg(test)]
 mod tests;
@@ -77,8 +79,8 @@ pub const REGISTRY_URL: &str = "https://registry.modelcontextprotocol.io";
 pub enum CatalogKind {
     McpRegistry,
     GitTap,
-    /// A web page Loadout links to (skills.sh); never contacted.
-    Link,
+    /// The skills.sh search ([`skills_sh`]).
+    SkillsSh,
 }
 
 impl CatalogKind {
@@ -86,7 +88,7 @@ impl CatalogKind {
         match self {
             CatalogKind::McpRegistry => "mcp_registry",
             CatalogKind::GitTap => "git_tap",
-            CatalogKind::Link => "link",
+            CatalogKind::SkillsSh => "skills_sh",
         }
     }
 }
@@ -154,7 +156,7 @@ fn builtins() -> [Catalog; 3] {
         },
         Catalog {
             id: BUILTIN_SKILLS_SH.to_owned(),
-            kind: CatalogKind::Link,
+            kind: CatalogKind::SkillsSh,
             title: "skills.sh".to_owned(),
             url: "https://skills.sh".to_owned(),
             git_ref: None,
@@ -432,15 +434,12 @@ pub fn set_enabled(
     )
 }
 
-/// The hosts searching `catalogs` contacts (the enabled ones that are
-/// not links; a tap in a local repository contacts no host), for the
-/// sentence the app shows before turning catalogs on.
+/// The hosts searching `catalogs` contacts (the enabled ones; a tap in a
+/// local repository contacts no host), for the sentence the app shows
+/// before turning catalogs on.
 pub fn contacts(catalogs: &[Catalog]) -> Vec<String> {
     let mut hosts: Vec<String> = Vec::new();
-    for catalog in catalogs
-        .iter()
-        .filter(|catalog| catalog.enabled && catalog.kind != CatalogKind::Link)
-    {
+    for catalog in catalogs.iter().filter(|catalog| catalog.enabled) {
         let host = match catalog.kind {
             CatalogKind::GitTap => match SourceRef::from_git_url(&catalog.url) {
                 Ok(source) if source.key().starts_with("file:") => continue,
@@ -463,25 +462,54 @@ pub fn contacts(catalogs: &[Catalog]) -> Vec<String> {
 // ----------------------------------------------------------------- setting
 
 /// The "Online catalogs" switch of this machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OnlineSetting {
     pub on: bool,
-    /// The user answered once (on or off): the app does not ask again.
-    pub decided: bool,
+    /// The user answered once (on or off).
+    pub answered: bool,
+    /// The hosts named when the user turned online catalogs on; `None`
+    /// in a file from before 0.9.0.
+    pub hosts: Option<Vec<String>>,
+}
+
+impl OnlineSetting {
+    /// Whether the app does not ask again: the user answered, and an "on"
+    /// answer named every host `contacts` (from [`contacts`]) holds now.
+    /// A new host (skills.sh in 0.9.0, a catalog added or turned on) asks
+    /// again, naming it.
+    pub fn decided(&self, contacts: &[String]) -> bool {
+        self.answered
+            && (!self.on
+                || self
+                    .hosts
+                    .as_ref()
+                    .is_some_and(|hosts| contacts.iter().all(|host| hosts.contains(host))))
+    }
 }
 
 pub fn online(fs: &dyn Fs, home: &LoadoutHome) -> Result<OnlineSetting, CoreError> {
     let settings = LocalSettings::load(fs, &home.state_dir())?;
     Ok(OnlineSetting {
         on: settings.online_catalogs == Some(true),
-        decided: settings.online_catalogs.is_some(),
+        answered: settings.online_catalogs.is_some(),
+        hosts: settings.online_catalog_hosts,
     })
 }
 
-pub fn set_online(fs: &dyn Fs, home: &LoadoutHome, on: bool) -> Result<(), CoreError> {
+/// Turns online catalogs on or off; on, `contacts` (the hosts the user was
+/// told about, from [`contacts`]) is saved with the answer.
+pub fn set_online(
+    fs: &dyn Fs,
+    home: &LoadoutHome,
+    on: bool,
+    contacts: &[String],
+) -> Result<(), CoreError> {
     let state = home.state_dir();
     let mut settings = LocalSettings::load(fs, &state)?;
     settings.online_catalogs = Some(on);
+    if on {
+        settings.online_catalog_hosts = Some(contacts.to_vec());
+    }
     settings.save(fs, &state)
 }
 
@@ -627,6 +655,9 @@ pub struct CatalogEntry {
     /// the plugin's folder) as JSON: the review drafts these too.
     #[serde(default)]
     pub mcp_servers: Option<String>,
+    /// How many times a skills.sh skill was installed, as skills.sh counts.
+    #[serde(default)]
+    pub installs: Option<u64>,
 }
 
 impl CatalogEntry {
@@ -663,10 +694,8 @@ pub enum ResultStatus {
     Off,
     /// The catalog is turned off.
     Disabled,
-    /// A registry search needs [`MIN_QUERY`] characters.
+    /// A search needs more characters (the catalog's own minimum).
     QueryTooShort,
-    /// A link-out catalog: open `link`.
-    Link,
     /// The fetch failed and nothing is cached.
     Error,
 }
@@ -680,7 +709,6 @@ impl ResultStatus {
             ResultStatus::Off => "off",
             ResultStatus::Disabled => "disabled",
             ResultStatus::QueryTooShort => "query_too_short",
-            ResultStatus::Link => "link",
             ResultStatus::Error => "error",
         }
     }
@@ -696,7 +724,6 @@ pub struct Results {
     pub error: Option<CoreError>,
     pub entries: Vec<CatalogEntry>,
     pub next_cursor: Option<String>,
-    pub link: Option<String>,
     pub attribution: Option<String>,
 }
 
@@ -710,7 +737,6 @@ impl Results {
             error: None,
             entries: Vec::new(),
             next_cursor: None,
-            link: (catalog.kind == CatalogKind::Link).then(|| catalog.url.clone()),
             attribution: catalog.attribution.clone(),
         }
     }
@@ -837,6 +863,21 @@ fn cached_or<T: Serialize + serde::de::DeserializeOwned>(
     }
 }
 
+/// What every cached search page of `catalog`'s address starts its key
+/// with.
+fn search_prefix(catalog: &Catalog) -> String {
+    format!("search\n{}\n", catalog.url)
+}
+
+/// The cache key of a search page (`needle` lowercase).
+fn search_key(catalog: &Catalog, needle: &str, cursor: Option<&str>) -> String {
+    format!(
+        "{}{needle}\n{}",
+        search_prefix(catalog),
+        cursor.unwrap_or_default()
+    )
+}
+
 /// The cache key of a tap's index.
 fn tap_key(catalog: &Catalog) -> String {
     format!(
@@ -891,7 +932,26 @@ fn search_catalog(
     }
     let needle = query.trim().to_lowercase();
     match catalog.kind {
-        CatalogKind::Link => Results::new(catalog, ResultStatus::Link),
+        CatalogKind::SkillsSh => {
+            if query.trim().chars().count() < skills_sh::MIN_QUERY {
+                let mut results = Results::new(catalog, ResultStatus::QueryTooShort);
+                results.error = Some(CoreError::new(
+                    ErrorCode::InvalidValue,
+                    format!(
+                        "search {} with at least {} characters",
+                        catalog.title,
+                        skills_sh::MIN_QUERY
+                    ),
+                ));
+                return results;
+            }
+            let key = search_key(catalog, &needle, None);
+            let name = format!("search-{}", cache::digest(&key));
+            let got = cached_or(parts, online, false, &catalog.id, &name, &key, || {
+                skills_sh::search(parts.http, catalog, query).map(|entries| (entries, None))
+            });
+            with(Results::new(catalog, ResultStatus::Fresh), got, |data| data)
+        }
         CatalogKind::McpRegistry => {
             if query.trim().chars().count() < MIN_QUERY {
                 let mut results = Results::new(catalog, ResultStatus::QueryTooShort);
@@ -904,11 +964,7 @@ fn search_catalog(
                 ));
                 return results;
             }
-            let key = format!(
-                "search\n{}\n{needle}\n{}",
-                catalog.url,
-                cursor.unwrap_or_default()
-            );
+            let key = search_key(catalog, &needle, cursor);
             let name = format!("search-{}", cache::digest(&key));
             let got = cached_or(parts, online, false, &catalog.id, &name, &key, || {
                 registry::search(parts.http, catalog, query, cursor)
@@ -1025,10 +1081,32 @@ pub fn show(
     let parts = Parts::of(cx);
     let on = online(parts.fs, parts.home)?.on;
     match catalog.kind {
-        CatalogKind::Link => Err(CoreError::new(
-            ErrorCode::InvalidValue,
-            format!("{} is a link: open {}", catalog.title, catalog.url),
-        )),
+        CatalogKind::SkillsSh => {
+            let hit =
+                cache::entry_in_pages(&parts.sx(), &catalog.id, &search_prefix(&catalog), entry)
+                    .ok_or_else(|| {
+                        CoreError::new(
+                            ErrorCode::NotFound,
+                            format!(
+                                "{} has no saved result {entry:?}: search for it first",
+                                catalog.title
+                            ),
+                        )
+                    })?;
+            let age = hit.age(parts.env.now());
+            Ok(Shown {
+                status: if !on {
+                    ResultStatus::Off
+                } else if age >= TTL {
+                    ResultStatus::Stale
+                } else {
+                    ResultStatus::Cached
+                },
+                age: Some(age),
+                entry: hit.data,
+                error: None,
+            })
+        }
         CatalogKind::McpRegistry => {
             let key = format!("entry\n{}\n{entry}", catalog.url);
             let name = format!("entry-{}", cache::digest(&key));
@@ -1072,7 +1150,11 @@ pub fn cached_entry(
 ) -> Result<CatalogEntry, CoreError> {
     let catalog = find(read, catalog)?;
     match catalog.kind {
-        CatalogKind::Link => Err(not_in(&catalog, entry)),
+        CatalogKind::SkillsSh => {
+            cache::entry_in_pages(sx, &catalog.id, &search_prefix(&catalog), entry)
+                .map(|hit| hit.data)
+                .ok_or_else(|| not_in(&catalog, entry))
+        }
         CatalogKind::GitTap => {
             cache::read::<tap::TapIndex>(sx, &catalog.id, "index", &tap_key(&catalog))
                 .and_then(|hit| hit.data.entries.into_iter().find(|e| e.id == entry))
@@ -1088,39 +1170,21 @@ pub fn cached_entry(
             ) {
                 return Ok(hit.data);
             }
-            // Any cached search page that holds it.
-            let dir = cache::root(sx).join(&catalog.id);
-            let pages = sx.fs.read_dir(&dir).unwrap_or_default();
-            // Search pages of this catalog's address only: a catalog added
-            // again under the same id at another address never answers
-            // from the old one's pages.
-            let prefix = format!("search\n{}\n", catalog.url);
-            pages
-                .iter()
-                .filter_map(|path| sx.fs.read(path).ok())
-                .filter_map(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-                .filter(|file| {
-                    file.get("key")
-                        .and_then(serde_json::Value::as_str)
-                        .is_some_and(|key| key.starts_with(&prefix))
-                })
-                .filter_map(|file| {
-                    serde_json::from_value::<(Vec<CatalogEntry>, Option<String>)>(
-                        file.get("data")?.clone(),
-                    )
-                    .ok()
-                })
-                .flat_map(|(entries, _)| entries)
-                .find(|e| e.id == entry && e.catalog == catalog.id)
+            // Any cached search page of this catalog's address that holds
+            // it: a catalog added again under the same id at another
+            // address never answers from the old one's pages.
+            cache::entry_in_pages(sx, &catalog.id, &search_prefix(&catalog), entry)
+                .map(|hit| hit.data)
                 .ok_or_else(|| not_in(&catalog, entry))
         }
     }
 }
 
 /// Fetches every enabled catalog (or `only`) again: a tap is indexed again
-/// (its entries come back), a registry is asked whether it answers and its
-/// cached pages are dropped only then. A refresh that fails keeps what is
-/// cached (shown stale). Needs online catalogs.
+/// (its entries come back); a registry or skills.sh is asked whether it
+/// answers, and its saved pages are dropped only then, so the next search
+/// asks again. A refresh that fails keeps what is saved (shown stale).
+/// Needs online catalogs.
 pub fn refresh(
     cx: &CatalogEnv<'_>,
     read: Option<&dyn StoreRead>,
@@ -1142,27 +1206,31 @@ pub fn refresh(
                 scope.spawn(move || {
                     let sx = parts.sx();
                     let base = Results::new(catalog, ResultStatus::Fresh);
-                    match catalog.kind {
-                        CatalogKind::Link => Results::new(catalog, ResultStatus::Link),
-                        CatalogKind::McpRegistry => match registry::ping(parts.http, catalog) {
-                            Ok(()) => {
-                                let _ = cache::clear(&sx, &catalog.id);
-                                Results {
-                                    fetched_at: Some(parts.env.now()),
-                                    age: Some(Duration::ZERO),
-                                    ..base
-                                }
-                            }
-                            Err(err) => Results {
-                                status: ResultStatus::Error,
-                                error: Some(err),
-                                ..base
-                            },
-                        },
+                    let answered = match catalog.kind {
+                        CatalogKind::SkillsSh => {
+                            skills_sh::search(parts.http, catalog, skills_sh::PING_QUERY)
+                                .map(|_| ())
+                        }
+                        CatalogKind::McpRegistry => registry::ping(parts.http, catalog),
                         CatalogKind::GitTap => {
                             let got = tap_index(&parts, true, true, catalog);
-                            with(base, got, |index| (index.entries, None))
+                            return with(base, got, |index| (index.entries, None));
                         }
+                    };
+                    match answered {
+                        Ok(()) => {
+                            let _ = cache::clear(&sx, &catalog.id);
+                            Results {
+                                fetched_at: Some(parts.env.now()),
+                                age: Some(Duration::ZERO),
+                                ..base
+                            }
+                        }
+                        Err(err) => Results {
+                            status: ResultStatus::Error,
+                            error: Some(err),
+                            ..base
+                        },
                     }
                 })
             })
@@ -1219,13 +1287,19 @@ fn install_entry(
     }
     require_online(parts.fs, parts.home)?;
     match catalog.kind {
-        CatalogKind::Link => Err(CoreError::new(
-            ErrorCode::InvalidValue,
-            format!(
-                "{} is a link; paste a https://skills.sh/<owner>/<repo>/<skill> address instead",
-                catalog.title
-            ),
-        )),
+        CatalogKind::SkillsSh => {
+            // No detail endpoint: the saved search result, else the id.
+            let entry = cache::entry_in_pages(
+                &parts.sx(),
+                &catalog.id,
+                &search_prefix(&catalog),
+                &entry_id,
+            )
+            .map(|hit| hit.data)
+            .or_else(|| skills_sh::entry_for(&catalog, &entry_id, None, None, None))
+            .ok_or_else(|| not_in(&catalog, &entry_id))?;
+            Ok((catalog, entry, None))
+        }
         CatalogKind::McpRegistry => {
             // Read live at its latest version: what gets installed.
             let entry = registry::entry(parts.http, &catalog, &entry_id, None);
@@ -1419,6 +1493,23 @@ pub fn skill_request(
     let parts = Parts::of(cx);
     let (catalog, entry, index) = install_entry(&parts, read, text)?;
     let catalog_ref = Some(format!("{}/{}", catalog.id, entry.id));
+    if catalog.kind == CatalogKind::SkillsSh {
+        if !entry.install_skill {
+            return Err(CoreError::new(
+                ErrorCode::InvalidValue,
+                entry
+                    .problem
+                    .clone()
+                    .unwrap_or_else(|| skills_sh::WEBSITE_PROBLEM.to_owned()),
+            ));
+        }
+        let mut request = skills_sh_request(&skills_sh::page_url(&catalog, &entry.id))
+            .ok_or_else(|| not_in(&catalog, &entry.id))??;
+        request.git_ref = git_ref.map(str::to_owned);
+        request.path = path.map(str::to_owned);
+        request.catalog = catalog_ref;
+        return Ok((request, entry));
+    }
     let pin = |entry: &CatalogEntry| -> Option<String> {
         if entry.pinned {
             entry.commit.clone()

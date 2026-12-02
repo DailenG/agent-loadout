@@ -128,6 +128,35 @@ uvx form pins it and a `skillspector` on `PATH` of another version gets a
    `docs/troubleshooting.md`, the frontend strings (`src/i18n/en.ts`) and
    `SPEC.md`, regenerate `docs/cli.md`, and add a CHANGELOG entry.
 
+### Bumping the uv pin
+
+**Set up SkillSpector** downloads one pinned uv release when no uv is on
+`PATH` (M52). The pin is compiled into Loadout in
+`crates/agent-loadout-core/src/scan/external/skillspector/uv_pin.rs`:
+`VERSION` and `PINNED`, one entry per platform (Windows x64 `.zip`, Linux
+x64/arm64 and macOS arm64/x64 `.tar.gz`) with the archive's SHA-256 and
+size and the path, SHA-256 and size of `uv` and `uvx` inside it. Never
+write these values by hand:
+
+1. Run `pwsh scripts/pin-uv.ps1 -Version <v>` (for example `-Version
+   0.13.10`). It needs an authenticated `gh` and the system `tar`. For
+   each platform it downloads the release asset from `astral-sh/uv`
+   into a temporary folder (deleted afterwards), checks its SHA-256
+   against both the release's `<archive>.sha256` file and the digest
+   GitHub's API reports, extracts it and hashes `uv` and `uvx`. It stops
+   on any mismatch.
+2. It prints a comment line with the release date, `pub const VERSION`
+   and the `pub const PINNED: &[PinnedUv] = &[...]` table. Paste them
+   over the same items in `uv_pin.rs` (update the doc comment's
+   "published" date to match).
+3. Read uv's changelog for changes to the environment variables Loadout
+   sets (`PrivateUv::env` in `skillspector/uv.rs`) and to where uv
+   writes, then run `cargo test -p agent-loadout-core --lib
+   scan::external`.
+4. Update the uv version and size in `DISCLOSURE` (`skillspector/mod.rs`),
+   `docs/user-guide.md`, `docs/security.md` and `SPEC.md`, regenerate
+   `docs/cli.md`, and add a CHANGELOG entry.
+
 ### Bumping the Snyk Agent Scan pin
 
 The integration is disabled since 0.7.1 (`scan::external::snyk::AVAILABLE

@@ -190,6 +190,9 @@ export function EntryDetail({ catalog, entry: listed, online, turningOn, onTurnO
           <code>{entry.id}</code>
         </Fact>
         {publisher ? <Fact label={t("catalog.fact.publisher")}>{publisher}</Fact> : null}
+        {entry.installs === null ? null : (
+          <Fact label={t("catalog.fact.installs")}>{entry.installs.toLocaleString("en-US")}</Fact>
+        )}
         {entry.version ? <Fact label={t("catalog.fact.version")}><code>{entry.version}</code></Fact> : null}
         <Fact label={t("catalog.fact.pinning")}>{pinningText(entry)}</Fact>
         {entry.updatedAt ? <Fact label={t("catalog.fact.updated")}>{formatDate(entry.updatedAt)}</Fact> : null}
@@ -231,14 +234,16 @@ export function EntryDetail({ catalog, entry: listed, online, turningOn, onTurnO
           </Fact>
         ) : null}
         {entry.website ? (
-          <Fact label={t("catalog.fact.website")}>
+          <Fact label={t(catalog.kind === "skills_sh" ? "catalog.fact.skillsShPage" : "catalog.fact.website")}>
             <span className="catalog-link">
               <code>{entry.website}</code>
               {entry.website.toLowerCase().startsWith("https://") ? (
                 <button
                   className="secondary-button secondary-button--compact"
                   type="button"
-                  aria-label={t("catalog.openWebsiteAria", { name: entry.name })}
+                  aria-label={t(catalog.kind === "skills_sh" ? "catalog.openSkillsShAria" : "catalog.openWebsiteAria", {
+                    name: entry.name,
+                  })}
                   onClick={() => void openLink("website")}
                 >
                   {t("catalog.open")}

@@ -43,6 +43,11 @@ pub struct LocalSettings {
     /// open Install > Browse, or `loadout catalog online on`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub online_catalogs: Option<bool>,
+    /// The hosts the user was told about when they turned online catalogs
+    /// on (M53). A host contacted now that is not listed (or a file from
+    /// before 0.9.0 without the list) asks the question again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online_catalog_hosts: Option<Vec<String>>,
     /// Snyk Agent Scan (#27, 0.7.0; disabled since 0.7.1). Absent means
     /// off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +96,7 @@ impl Default for LocalSettings {
             check_for_updates: None,
             agent_skill_notice: None,
             online_catalogs: None,
+            online_catalog_hosts: None,
             snyk_agent_scan: None,
             skillspector: None,
             extra: toml::Table::new(),

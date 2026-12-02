@@ -1,5 +1,5 @@
-// Synthetic catalogs for the mock transport (M45): the built-ins (the MCP
-// Registry, anthropics/skills, skills.sh as a link) and two user-added ones,
+// Synthetic catalogs for the mock transport (M45, M53): the built-ins (the
+// MCP Registry, anthropics/skills, the skills.sh search) and two user-added ones,
 // with an entry or answer for every state Browse shows: fresh, saved
 // (cached), stale with its age, off, a query too short for a registry, a
 // timeout, a deprecated server, an unpinned one, a plugin from a source
@@ -44,7 +44,7 @@ export const MOCK_CATALOGS: CatalogInfo[] = [
   },
   {
     id: "skills-sh",
-    kind: "link",
+    kind: "skills_sh",
     title: "skills.sh",
     url: "https://skills.sh",
     gitRef: null,
@@ -110,6 +110,7 @@ function entry(fields: Partial<CatalogEntry> & Pick<CatalogEntry, "catalog" | "i
     installMcp: false,
     installSkill: false,
     problem: null,
+    installs: null,
     ...fields,
   };
 }
@@ -275,7 +276,41 @@ export const MOCK_CATALOG_ENTRIES: Record<string, CatalogEntry[]> = {
     }),
   ],
   acme: [],
+  "skills-sh": [
+    skillsSh("anthropics/skills/pdf", "pdf", 241_954),
+    skillsSh("openai/skills/pdf", "pdf", 14_180),
+    skillsSh("acme/tools/pdf-forms", "pdf-forms", 1_234),
+    entry({
+      catalog: "skills-sh",
+      id: "mintlify.com/mintlify",
+      kind: "skill",
+      name: "mintlify",
+      publisher: { name: "mintlify.com", checked: null },
+      website: "https://skills.sh/mintlify.com/mintlify",
+      skills: ["mintlify"],
+      installs: 3_560,
+      problem:
+        "this skill comes from a website, not a GitHub repository; Loadout installs skills.sh entries from GitHub repositories only",
+    }),
+  ],
 };
+
+/** A skills.sh result from a GitHub repository, as the core maps it. */
+function skillsSh(id: string, name: string, installs: number): CatalogEntry {
+  const [owner, repo, skill] = id.split("/");
+  return entry({
+    catalog: "skills-sh",
+    id,
+    kind: "skill",
+    name,
+    publisher: { name: `${owner}/${repo}`, checked: null },
+    repository: `https://github.com/${owner}/${repo}`,
+    website: `https://skills.sh/${id}`,
+    skills: [skill],
+    installSkill: true,
+    installs,
+  });
+}
 
 function matches(item: CatalogEntry, query: string): boolean {
   const needle = query.trim().toLowerCase();
@@ -336,7 +371,7 @@ export function catalogCommands(
     contacts: [
       ...new Set(
         state.catalogs
-          .filter((catalog) => catalog.enabled && catalog.kind !== "link")
+          .filter((catalog) => catalog.enabled)
           .map((catalog) => new URL(catalog.url).host),
       ),
     ],
@@ -354,18 +389,17 @@ export function catalogCommands(
       error: null,
       entries: [],
       nextCursor: null,
-      link: null,
       attribution: catalog?.attribution ?? null,
     };
     if (!catalog || !catalog.enabled) {
       return { ...base, status: "disabled" };
     }
-    if (catalog.kind === "link") {
-      return { ...base, status: "link", link: catalog.url };
-    }
     const entries = (MOCK_CATALOG_ENTRIES[id] ?? []).filter((item) => matches(item, query));
-    // As the core: a registry checks the query length before anything else.
-    if (catalog.kind === "mcp_registry" && query.trim().length < 3) {
+    // As the core: a registry (3) or skills.sh (2) checks the query length before anything else.
+    if (
+      (catalog.kind === "mcp_registry" && query.trim().length < 3) ||
+      (catalog.kind === "skills_sh" && query.trim().length < 2)
+    ) {
       return { ...base, status: "query_too_short" };
     }
     if (!state.online) {
@@ -475,7 +509,7 @@ export function catalogCommands(
       return ok({
         ...reviews.skill,
         token: `catalog-skill-${id}-${found.id}`,
-        name: found.id,
+        name: found.catalog === "skills-sh" ? (found.skills[0] ?? found.id) : found.id,
         source: {
           ...reviews.skill.source,
           url: found.source?.url ?? found.repository,

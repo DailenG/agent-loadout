@@ -152,7 +152,7 @@ fn store_add(store: &Store<'_>, id: &str, kind: CatalogSourceKind, url: &str) {
 }
 
 fn online(fx: &Fx) {
-    catalog::set_online(&fx.fs, &fx.home, true).unwrap();
+    catalog::set_online(&fx.fs, &fx.home, true, &[]).unwrap();
 }
 
 fn at(seconds: u64) -> SystemTime {
@@ -239,7 +239,7 @@ fn catalogs_toml_adds_removes_and_turns_catalogs_on_and_off() {
     assert_eq!(skills.url, "https://github.com/acme/skills.git");
     assert_eq!(
         catalog::contacts(&catalogs),
-        ["github.com", "registry.acme.example"],
+        ["github.com", "skills.sh", "registry.acme.example"],
         "only enabled catalogs are contacted"
     );
 
@@ -263,7 +263,7 @@ fn with_online_catalogs_off_nothing_is_contacted() {
     );
     let store = store_with(&fx, &[("acme", CatalogSourceKind::McpRegistry, &stub.url)]);
     let setting = catalog::online(&fx.fs, &fx.home).unwrap();
-    assert!(!setting.on && !setting.decided, "off until turned on");
+    assert!(!setting.on && !setting.decided(&[]), "off until turned on");
     let env = env_at(&fx, 0);
     let sx = sx(&fx, &env);
     let http = http(&env);
@@ -298,12 +298,12 @@ fn with_online_catalogs_off_nothing_is_contacted() {
     online(&fx);
     catalog::search(&cx, Some(&store), "weather", None).unwrap();
     assert_eq!(stub.hits(), 1);
-    catalog::set_online(&fx.fs, &fx.home, false).unwrap();
+    catalog::set_online(&fx.fs, &fx.home, false, &[]).unwrap();
     let results = catalog::search(&cx, Some(&store), "weather", None).unwrap();
     assert_eq!(results[0].status, ResultStatus::Off);
     assert_eq!(results[0].entries.len(), 3);
     assert_eq!(stub.hits(), 1);
-    assert!(catalog::online(&fx.fs, &fx.home).unwrap().decided);
+    assert!(catalog::online(&fx.fs, &fx.home).unwrap().decided(&[]));
 }
 
 // ----------------------------------------------------------------- search
@@ -573,7 +573,7 @@ fn a_registry_entry_installs_through_the_m41_review_and_updates() {
 
     // Online catalogs off: the check says so instead of contacting.
     let hits = stub.hits();
-    catalog::set_online(&fx.fs, &fx.home, false).unwrap();
+    catalog::set_online(&fx.fs, &fx.home, false, &[]).unwrap();
     let check = mcp_source::check_update(&store, &sx, &id).unwrap();
     assert_eq!(check.status, UpdateStatus::Unreachable);
     assert_eq!(check.error.unwrap().code(), ErrorCode::CatalogsOff);
@@ -1130,7 +1130,7 @@ fn with_online_catalogs_off_git_never_runs_for_taps() {
 
     for results in catalog::search(&cx, Some(&store), "pdf", None).unwrap() {
         assert!(
-            matches!(results.status, ResultStatus::Off | ResultStatus::Link),
+            results.status == ResultStatus::Off,
             "{}: {:?}",
             results.catalog,
             results.status

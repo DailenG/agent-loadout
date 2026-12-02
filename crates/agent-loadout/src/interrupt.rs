@@ -1,5 +1,7 @@
-//! Ctrl+C (SIGINT), SIGTERM and SIGHUP while the external scanner runs or
-//! is prepared (SkillSpector scans and `scanner prepare`, #30). The
+//! Ctrl+C (SIGINT), SIGTERM and SIGHUP while the external scanner runs, is
+//! prepared or set up (SkillSpector scans, `scanner prepare` and `scanner
+//! setup`, #30, M52; setup's uv download stops and removes its partial
+//! files). The
 //! scanner is in its own process group on Unix, so the terminal's Ctrl+C
 //! never reaches it, and on Windows the run folder would stay behind.
 //! While a [`Busy`] guard is held, the signal sets the cancel flag

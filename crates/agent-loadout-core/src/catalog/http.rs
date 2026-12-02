@@ -16,11 +16,13 @@ use ureq::tls::{RootCerts, TlsConfig};
 use crate::env::Env;
 use crate::error::{CoreError, ErrorCode};
 
-/// A response: the status and the body (gzip already decoded).
+/// A response: the status, the body (gzip already decoded) and the
+/// address that answered (after redirects), when the transport knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpResponse {
     pub status: u16,
     pub body: Vec<u8>,
+    pub url: Option<String>,
 }
 
 /// The one request catalogs make. Errors are `catalog_unreachable`.
@@ -214,6 +216,7 @@ impl Http for UreqHttp {
                 other => unreachable(url, other),
             })?;
         let status = response.status().as_u16();
+        let answered = ureq::ResponseExt::get_uri(&response).to_string();
         let body = response
             .into_body()
             .with_config()
@@ -224,7 +227,11 @@ impl Http for UreqHttp {
                 ureq::Error::Timeout(_) => unreachable(url, "it did not answer in time"),
                 other => unreachable(url, other),
             })?;
-        Ok(HttpResponse { status, body })
+        Ok(HttpResponse {
+            status,
+            body,
+            url: Some(answered),
+        })
     }
 }
 

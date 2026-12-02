@@ -21,9 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use adapter::parse;
-pub use install::{
-    DOWNLOAD_HOSTS, Download, TOOLS_DIR, Tool, UreqDownload, check_download_url, copy,
-};
+pub use install::Tool;
 pub use pin::{
     Asset, MAX_DOWNLOAD, PINNED, PinnedAsset, SIGNING_FINGERPRINT, VERSION, asset_for,
     download_url, pinned_asset,

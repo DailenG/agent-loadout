@@ -1,5 +1,6 @@
-// Mock of the optional external scanner (M50 contract, M51 GUI): SkillSpector's
-// detection status, Prepare with uv's progress lines and cancel, the switch and
+// Mock of the optional external scanner (M50 contract, M51 GUI, M52 setup):
+// SkillSpector's detection status, Prepare with uv's progress lines and cancel,
+// Set up (the private uv's download, then Prepare) and Remove, the switch and
 // the external scans. Hand-made demo data shaped like the M50 mapping of
 // SkillSpector's JSON (rule ids such as E2 and SC4 are SkillSpector's; the
 // files, lines and messages are invented). Nothing here runs or downloads.
@@ -12,12 +13,17 @@ import type {
   ScannerAvailability,
   ScannerPrepareProgress,
   ScannerRuntime,
+  ScannerUvSource,
 } from "@/ipc/bindings";
 import type { CommandResult, Commands } from "@/ipc/transport";
 
 /** The version Loadout pins and tests (`skillspector::VERSION`). */
 export const TESTED_VERSION = "2.13.7";
 const PYTHON = "3.13";
+/** The uv release Loadout pins for Set up (`skillspector::uv_pin::VERSION`). */
+export const UV_VERSION = "0.13.10";
+/** The pinned uv archive's size (Windows x86_64), as the download's total. */
+const UV_ARCHIVE_SIZE = 15_641_577;
 
 /** Which external scan answers which command. */
 export type ScannerResults = {
@@ -36,6 +42,20 @@ export type ScannerMockState = {
   timeoutSecs: number;
   /** A 0.7.0 Snyk Agent Scan install remains. */
   snykInstalled: boolean;
+  /** Where the uv that runs (ready through uvx) or would prepare (needs Prepare) comes from. */
+  uvSource: ScannerUvSource | null;
+  /** The version of the uv Loadout installed in its data folder, if any. */
+  privateUv: string | null;
+  /** Loadout's uv folder exists without an installed uv (a leftover); an installed one counts as present too. */
+  privateUvPresent: boolean;
+  /** This platform has a uv pin, so Set up can download uv. */
+  setupSupported: boolean;
+  /** Download progress events Set up sends while uv downloads (evenly split up to the archive's size). */
+  setupDownloadSteps: number;
+  /** Milliseconds between download events (0: all at once). */
+  setupStepMs: number;
+  /** `setup_scanner` fails with this while downloading uv instead of installing it. */
+  setupError: { code: "scanner_download_failed" | "scanner_verification_failed"; message: string } | null;
   results: ScannerResults;
   /** Milliseconds an external scan takes (0: answers at once). */
   scanMs: number;
@@ -180,6 +200,13 @@ export function defaultScannerState(): ScannerMockState {
     enabled: false,
     timeoutSecs: 120,
     snykInstalled: false,
+    uvSource: null,
+    privateUv: null,
+    privateUvPresent: false,
+    setupSupported: true,
+    setupDownloadSteps: 4,
+    setupStepMs: 0,
+    setupError: null,
     results: { review: EXTERNAL_CLEAN, update: EXTERNAL_CLEAN, skill: EXTERNAL_CLEAN },
     scanMs: 0,
     prepareLines: MOCK_PREPARE_LINES,
@@ -188,12 +215,19 @@ export function defaultScannerState(): ScannerMockState {
   };
 }
 
-/** Ready through uvx with the tested version. */
-export const SCANNER_READY: Partial<ScannerMockState> = { availability: "ready", runtime: "uvx", version: TESTED_VERSION };
+/** Ready through uvx with the tested version (the user's own uv). */
+export const SCANNER_READY: Partial<ScannerMockState> = {
+  availability: "ready",
+  runtime: "uvx",
+  version: TESTED_VERSION,
+  uvSource: "system",
+};
+/** Ready through the uv Loadout installed in its data folder. */
+export const SCANNER_PRIVATE: Partial<ScannerMockState> = { ...SCANNER_READY, uvSource: "private", privateUv: UV_VERSION };
 /** Ready and on. */
 export const SCANNER_ON: Partial<ScannerMockState> = { ...SCANNER_READY, enabled: true };
 /** uv on PATH, SkillSpector not downloaded yet. */
-export const SCANNER_NEEDS_PREPARE: Partial<ScannerMockState> = { availability: "needs_prepare", runtime: "uvx" };
+export const SCANNER_NEEDS_PREPARE: Partial<ScannerMockState> = { availability: "needs_prepare", runtime: "uvx", uvSource: "system" };
 
 /**
  * The scanner in the demo build (`npm run dev:mock`), picked with
@@ -202,7 +236,11 @@ export const SCANNER_NEEDS_PREPARE: Partial<ScannerMockState> = { availability: 
  * not fully scanned), `off` (ready, off), `prepare` (uv found, Prepare
  * prints uv's lines slowly so it can be watched and canceled), `none`
  * (neither uv nor SkillSpector: setup instructions; also the 0.7.0 Snyk
- * leftover line), `path` (an untested SkillSpector on PATH, on),
+ * leftover line), `setup` (neither found, Set up supported: uv downloads
+ * slowly, then uv's lines, so it can be watched and canceled), `private`
+ * (ready through the uv Loadout installed, Remove shown), `leftover`
+ * (nothing found, leftover files of Loadout's uv: Remove shown), `path` (an
+ * untested SkillSpector on PATH, on),
  * `incomplete` (every scan not fully scanned), `garbled` (output not
  * understood), `failed` (the scanner failed), `timeout` and `slow` (scans
  * run until canceled).
@@ -221,6 +259,12 @@ export function demoScannerState(name: string | null): Partial<ScannerMockState>
       return { ...SCANNER_NEEDS_PREPARE, prepareStepMs: 1_500 };
     case "none":
       return { snykInstalled: true };
+    case "setup":
+      return { setupDownloadSteps: 12, setupStepMs: 400, prepareStepMs: 1_500 };
+    case "private":
+      return { ...SCANNER_PRIVATE };
+    case "leftover":
+      return { privateUvPresent: true };
     case "path":
       return { ...on, runtime: "path", version: "2.14.0" };
     case "incomplete":
@@ -248,7 +292,15 @@ export function scannerCommands(
   emit: (progress: ScannerPrepareProgress) => void,
 ): Pick<
   Commands,
-  "scannerStatus" | "prepareScanner" | "setScannerEnabled" | "externalScanReview" | "externalScanUpdate" | "externalScanSkill" | "cancelExternalScan"
+  | "scannerStatus"
+  | "prepareScanner"
+  | "setupScanner"
+  | "removePrivateUv"
+  | "setScannerEnabled"
+  | "externalScanReview"
+  | "externalScanUpdate"
+  | "externalScanSkill"
+  | "cancelExternalScan"
 > {
   // Runs in flight by id; a cancel marks one (or, with null, every run and the prepare) canceled.
   const canceledRuns = new Set<string>();
@@ -271,8 +323,67 @@ export function scannerCommands(
       enabled: state.enabled,
       timeoutSecs: state.timeoutSecs,
       snykInstalled: state.snykInstalled,
+      uvSource: state.availability === "not_available" || state.runtime === "path" ? null : state.uvSource,
+      privateUv: state.privateUv,
+      privateUvPresent: state.privateUv !== null || state.privateUvPresent,
+      setupSupported: state.setupSupported,
     };
   };
+
+  const canceledError = (): CommandResult<ExternalScannerStatus> => ({
+    status: "error",
+    error: { code: "canceled", message: "canceled" },
+  });
+
+  /** Waits `ms` in short steps so a cancel ends it promptly; false once canceled. */
+  async function step(ms: number): Promise<boolean> {
+    for (let waited = 0; waited < ms && !prepareCanceled; waited += 50) {
+      await sleep(50);
+    }
+    return !prepareCanceled;
+  }
+
+  /** uv's lines, then the uvx form ready (never turned on), as Prepare does. */
+  async function prepareLines(): Promise<CommandResult<ExternalScannerStatus>> {
+    for (const line of state.prepareLines) {
+      if (state.prepareStepMs > 0 && !(await step(state.prepareStepMs))) {
+        return canceledError();
+      }
+      if (prepareCanceled) {
+        return canceledError();
+      }
+      emit({ line, received: null, total: null });
+    }
+    if (state.prepareError) {
+      return { status: "error", error: state.prepareError };
+    }
+    if (state.availability !== "ready") {
+      state.availability = "ready";
+      state.runtime = "uvx";
+      state.version = TESTED_VERSION;
+    }
+    return ok(status());
+  }
+
+  /** The Prepare slot Prepare and Set up share: `locked` while either runs; a kept cancel cancels it before it starts. */
+  async function inSlot(
+    body: () => Promise<CommandResult<ExternalScannerStatus>>,
+  ): Promise<CommandResult<ExternalScannerStatus>> {
+    if (preparing) {
+      return { status: "error", error: { code: "locked", message: "SkillSpector is already being prepared" } };
+    }
+    if (cancelPending) {
+      cancelPending = false;
+      return canceledError();
+    }
+    preparing = true;
+    prepareCanceled = false;
+    try {
+      return await body();
+    } finally {
+      preparing = false;
+    }
+  }
 
   async function run(answer: ExternalScanResult, runId: string): Promise<CommandResult<ExternalScanResult>> {
     if (!state.enabled) {
@@ -307,44 +418,60 @@ export function scannerCommands(
 
   return {
     scannerStatus: async () => ok(status()),
-    prepareScanner: async () => {
-      if (preparing) {
-        return { status: "error", error: { code: "locked", message: "a prepare is already running" } };
-      }
-      if (cancelPending) {
-        cancelPending = false;
-        return { status: "error", error: { code: "canceled", message: "canceled" } };
-      }
-      if (state.availability === "not_available") {
-        return { status: "error", error: { code: "scanner_unavailable", message: "uv is not on PATH" } };
-      }
-      preparing = true;
-      prepareCanceled = false;
-      try {
-        for (const line of state.prepareLines) {
-          if (state.prepareStepMs > 0) {
-            for (let waited = 0; waited < state.prepareStepMs && !prepareCanceled; waited += 50) {
-              await sleep(50);
+    prepareScanner: async () =>
+      inSlot(async () => {
+        if (state.availability === "not_available") {
+          return { status: "error", error: { code: "scanner_unavailable", message: "uv is not on PATH" } };
+        }
+        return prepareLines();
+      }),
+    setupScanner: async () =>
+      inSlot(async () => {
+        if (!state.setupSupported) {
+          return { status: "error", error: { code: "not_supported_on_os", message: "no uv build is pinned for this platform" } };
+        }
+        if (state.availability === "ready" && state.runtime === "path") {
+          return { status: "error", error: { code: "scanner_unavailable", message: "SkillSpector is already set up (on PATH)" } };
+        }
+        // No uv found: download the pinned one into Loadout's data folder first.
+        if (state.availability === "not_available") {
+          const steps = Math.max(1, state.setupDownloadSteps);
+          for (let index = 1; index <= steps; index += 1) {
+            if (state.setupStepMs > 0 && !(await step(state.setupStepMs))) {
+              return canceledError();
             }
+            if (prepareCanceled) {
+              return canceledError();
+            }
+            if (state.setupError && index === steps) {
+              return { status: "error", error: state.setupError };
+            }
+            emit({ line: "", received: Math.round((UV_ARCHIVE_SIZE * index) / steps), total: UV_ARCHIVE_SIZE });
           }
-          if (prepareCanceled) {
-            return { status: "error", error: { code: "canceled", message: "canceled" } };
-          }
-          emit({ line });
-        }
-        if (state.prepareError) {
-          return { status: "error", error: state.prepareError };
-        }
-        // Like the backend: Prepare makes the uvx form ready and never turns SkillSpector on.
-        if (state.availability !== "ready") {
-          state.availability = "ready";
+          state.privateUv = UV_VERSION;
+          state.uvSource = "private";
+          state.availability = "needs_prepare";
           state.runtime = "uvx";
-          state.version = TESTED_VERSION;
         }
-        return ok(status());
-      } finally {
-        preparing = false;
+        return prepareLines();
+      }),
+    removePrivateUv: async () => {
+      if (preparing) {
+        return { status: "error", error: { code: "locked", message: "SkillSpector is being prepared" } };
       }
+      // Like the backend: a scan may run through that uv.
+      if (activeRuns.size > 0) {
+        return { status: "error", error: { code: "locked", message: "a SkillSpector scan is running; remove its uv once it ends" } };
+      }
+      state.privateUv = null;
+      state.privateUvPresent = false;
+      if (state.uvSource === "private") {
+        state.uvSource = null;
+        state.availability = "not_available";
+        state.runtime = null;
+        state.version = null;
+      }
+      return ok(status());
     },
     setScannerEnabled: async (enabled) => {
       state.enabled = enabled;

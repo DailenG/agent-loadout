@@ -1,9 +1,11 @@
-//! `loadout scanner ls|status|prepare|enable|disable|run|remove` (#30):
-//! the optional external scanner, NVIDIA SkillSpector, run locally from
-//! the user's own uv or `skillspector`. `loadout skills scan` already
+//! `loadout scanner ls|status|setup|prepare|enable|disable|run|remove`
+//! (#30, M52): the optional external scanner, NVIDIA SkillSpector, run
+//! locally from the user's own uv or `skillspector`, else from a private uv
+//! `setup` downloads into Loadout's data folder. `loadout skills scan` already
 //! names the classification of client skill folders, so the scanners get
 //! their own noun; there is one optional scanner, so the subcommands take
-//! no scanner name. `remove` cleans up a 0.7.0 Snyk Agent Scan install;
+//! no scanner name. `remove` deletes the private uv and cleans up a 0.7.0
+//! Snyk Agent Scan install;
 //! `install` and `token` (Snyk's) are hidden and refused.
 //!
 //! Also the helpers `skills add` and `skills update` use for
@@ -12,7 +14,8 @@
 
 use agent_loadout_core::scan::Verdict;
 use agent_loadout_core::scan::external::skillspector::{
-    self, Availability, DISCLOSURE, PYTHON, Runner, Runtime, RuntimeKind, SETUP, VERSION,
+    self, Availability, DISCLOSURE, PYTHON, Runner, Runtime, RuntimeKind, SetupStep, UvSource,
+    VERSION,
 };
 use agent_loadout_core::scan::external::snyk;
 use agent_loadout_core::scan::external::{Choice, ExternalReport, ExternalStatus};
@@ -38,6 +41,11 @@ enum ScannerCommand {
     /// Show SkillSpector on this machine: how it runs (uvx or on PATH),
     /// its version, on or off, the timeout, and what leaves the machine.
     Status,
+    /// Set SkillSpector up: when no uv is on PATH, download the pinned uv
+    /// into Loadout's data folder (checked against SHA-256 values built into
+    /// Loadout), then prepare SkillSpector with it. Does not turn it on;
+    /// `loadout scanner remove` undoes it.
+    Setup,
     /// Download the pinned SkillSpector into uv's cache once (runs `uvx
     /// --python 3.13 --from skillspector==2.13.7 skillspector --version`).
     /// Needs uv on PATH; scans never download anything.
@@ -53,8 +61,9 @@ enum ScannerCommand {
         /// Skill id.
         skill: String,
     },
-    /// Delete a Snyk Agent Scan install left by Loadout 0.7.0 and its
-    /// settings.
+    /// Delete the uv `loadout scanner setup` installed (with its cache,
+    /// Python and SkillSpector's environment), and a Snyk Agent Scan
+    /// install left by Loadout 0.7.0 and its settings.
     Remove,
     /// Snyk Agent Scan (disabled): refused.
     #[command(hide = true)]
@@ -73,6 +82,7 @@ pub fn run(ctx: &Context, args: &ScannerArgs) -> Result<u8, CoreError> {
     match &args.command {
         ScannerCommand::Ls => list(ctx),
         ScannerCommand::Status => status(ctx),
+        ScannerCommand::Setup => setup(ctx),
         ScannerCommand::Prepare => prepare(ctx),
         ScannerCommand::Enable => switch(ctx, true),
         ScannerCommand::Disable => switch(ctx, false),
@@ -114,13 +124,28 @@ fn snyk_tool(ctx: &Context) -> Result<snyk::Tool, CoreError> {
 }
 
 fn remove(ctx: &Context) -> Result<u8, CoreError> {
-    let removed = snyk::remove(ctx.fs(), &ctx.home, &snyk_tool(ctx)?)?;
+    let private_uv = skillspector::remove_private_uv(&ctx.home)?;
+    let snyk = snyk::remove(ctx.fs(), &ctx.home, &snyk_tool(ctx)?)?;
     if ctx.json {
-        print_json(&json!({ "schema": JSON_SCHEMA, "removed": removed }));
-    } else if removed {
+        print_json(&json!({
+            "schema": JSON_SCHEMA,
+            "removed": private_uv || snyk,
+            "private_uv": private_uv,
+            "snyk": snyk,
+        }));
+        return Ok(0);
+    }
+    if private_uv {
+        println!(
+            "Removed the uv Loadout installed in its data folder (with its cache, Python and \
+             SkillSpector's environment)."
+        );
+    }
+    if snyk {
         println!("Removed Snyk Agent Scan (from Loadout 0.7.0) and its settings.");
-    } else {
-        println!("Snyk Agent Scan is not installed.");
+    }
+    if !private_uv && !snyk {
+        println!("Nothing to remove.");
     }
     Ok(0)
 }
@@ -135,8 +160,13 @@ fn status_json(status: &skillspector::Status) -> Value {
     let runtime = availability.runtime();
     let (kind, program) = match availability {
         Availability::Ready(runtime) => (Some(runtime.kind), Some(path_json(&runtime.program))),
-        Availability::NeedsPrepare { uv } => (Some(RuntimeKind::Uvx), Some(path_json(uv))),
+        Availability::NeedsPrepare { uv, .. } => (Some(RuntimeKind::Uvx), Some(path_json(uv))),
         Availability::NotAvailable => (None, None),
+    };
+    let uv_source = match availability {
+        Availability::Ready(runtime) => runtime.uv,
+        Availability::NeedsPrepare { source, .. } => Some(*source),
+        Availability::NotAvailable => None,
     };
     json!({
         "schema": JSON_SCHEMA,
@@ -152,8 +182,13 @@ fn status_json(status: &skillspector::Status) -> Value {
         "enabled": status.enabled,
         "timeout_secs": status.timeout.as_secs(),
         "sends": DISCLOSURE,
-        "setup": matches!(availability, Availability::NotAvailable).then_some(SETUP),
+        "setup": matches!(availability, Availability::NotAvailable)
+            .then(|| skillspector::setup_text(status.setup_supported)),
         "snyk_installed": status.snyk_installed,
+        "private_uv": status.private_uv,
+        "private_uv_present": status.private_uv_present,
+        "setup_supported": status.setup_supported,
+        "uv_source": uv_source.map(UvSource::as_str),
     })
 }
 
@@ -217,7 +252,14 @@ fn status(ctx: &Context) -> Result<u8, CoreError> {
     match &status.availability {
         Availability::Ready(runtime) => {
             match runtime.kind {
-                RuntimeKind::Uvx => println!("  Runtime:   uvx ({})", runtime.command_line()),
+                RuntimeKind::Uvx => {
+                    let by = if runtime.uv == Some(UvSource::Private) {
+                        ", uv installed by Loadout"
+                    } else {
+                        ""
+                    };
+                    println!("  Runtime:   uvx{by} ({})", runtime.command_line());
+                }
                 RuntimeKind::Path => {
                     println!("  Runtime:   on PATH ({})", runtime.program.display());
                 }
@@ -227,7 +269,7 @@ fn status(ctx: &Context) -> Result<u8, CoreError> {
                 println!("  Note:      {note}");
             }
         }
-        Availability::NeedsPrepare { uv } => {
+        Availability::NeedsPrepare { uv, .. } => {
             println!(
                 "  Runtime:   uvx ({}); SkillSpector {VERSION} is not downloaded yet",
                 uv.display()
@@ -239,9 +281,20 @@ fn status(ctx: &Context) -> Result<u8, CoreError> {
     }
     println!("  Turned on: {}", if status.enabled { "yes" } else { "no" });
     println!("  Timeout:   {} s", status.timeout.as_secs());
+    if let Some(version) = &status.private_uv {
+        println!(
+            "  Private uv: uv {version} installed by Loadout in its data folder; `loadout \
+             scanner remove` deletes it"
+        );
+    } else if status.private_uv_present {
+        println!(
+            "  Private uv: an incomplete uv setup remains in Loadout's data folder; `loadout \
+             scanner remove` deletes it"
+        );
+    }
     println!();
     println!("{DISCLOSURE}");
-    print_next_step(&status.availability);
+    print_next_step(&status);
     if status.snyk_installed {
         println!();
         println!(
@@ -253,8 +306,8 @@ fn status(ctx: &Context) -> Result<u8, CoreError> {
 }
 
 /// What to do when SkillSpector is not ready: prepare it, or set it up.
-fn print_next_step(availability: &Availability) {
-    match availability {
+fn print_next_step(status: &skillspector::Status) {
+    match &status.availability {
         Availability::Ready(_) => {}
         Availability::NeedsPrepare { .. } => {
             println!();
@@ -262,13 +315,78 @@ fn print_next_step(availability: &Availability) {
         }
         Availability::NotAvailable => {
             println!();
-            println!("{SETUP}");
+            // Without a pinned uv for this platform, only the manual routes.
+            println!("{}", skillspector::setup_text(status.setup_supported));
         }
     }
 }
 
+fn setup(ctx: &Context) -> Result<u8, CoreError> {
+    eprintln!("{DISCLOSURE}");
+    let download = skillspector::uv_download(&ctx.env);
+    // Ctrl+C stops the download (partial files removed) or kills uv's whole
+    // process tree and removes the run folder.
+    let busy = Busy::start();
+    let mut downloading = false;
+    let mut shown = 0;
+    let mut preparing = false;
+    let set_up = skillspector::setup(
+        &ctx.env,
+        &ctx.home,
+        download.as_ref(),
+        &mut |step| match step {
+            SetupStep::Download { received, total } => {
+                if !downloading {
+                    downloading = true;
+                    eprintln!("Downloading uv from GitHub ({} MB)...", mb(total));
+                }
+                // A line per quarter, so a log stays short.
+                let quarter = (received.saturating_mul(4)).checked_div(total).unwrap_or(4);
+                if quarter > shown {
+                    shown = quarter;
+                    eprintln!("  {} of {} MB", mb(received), mb(total));
+                }
+            }
+            SetupStep::Prepare { line } => {
+                if !preparing {
+                    preparing = true;
+                    eprintln!(
+                        "Preparing SkillSpector {VERSION}: uv downloads it and its dependencies \
+                         from PyPI, and a Python {PYTHON} build when it has none."
+                    );
+                }
+                eprintln!("  {line}");
+            }
+        },
+        Some(busy.flag()),
+    );
+    drop(busy);
+    let runtime = set_up?;
+    let status = scanner_status(ctx)?;
+    if ctx.json {
+        let mut doc = status_json(&status);
+        doc["set_up"] = json!(true);
+        print_json(&doc);
+    } else {
+        let by = match runtime.uv {
+            Some(UvSource::Private) => ", uv installed by Loadout",
+            _ => "",
+        };
+        println!("SkillSpector {} is ready (uvx{by}).", runtime.version);
+        if !status.enabled {
+            println!("It is off: turn it on with `loadout scanner enable`.");
+        }
+    }
+    Ok(0)
+}
+
+/// Bytes in decimal MB (10^6, as "about 16 MB") with one decimal.
+fn mb(bytes: u64) -> String {
+    format!("{:.1}", bytes as f64 / 1_000_000.0)
+}
+
 fn prepare(ctx: &Context) -> Result<u8, CoreError> {
-    if skillspector::find_uv(&ctx.env).is_none() {
+    if skillspector::find_uv(&ctx.env, &ctx.home).is_none() {
         // Nothing to download: a SkillSpector on PATH runs as it is.
         if let Availability::Ready(runtime) = skillspector::detect(&ctx.env, &ctx.home) {
             let status = scanner_status(ctx)?;
@@ -292,7 +410,8 @@ fn prepare(ctx: &Context) -> Result<u8, CoreError> {
         return Err(CoreError::new(
             ErrorCode::ScannerUnavailable,
             format!(
-                "neither uv nor skillspector is on PATH, so there is nothing to prepare. {SETUP}"
+                "neither uv nor skillspector is on PATH, so there is nothing to prepare. {}",
+                skillspector::setup_text(skillspector::setup_supported(&ctx.env, &ctx.home))
             ),
         ));
     }
@@ -338,7 +457,7 @@ fn switch(ctx: &Context, on: bool) -> Result<u8, CoreError> {
         if let Some(note) = status.availability.runtime().and_then(Runtime::note) {
             println!("note: {note}");
         }
-        print_next_step(&status.availability);
+        print_next_step(&status);
     } else {
         println!("SkillSpector is off; installs and updates use the built-in scan only.");
     }
