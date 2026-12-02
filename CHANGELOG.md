@@ -10,6 +10,38 @@ is tracked in [issues](https://github.com/DailenG/agent-loadout/issues).
 
 ### Added
 
+- Stop managing (M57): `loadout eject` and **Settings > Stop managing**
+  hand every client file and skill folder back to the clients, so they
+  keep working with Loadout uninstalled. Entries that start Loadout are
+  rewritten in the client's own form: a server started through
+  `loadout exec`, an omp or Pi `!loadout secret get` value and Claude
+  Code's `headersHelper` read their secret from an environment variable
+  named after its alias (`${GITHUB_PAT}`), and the result lists the
+  variables to set; where a client cannot read the environment, the value
+  is left out for you to paste (Loadout never writes one). Other entries
+  stay byte for byte. Skill links become real folders, the Loadout agent
+  skill is removed (`--keep-agent-skill` keeps it), and Loadout forgets
+  what it handed back and stops touching it. The store and history are
+  kept. `--dry-run` shows the plan; `--client` and `--project` narrow it;
+  read-only files are left managed. `loadout rollback <eject-id>` (or the
+  app's **Undo**) brings the files back, and `loadout eject --resume`,
+  `loadout import` or `loadout adopt` start managing again.
+- A first-run welcome (M58). On a new data folder the app now opens with
+  what Loadout found on this machine ("6 MCP servers in 3 clients and 4
+  skills"; finding them only reads), then lets you import them in one step:
+  servers grouped by name with the clients that have them, a choice for a
+  server defined differently in two clients, each value that looks like a
+  secret sent to the OS keyring, a 1Password reference or an environment
+  variable (never stored as plain text), and the skill folders, all
+  selected. The last step says what was imported and whether the client
+  files were already updated. It offers the SkillDock migration when
+  SkillDock data is found, and Add a server or Browse catalogs when
+  nothing is. Skip ends it, and it is not shown again; the Import page's
+  **Open guided import...** has the same steps. The "Add a backup remote"
+  question no longer opens at first start: it is an optional link on the
+  welcome's last step and stays in Settings > Versioning. With no store
+  yet, `loadout status`, `server ls` and `skills ls` point at
+  `loadout import --scan`.
 - Data folders written by a newer Loadout are refused, and older ones are
   upgraded (M56). Before any command (and once when the app starts),
   Loadout checks the `schema` number of every store and state file. If a

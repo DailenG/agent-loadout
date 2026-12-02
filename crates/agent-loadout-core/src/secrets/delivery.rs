@@ -166,14 +166,20 @@ pub struct Policy<'a> {
     pub export_provider_secrets: bool,
 }
 
+/// A client's spelling of a variable reference in `field`, when it expands
+/// references there itself (never a client that only forwards variables by
+/// name, Codex).
+pub fn env_syntax(caps: &Caps, field: FieldSet) -> Option<EnvRefSyntax> {
+    caps.env_ref
+        .filter(|syntax| *syntax != EnvRefSyntax::CodexForward)
+        .filter(|_| field != FieldSet::NONE && caps.env_ref_fields.contains(field))
+}
+
 impl Policy<'_> {
     /// The client's spelling of a variable reference in `field`, when it
     /// expands references there itself.
     pub fn env_syntax(&self, field: FieldSet) -> Option<EnvRefSyntax> {
-        self.caps
-            .env_ref
-            .filter(|syntax| *syntax != EnvRefSyntax::CodexForward)
-            .filter(|_| field != FieldSet::NONE && self.caps.env_ref_fields.contains(field))
+        env_syntax(self.caps, field)
     }
 
     /// Whether the client forwards variables by name (Codex).

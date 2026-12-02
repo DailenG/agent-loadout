@@ -1,9 +1,9 @@
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { BackupRemoteStep, FirstRunBackupRemote } from "@/app/routes/settings/versioning/BackupRemoteStep";
+import { BackupRemoteStep } from "@/app/routes/settings/versioning/BackupRemoteStep";
 import { t } from "@/i18n/en";
 import type { AddedRemote } from "@/ipc/bindings";
-import { MOCK_REMOTES, ok } from "@/test/mockTransport";
+import { ok } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
 
 const ADDED: AddedRemote = {
@@ -60,22 +60,5 @@ describe("BackupRemoteStep", () => {
       true,
     ]);
     expect(transport.calls).not.toContain("dismissBackupRemoteOffer");
-  });
-});
-
-describe("FirstRunBackupRemote", () => {
-  it("renders nothing when the step is not offered", async () => {
-    const { transport } = renderWithProviders(<FirstRunBackupRemote />);
-    await waitFor(() => expect(transport.calls).toContain("remotesOverview"));
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("shows the step while it is offered, and hides it after Not now", async () => {
-    const { user } = renderWithProviders(<FirstRunBackupRemote />, {
-      commands: { remotesOverview: async () => ok({ ...MOCK_REMOTES, offerBackupRemote: true }) },
-    });
-    await screen.findByRole("dialog", { name: "Add a backup remote" });
-    await user.click(screen.getByRole("button", { name: "Not now" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

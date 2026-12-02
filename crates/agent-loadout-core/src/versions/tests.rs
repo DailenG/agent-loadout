@@ -26,6 +26,7 @@ fn builtin_matches_module_constants() {
         ("unmanaged-seen", i64::from(SEEN_SCHEMA)),
         ("merge-state", i64::from(MERGE_STATE_SCHEMA)),
         ("journal", i64::from(JOURNAL_SCHEMA)),
+        ("eject", i64::from(crate::eject::EJECT_SCHEMA)),
     ];
     assert_eq!(registry.kinds().len(), expected.len());
     for (name, version) in expected {

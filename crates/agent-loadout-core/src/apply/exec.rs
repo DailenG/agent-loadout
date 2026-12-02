@@ -209,6 +209,11 @@ pub fn instant_apply(
     ax: &ApplyEnv<'_>,
     touched: &Touched,
 ) -> Result<Option<ApplyReport>, CoreError> {
+    // `loadout eject` without filters: this machine is not managed until
+    // the user starts managing again.
+    if crate::eject::status_at(ax.fs, &ax.home.state_dir())?.is_some_and(|ejected| ejected.all()) {
+        return Ok(None);
+    }
     let machine = tx.machine().id.clone();
     let desired = DesiredState::load(tx, Some(&machine))?;
     if desired.apply_mode() != ApplyMode::Instant {
@@ -1055,20 +1060,32 @@ fn self_check_list(plan: &TargetPlan, after: &[u8]) -> Result<(), CoreError> {
 /// mappings and later items repeating a name stay, so a change to them
 /// fails the check.
 fn outside(doc: &Document, path: &[&str]) -> Result<NativeValue, CoreError> {
+    let mut root = document_value(doc)?;
+    strip_container(&mut root, path);
+    Ok(root)
+}
+
+/// The whole document as one value.
+pub(crate) fn document_value(doc: &Document) -> Result<NativeValue, CoreError> {
     let mut root = NativeMap::new();
     for key in doc.list(&[])? {
         if let Some(value) = doc.get(&[], &key)? {
             root.insert(key, value);
         }
     }
-    let mut root = NativeValue::Object(root);
+    Ok(NativeValue::Object(root))
+}
+
+/// Takes the container at `path` out of `root` (a [`document_value`]), as
+/// [`outside`] describes.
+pub(crate) fn strip_container(root: &mut NativeValue, path: &[&str]) {
     let keys = crate::formats::mapping_path(path);
     let Some(segment) = path.get(keys.len()) else {
-        remove_path(&mut root, keys);
-        return Ok(root);
+        remove_path(root, keys);
+        return;
     };
     let field = &segment[1..segment.len() - 1];
-    let empty = match value_at_mut(&mut root, keys) {
+    let empty = match value_at_mut(root, keys) {
         Some(NativeValue::Array(items)) => {
             let mut seen: Vec<NativeValue> = Vec::new();
             items.retain(|item| {
@@ -1091,9 +1108,8 @@ fn outside(doc: &Document, path: &[&str]) -> Result<NativeValue, CoreError> {
         _ => false,
     };
     if empty {
-        remove_path(&mut root, keys);
+        remove_path(root, keys);
     }
-    Ok(root)
 }
 
 /// The value at `path` in nested objects.

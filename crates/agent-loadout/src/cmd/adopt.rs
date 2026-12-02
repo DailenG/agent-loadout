@@ -56,32 +56,41 @@ pub fn run(ctx: &Context, args: &AdoptArgs) -> Result<u8, CoreError> {
             resolution,
         });
     }
-    let store = ctx.open_store_for_change()?;
+    // Adopting takes entries back: Loadout manages this machine again (M57);
+    // a failed adopt leaves the eject as it was.
+    let resumed = agent_loadout_core::eject::resume(ctx.fs(), &ctx.home)?;
+    let undo = |err: CoreError| {
+        let _ = agent_loadout_core::eject::unresume(ctx.fs(), &ctx.home, &resumed);
+        err
+    };
+    let store = ctx.open_store_for_change().map_err(undo)?;
     let ax = ctx.apply_env();
-    let committed = store.transaction(Operation::new("entry.adopt", "adopt"), |tx| {
-        let mut adopted = Vec::new();
-        if args.all_identical {
-            let desired = DesiredState::load(tx, Some(&tx.machine().id.clone()))?;
-            let ledger = Ledger::load(ax.fs, &ctx.home.state_dir())?;
-            let (candidates, _) = import::scan(&ax, &desired, &ledger, None)?;
-            adopted = import::stage_adopt_identical(tx, &ax, &desired, &candidates)?;
-        }
-        let request = ApplyRequest {
-            options: PlanOptions {
-                clients: None,
-                on_conflict: OnConflict::Ask,
-                decisions: decisions.clone(),
-                ..PlanOptions::default()
-            },
-            trigger: ApplyTrigger::Review,
-        };
-        let report = apply::apply_in(tx, &ax, &request)?;
-        let mut named: Vec<String> = adopted.clone();
-        named.extend(args.entries.iter().cloned());
-        let drift = if args.theirs { " drift" } else { "" };
-        tx.set_summary(format!("adopt: {}{drift}", named.join(", ")));
-        Ok((adopted, report))
-    })?;
+    let committed = store
+        .transaction(Operation::new("entry.adopt", "adopt"), |tx| {
+            let mut adopted = Vec::new();
+            if args.all_identical {
+                let desired = DesiredState::load(tx, Some(&tx.machine().id.clone()))?;
+                let ledger = Ledger::load(ax.fs, &ctx.home.state_dir())?;
+                let (candidates, _) = import::scan(&ax, &desired, &ledger, None)?;
+                adopted = import::stage_adopt_identical(tx, &ax, &desired, &candidates)?;
+            }
+            let request = ApplyRequest {
+                options: PlanOptions {
+                    clients: None,
+                    on_conflict: OnConflict::Ask,
+                    decisions: decisions.clone(),
+                    ..PlanOptions::default()
+                },
+                trigger: ApplyTrigger::Review,
+            };
+            let report = apply::apply_in(tx, &ax, &request)?;
+            let mut named: Vec<String> = adopted.clone();
+            named.extend(args.entries.iter().cloned());
+            let drift = if args.theirs { " drift" } else { "" };
+            tx.set_summary(format!("adopt: {}{drift}", named.join(", ")));
+            Ok((adopted, report))
+        })
+        .map_err(undo)?;
     let (adopted, report) = committed.value;
     let commit = committed.commit;
     let untouched = untouched(&report, &decisions);

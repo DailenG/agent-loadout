@@ -76,6 +76,7 @@ and task-oriented examples are in the [user guide](user-guide.md#the-command-lin
 - [`loadout effective`](#loadout-effective)
 - [`loadout apply`](#loadout-apply)
 - [`loadout rollback`](#loadout-rollback)
+- [`loadout eject`](#loadout-eject)
 - [`loadout show`](#loadout-show)
 - [`loadout tag`](#loadout-tag)
 - [`loadout restore`](#loadout-restore)
@@ -134,7 +135,8 @@ Commands:
   diff           Show the apply plan as file diffs
   effective      Show what each client loads in a folder, and from where
   apply          Reconcile client files with the store (one commit per run)
-  rollback       Roll back an apply run
+  rollback       Roll back an apply run (or an eject run)
+  eject          Stop managing this machine: hand client files and skill folders back to the clients (the store and history are kept)
   show           Show one store commit and what it changed
   tag            Create, list or delete store tags
   restore        Restore the store (or client files) from an earlier state
@@ -1516,18 +1518,37 @@ Options:
 ## `loadout rollback`
 
 ```text
-Roll back an apply run
+Roll back an apply run (or an eject run)
 
 Usage: loadout rollback [OPTIONS] <APPLY-ID|last>
 
 Arguments:
-  <APPLY-ID|last>  Apply id (from `loadout history`), or `last` for this machine's latest apply run
+  <APPLY-ID|last>  Apply id (from `loadout history`), an eject id, or `last` for this machine's latest apply or eject run
 
 Options:
       --home <PATH>  Data directory to use instead of LOADOUT_HOME or the per-OS default
       --json         Print machine-readable JSON to stdout
       --yes          Answer yes to confirmations (rolling back an older apply run)
   -h, --help         Print help
+```
+
+## `loadout eject`
+
+```text
+Stop managing this machine: hand client files and skill folders back to the clients (the store and history are kept)
+
+Usage: loadout eject [OPTIONS]
+
+Options:
+      --client <CLIENT>   Only this client (repeatable) [default: every client]
+      --home <PATH>       Data directory to use instead of LOADOUT_HOME or the per-OS default
+      --json              Print machine-readable JSON to stdout
+      --project <PATH>    Only the project rooted at (or holding) this folder; user files are left managed
+      --keep-agent-skill  Keep the Loadout agent skill in client skill folders (as a copy)
+      --yes               Answer yes to confirmations (rolling back an older apply run)
+      --dry-run           Print the plan; change nothing
+      --resume            Start managing again: the next apply adopts entries equal to the store and asks about the rest
+  -h, --help              Print help
 ```
 
 ## `loadout show`

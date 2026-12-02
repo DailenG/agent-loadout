@@ -201,23 +201,37 @@ pub fn run(ctx: &Context, args: &ImportArgs) -> Result<u8, CoreError> {
         return purge_only(ctx, args, apply_id);
     }
 
-    let store = ctx.open_store_for_change()?;
-    let committed = store.transaction(Operation::new("server.import", "import"), |tx| {
-        let desired = DesiredState::load(tx, Some(&tx.machine().id.clone()))?;
-        let ledger = Ledger::load(ax.fs, &ctx.home.state_dir())?;
-        let (candidates, warnings) = import::scan_with(&ax, &desired, &ledger, &filter)?;
-        let request = args.request(&candidates)?;
-        let mut result = import::stage_import(tx, &ax, &candidates, &request)?;
-        let count = result.imported.len();
-        tx.set_summary(format!(
-            "import: {count} server{} ({})",
-            if count == 1 { "" } else { "s" },
-            result.imported.join(", ")
-        ));
-        let applied = import::apply_import(tx, &ax, &mut result)?;
-        Ok((result, applied, warnings))
-    })?;
+    // Importing is taking entries back: Loadout manages this machine again
+    // (M57), or the import's own apply would leave them alone. An import
+    // that fails leaves the eject as it was.
+    let resumed = agent_loadout_core::eject::resume(ctx.fs(), &ctx.home)?;
+    let undo = |err: CoreError| {
+        let _ = agent_loadout_core::eject::unresume(ctx.fs(), &ctx.home, &resumed);
+        err
+    };
+    let store = ctx.open_store_for_change().map_err(undo)?;
+    let committed = store
+        .transaction(Operation::new("server.import", "import"), |tx| {
+            let desired = DesiredState::load(tx, Some(&tx.machine().id.clone()))?;
+            let ledger = Ledger::load(ax.fs, &ctx.home.state_dir())?;
+            let (candidates, warnings) = import::scan_with(&ax, &desired, &ledger, &filter)?;
+            let request = args.request(&candidates)?;
+            let mut result = import::stage_import(tx, &ax, &candidates, &request)?;
+            let count = result.imported.len();
+            tx.set_summary(format!(
+                "import: {count} server{} ({})",
+                if count == 1 { "" } else { "s" },
+                result.imported.join(", ")
+            ));
+            let applied = import::apply_import(tx, &ax, &mut result)?;
+            Ok((result, applied, warnings))
+        })
+        .map_err(undo)?;
     let (result, applied, warnings) = committed.value;
+    // An import that took nothing back does not start managing again.
+    if result.imported.is_empty() {
+        agent_loadout_core::eject::unresume(ctx.fs(), &ctx.home, &resumed)?;
+    }
     let commit = committed.commit;
     let report = applied.as_ref().map(|applied| &applied.report);
     let old_backups: &[PathBuf] = applied

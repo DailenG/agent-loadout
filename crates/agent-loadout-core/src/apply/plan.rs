@@ -495,6 +495,21 @@ impl TargetInput {
         }
         self.native_disable.insert(client, native_disable);
     }
+
+    /// Drops the clients `ejected` covers (`loadout eject`): their desired
+    /// entries and list members go too. Returns whether a client is left.
+    fn without_ejected(&mut self, ejected: &crate::eject::Ejected) -> bool {
+        let project = self.project_id.clone();
+        let covered = |client: &str| ejected.covers(client, project.as_deref());
+        self.clients.retain(|client| !covered(client));
+        self.desired.retain(|entry| !covered(entry.client));
+        self.members.retain(|member| !covered(member.client));
+        self.native_disable.retain(|client, _| !covered(client));
+        if let Some(&first) = self.clients.first() {
+            self.target.client = first;
+        }
+        !self.clients.is_empty()
+    }
 }
 
 impl EntryPlan {
@@ -907,6 +922,10 @@ fn plan_one(
     inputs.retain(|input| {
         options.selects_target(&input.target) && options.selects_servers(input, ledger, &derived)
     });
+    // Clients this machine stopped managing are never planned (M57).
+    if let Some(ejected) = crate::eject::status_at(cx.fs, &cx.loadout_home.join(STATE_DIR))? {
+        inputs.retain_mut(|input| input.without_ejected(&ejected));
+    }
     files.probe(cx, &inputs)?;
     for mut input in inputs {
         let (bytes, parsed) = files.of(cx.fs, &input.target)?;

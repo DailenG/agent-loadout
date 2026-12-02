@@ -158,13 +158,21 @@ export class Session {
 }
 
 /**
- * Answers the first run's "Add a backup remote" step with "Not now": a
- * fresh profile has no remote, so the app opens the step over every page.
+ * Closes the first-run welcome (M58) when it is shown. A run that starts
+ * with no store (and no remote) gets it over every page; a run that seeded
+ * content before launch does not, so this waits briefly and returns when it
+ * never appears. The close button is on every step (step 1 has no Skip when
+ * nothing was found); closing records "skipped".
  */
-export async function dismissBackupRemoteOffer(app: Session) {
-  const step = "//div[@role='dialog' and .//h3[normalize-space(.)='Add a backup remote']]";
-  await app.click(`${step}//button[normalize-space(.)='Not now']`);
-  await waitFor(async () => (await app.count(step)) === 0, "the backup remote step to close");
+export async function dismissFirstRunWelcome(app: Session, appearMs = 5_000) {
+  const step = "//div[@role='dialog' and .//h3[normalize-space(.)='Welcome to Loadout']]";
+  try {
+    await waitFor(async () => (await app.count(step)) > 0, "the first-run welcome", appearMs);
+  } catch {
+    return;
+  }
+  await app.click(`${step}//button[@aria-label='Close the welcome']`);
+  await waitFor(async () => (await app.count(step)) === 0, "the first-run welcome to close");
 }
 
 /** Polls `check` until it returns true or `timeoutMs` passes. */

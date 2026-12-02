@@ -14,6 +14,7 @@ pub mod catalogs;
 pub mod diagnostics;
 pub mod discover;
 pub mod effective;
+pub mod eject;
 pub mod history;
 pub mod import;
 pub mod mcp_source;
@@ -34,6 +35,8 @@ mod tests;
 mod tests_agent;
 #[cfg(test)]
 mod tests_discover;
+#[cfg(test)]
+mod tests_eject;
 #[cfg(test)]
 mod tests_import;
 #[cfg(test)]
@@ -60,9 +63,12 @@ mod tests_versioning;
 mod tests_versions;
 #[cfg(test)]
 mod tests_watch;
+#[cfg(test)]
+mod tests_welcome;
 pub mod tools;
 pub mod updates;
 pub mod watch;
+pub mod welcome;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -363,7 +363,8 @@ fn sx(ctx: &Context) -> SkillsEnv<'_> {
 }
 
 fn list(ctx: &Context) -> Result<(), CoreError> {
-    let entries = match ctx.open_store()? {
+    let store = ctx.open_store()?;
+    let entries = match &store {
         Some(store) => store.servers()?,
         None => Vec::new(),
     };
@@ -376,6 +377,9 @@ fn list(ctx: &Context) -> Result<(), CoreError> {
     }
     if entries.is_empty() {
         println!("No servers.");
+        if store.is_none() {
+            println!("{}", super::NO_STORE_HINT);
+        }
         return Ok(());
     }
     let rows: Vec<[String; 4]> = entries.iter().map(entry_row).collect();

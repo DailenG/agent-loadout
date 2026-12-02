@@ -59,7 +59,7 @@ import type {
   McpUpdateCheck,
   ScanResult,
 } from "@/ipc/bindings";
-import { MOCK_CHANGE, mockAdoptResult, mockIpcError, ok, type MockTransportOptions } from "@/test/mockTransport";
+import { MOCK_CHANGE, MOCK_EJECT_PLAN, mockAdoptResult, mockIpcError, ok, type MockTransportOptions } from "@/test/mockTransport";
 import { DEMO_USER_CATALOGS, MOCK_CATALOGS } from "@/test/catalogData";
 
 const problem = (code: IpcError["code"], message: string): IpcError => ({ code, message });
@@ -1915,6 +1915,49 @@ export function buildDemoDataset(): MockTransportOptions {
       saveMcpSourceDrafts: async (_token, picks) =>
         ok({ ids: picks.map((pick) => pick.draft.id), change: MOCK_CHANGE, scan: MCP_REVIEW.scan }),
       checkMcpSourceUpdate: async (id) => ok({ ...MCP_UPDATE, id }),
+      // Settings > Stop managing (M57): the mock plan plus a Cursor entry that cannot be rewritten
+      // and a read-only Cursor file; run, status, resume and undo keep the mock's state.
+      ejectPreview: async (args) =>
+        ok({
+          ...MOCK_EJECT_PLAN,
+          all: args.clients === null,
+          clients: [
+            ...MOCK_EJECT_PLAN.clients,
+            {
+              id: "cursor",
+              name: "Cursor",
+              kept: ["linear", "notes"],
+              rewritten: [],
+              needsEnv: [],
+              needsManual: [],
+              left: [{ name: "jira", problem: "cannot rewrite this entry without changing other fields" }],
+              gone: [],
+              usesDataFolder: ["notes"],
+            },
+          ],
+          files: [
+            ...MOCK_EJECT_PLAN.files,
+            { file: "~/.cursor/mcp.json", clients: ["cursor"], project: null, outcome: "blocked", readOnly: ACL, error: null },
+          ],
+          skills: args.keepAgentSkill
+            ? MOCK_EJECT_PLAN.skills.map((skill) => (skill.skillId === "loadout" ? { ...skill, action: "copy" } : skill))
+            : MOCK_EJECT_PLAN.skills,
+          conflicts: [
+            { name: "API_KEY", secrets: ["openai", "anthropic"], entries: ["codex: openai-tools", "codex: claude-tools"] },
+          ],
+          stillNeedLoadout: [
+            {
+              client: "cursor",
+              clientName: "Cursor",
+              entry: "jira",
+              file: "~/.cursor/mcp.json",
+              reason: "manual",
+              detail: "cannot rewrite this entry without changing other fields",
+            },
+            { client: "cursor", clientName: "Cursor", entry: "notes", file: "~/.cursor/mcp.json", reason: "uses_data_folder", detail: null },
+            { client: "cursor", clientName: "Cursor", entry: null, file: "~/.cursor/mcp.json", reason: "blocked", detail: null },
+          ],
+        }),
       agentSkillStatus: async () =>
         ok({
           bundledVersion: "0.6.0",
@@ -1975,6 +2018,37 @@ export function buildDemoDataset(): MockTransportOptions {
           unplaced: [],
         }),
       runApply: async () => ok(MOCK_CHANGE),
+    },
+  };
+}
+
+/**
+ * `?firstrun=` (M58): the first-run welcome over the demo data, for screenshots. `1`: what a typical machine
+ * has (servers with a conflict and literal secrets, skill folders, SkillDock data, no backup remote yet);
+ * `empty`: nothing found. Any other value leaves the dataset as it is.
+ */
+export function withFirstRun(dataset: MockTransportOptions, mode: string | null): MockTransportOptions {
+  if (mode !== "1" && mode !== "empty") {
+    return dataset;
+  }
+  const empty = mode === "empty";
+  let answered = false;
+  return {
+    ...dataset,
+    commands: {
+      ...dataset.commands,
+      firstRunState: async () => ok({ showWelcome: !answered, skilldockFound: !empty }),
+      dismissWelcome: async () => {
+        answered = true;
+        return ok(null);
+      },
+      remotesOverview: async () => ok({ ...REMOTES, remotes: [], offerBackupRemote: true }),
+      ...(empty
+        ? {
+            scanImport: async () => ok({ candidates: [], warnings: [] }),
+            scanUnmanagedSkills: async () => ok({ candidates: [], problems: [] }),
+          }
+        : {}),
     },
   };
 }

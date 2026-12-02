@@ -351,10 +351,12 @@ export type InstallPageProps = {
   onOpenSkills: () => void;
   /** Opens Settings (Browse links to Settings > Catalogs). */
   onOpenSettings?: () => void;
+  /** The category it opens on (the first-run welcome's Add a server and Browse catalogs); Skill by default. */
+  initialCategory?: InstallCategory;
 };
 
-export function InstallPage({ onOpenSkills, onOpenSettings }: InstallPageProps) {
-  const [category, setCategory] = useState<InstallCategory>("skill");
+export function InstallPage({ onOpenSkills, onOpenSettings, initialCategory = "skill" }: InstallPageProps) {
+  const [category, setCategory] = useState<InstallCategory>(initialCategory);
   const [tab, setTab] = useState<InstallTab>("git");
   const [mcpTab, setMcpTab] = useState<McpInstallTab>("manual");
   const tabs = category === "skill" ? TABS : MCP_TABS;

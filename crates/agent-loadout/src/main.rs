@@ -71,8 +71,11 @@ enum Command {
     Effective(cmd::effective::EffectiveArgs),
     /// Reconcile client files with the store (one commit per run).
     Apply(cmd::apply::ApplyArgs),
-    /// Roll back an apply run.
+    /// Roll back an apply run (or an eject run).
     Rollback(cmd::rollback::RollbackArgs),
+    /// Stop managing this machine: hand client files and skill folders
+    /// back to the clients (the store and history are kept).
+    Eject(cmd::eject::EjectArgs),
     /// Show one store commit and what it changed.
     Show(cmd::show::ShowArgs),
     /// Create, list or delete store tags.
@@ -208,6 +211,7 @@ fn dispatch(
         Command::Effective(args) => done(cmd::effective::run(&context()?, args)),
         Command::Apply(args) => cmd::apply::run(&context()?, args),
         Command::Rollback(args) => cmd::rollback::run(&context()?, args),
+        Command::Eject(args) => cmd::eject::run(&context()?, args),
         Command::Show(args) => done(cmd::show::run(&context()?, args)),
         Command::Tag(args) => done(cmd::tag::run(&context()?, args)),
         Command::Restore(args) => cmd::restore::run(&context()?, args),

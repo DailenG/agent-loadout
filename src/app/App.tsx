@@ -35,9 +35,10 @@ import { SettingsGroup, SettingsItem } from "@/app/components/SettingsGroup";
 import { useThemePreference, type ThemePreference } from "@/app/components/theme";
 import type { ImportTarget } from "@/app/routes/import/model";
 import { UnmanagedNotice } from "@/app/routes/import/UnmanagedNotice";
+import { FirstRunWelcome } from "@/app/routes/import/welcome/FirstRunWelcome";
+import type { WelcomeInstallTarget } from "@/app/routes/import/welcome/firstRun";
 import { useAgentSkillStartup } from "@/app/routes/settings/agent/AgentSection";
 import { SkillsPage } from "@/app/routes/skills/SkillsPage";
-import { FirstRunBackupRemote } from "@/app/routes/settings/versioning/BackupRemoteStep";
 import { useStartupUpdateCheck } from "@/app/routes/settings/updates/UpdatesSection";
 import { ActiveScopeProvider } from "@/app/scope/ActiveScope";
 import { ScopeSwitcher } from "@/app/scope/ScopeSwitcher";
@@ -715,6 +716,10 @@ function RoutePage(props: {
   /** Opens the Import page, with an entry picked when `target` is given. */
   onOpenImport: (target?: ImportTarget) => void;
   importTarget: ImportTarget | null;
+  /** Install's category when a welcome action opened it (else Install starts on Skill). */
+  installCategory: WelcomeInstallTarget | null;
+  /** Opens Install on one category (the welcome's Add a server and Browse catalogs). */
+  onOpenInstall: (category: WelcomeInstallTarget) => void;
   theme: ThemePreference;
   onThemeChange: (theme: ThemePreference) => void;
 }) {
@@ -759,10 +764,19 @@ function RoutePage(props: {
     return <SkillsPage onOpenInstall={() => props.onNavigate("install")} />;
   }
   if (route.key === "install") {
-    return <InstallPage onOpenSkills={() => props.onNavigate("skills")} onOpenSettings={() => props.onNavigate("settings")} />;
+    return (
+      <InstallPage
+        key={props.installCategory ?? "skill"}
+        initialCategory={props.installCategory ?? undefined}
+        onOpenSkills={() => props.onNavigate("skills")}
+        onOpenSettings={() => props.onNavigate("settings")}
+      />
+    );
   }
   if (route.key === "import") {
-    return <ImportPage target={props.importTarget} onOpenPending={props.onOpenPending} />;
+    return (
+      <ImportPage target={props.importTarget} onOpenPending={props.onOpenPending} onOpenInstall={props.onOpenInstall} />
+    );
   }
   return <EmptyPage message={t(route.emptyKey)} />;
 }
@@ -847,6 +861,7 @@ function AppContent(props: { features: FeatureFlags }) {
   const pageContentRef = useRef<HTMLElement | null>(null);
   const [activeRoute, setActiveRoute] = useState<RouteKey>("skills");
   const [importTarget, setImportTarget] = useState<ImportTarget | null>(null);
+  const [installCategory, setInstallCategory] = useState<WelcomeInstallTarget | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [sidebarHandleTop, setSidebarHandleTop] = useState<number | null>(null);
   const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
@@ -867,12 +882,18 @@ function AppContent(props: { features: FeatureFlags }) {
       pageContentRef.current.scrollTop = 0;
     }
     setImportTarget(null);
+    setInstallCategory(null);
     setActiveRoute(route);
   }
 
   function openImport(target?: ImportTarget) {
     navigate("import");
     setImportTarget(target ?? null);
+  }
+
+  function openInstall(category: WelcomeInstallTarget) {
+    navigate("install");
+    setInstallCategory(category);
   }
 
   useLayoutEffect(() => {
@@ -1004,6 +1025,8 @@ function AppContent(props: { features: FeatureFlags }) {
                   onOpenPending={openPending}
                   onOpenImport={openImport}
                   importTarget={importTarget}
+                  installCategory={installCategory}
+                  onOpenInstall={openInstall}
                   theme={theme}
                   onThemeChange={setTheme}
                 />
@@ -1016,7 +1039,7 @@ function AppContent(props: { features: FeatureFlags }) {
         {isWindows ? <WindowsWindowControls /> : null}
       </main>
       <ApplyDrawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />
-      <FirstRunBackupRemote />
+      <FirstRunWelcome onOpenInstall={openInstall} onOpenPending={openPending} />
     </div>
   );
 }

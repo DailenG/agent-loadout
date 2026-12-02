@@ -958,6 +958,9 @@ fn list(ctx: &Context, sx: &skills::SkillsEnv<'_>) -> Result<u8, CoreError> {
     }
     if skills.is_empty() {
         println!("No skills in the store.");
+        if store.is_none() {
+            println!("{}", super::NO_STORE_HINT);
+        }
     }
     for skill in &skills {
         let clients = skill

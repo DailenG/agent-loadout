@@ -40,7 +40,8 @@ Contents:
 14. [Migrating from SkillDock](#migrating-from-skilldock)
 15. [Updates](#updates)
 16. [Troubleshooting](#troubleshooting)
-17. [Uninstall](#uninstall)
+17. [Stop managing](#stop-managing)
+18. [Uninstall](#uninstall)
 
 ## Install
 
@@ -163,11 +164,39 @@ No macOS installer is published. Install the CLI with cargo as above.
 
 1. Start the app ("Loadout" in the Start menu, or `agent-loadout-app` on
    Linux), or run `loadout` commands. The data directory and an empty
-   store are created the first time something is saved.
-2. The app offers **Add a backup remote**. A remote is optional: it backs
-   the store up to a git host or a folder (a USB drive, a network share, a
-   synced folder). Choose "Not now" to stay local; you can add one later
-   in Settings.
+   store are created the first time something is saved. With no store
+   yet, `loadout status`, `loadout server ls` and `loadout skills ls` point
+   at `loadout import --scan`.
+2. On a new data folder (nothing saved in the store yet, no remote, and no
+   earlier version of Loadout used here) the app opens with the
+   **welcome**, once:
+   - **Welcome**: what Loadout does and what it found, for example "6 MCP
+     servers in 3 clients and 4 skills on this machine". Finding them only
+     reads your clients' files; nothing has been changed yet. If nothing
+     is found, the step says so and offers **Add a server** (Install >
+     MCP), **Browse catalogs** (Install > Browse) and **Finish**. If
+     SkillDock data is on this machine, it also offers **Migrate from
+     SkillDock...**. **Restore from remote...** (for a store you already
+     back up from another machine) ends the welcome and opens the restore.
+   - **Import**: the servers grouped by name with the clients that have
+     them (identical definitions are one row; a name with different
+     definitions waits for your choice, as on the Import page) and the
+     skill folders, all selected (**Select all servers** and **Select all
+     skills** toggle them). Each value that looks like a secret goes to
+     the OS keyring, a 1Password reference or an environment variable, or
+     the server is skipped; it is never stored as plain text. **Import
+     selected** runs one import and one adopt.
+   - **Done**: what was imported, where each secret went, whether the
+     client files were updated now (instant mode: entries that already
+     matched were adopted without a write, the others rewritten to use the
+     stored server) or wait for Pending changes (review mode), and the
+     adopted skill folders (replaced by links; the originals are in the
+     trash). **Set up a backup remote...** is optional there and stays in
+     Settings > Versioning.
+
+   **Skip** (or closing the dialog) at any step ends it; it is not shown
+   again on this machine. The Import page's **Open guided import...**
+   opens the same steps later.
 3. Open **Tools** to see which clients Loadout detected and where their
    config files are.
 4. Bring in what you already have, from the **Import** page or the
@@ -304,6 +333,12 @@ Discard pending (review mode) and Resolve... for entries that need a
 decision.
 
 ### Importing in the app
+
+**Guided import** at the top of the page opens the first-run welcome's
+steps again (see [First run](#first-run)): the MCP servers of your clients'
+files (user and known projects) and your user skill folders that Loadout
+does not manage, imported together with **Import selected**. The sections
+below do the same one kind at a time, with more options.
 
 The **Import** page's **MCP servers** section reads the MCP entries of
 your user files and of every project this machine knows (trusted or not;
@@ -1618,13 +1653,86 @@ read-only projects, 1Password prompts, the Linux keyring) are in
 [troubleshooting.md](troubleshooting.md); short answers are in the
 [FAQ](faq.md).
 
+## Stop managing
+
+To stop using Loadout on a machine without breaking your clients, hand
+everything back: **Settings > Stop managing** in the app, or
+`loadout eject` on the command line. Every client file and skill folder
+keeps working with Loadout uninstalled.
+
+What it does:
+
+- **Entries without a Loadout reference** stay exactly as they are, byte
+  for byte.
+- **Entries that start Loadout** are rewritten in the client's own form.
+  A server Loadout started through `loadout exec` (to hand it a 1Password
+  or keyring secret) is written with its own command again, and the
+  secret becomes the client's environment variable reference, named after
+  the secret's alias: `"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PAT}"`
+  for Claude Code, `${env:GITHUB_PAT}` for Cursor, `{env:GITHUB_PAT}` for
+  OpenCode; Codex forwards the variable by its own name. omp and Pi
+  `!loadout secret get` values and Claude Code's `headersHelper` become
+  such references too. Set those variables in the environment your
+  clients start from (your shell profile, or the system environment on
+  Windows); the result lists each one and the entries that read it.
+  If your shell profile runs `loadout env --export` for these, replace it
+  with your own exports.
+- **A client that cannot read environment variables** in that place
+  (Claude Desktop, Antigravity and other clients without variable
+  references) gets the entry without the secret: the result lists the
+  client, entry and key, and you paste the value into the file yourself.
+  Loadout never writes a secret value.
+- **Skills**: links into Loadout's store become real folders with the same
+  files; copies stay. The Loadout skill for agents is removed (it teaches
+  Loadout commands), unless you keep it (**Keep the Loadout agent skill**,
+  `--keep-agent-skill`).
+- **Ownership**: Loadout forgets every entry it handed back and stops
+  touching those files: no instant apply, no pending changes, no skill
+  sync for them. Your servers, skills, settings and history stay in the
+  store; nothing is deleted.
+- Everything that still needs Loadout afterwards (an entry it could not
+  rewrite, a server running code from its data folder, a read-only file,
+  a skill link it could not replace) is listed under **Still need
+  Loadout**. Only when that list is empty does Loadout tell you that you
+  can uninstall it and delete its data folder.
+- Two entries that need the same variable name for different secrets
+  are reported as a conflict: the first keeps the variable, the others
+  get the value left out for you to paste.
+- A file this account cannot write is listed as read only and left
+  managed; make it writable and run the eject again.
+- A server that runs code from Loadout's data folder (a server from a Git
+  repository or folder) is flagged: it keeps working while that folder
+  exists; to delete the folder, move the server's code first and edit the
+  entry. An entry Loadout cannot rewrite exactly is left as it is and
+  listed with the reason.
+
+```sh
+loadout eject --dry-run          # what would happen, nothing written
+loadout eject                    # shows the plan, then asks
+loadout --yes eject --client claude-code   # only Claude Code, no question
+loadout eject --project ~/code/app         # only that project's files
+```
+
+Without `--yes` and without a terminal (or with `--json`), `loadout eject`
+exits 4 with `confirmation_required`.
+
+**Undo**: `loadout rollback <eject-id>` (or `loadout rollback last` when no
+apply came after it), or **Undo** in the app's result, puts the files back
+as they were and Loadout manages them again; a file you changed since is
+left alone and reported, and `loadout restore --files <eject-id>` still has
+its earlier content. **Start managing again** later with
+`loadout eject --resume` (Settings: **Start managing again**),
+`loadout import` or `loadout adopt`: the next apply adopts entries that
+match the store and asks about the rest.
+
 ## Uninstall
 
-Remove Loadout's entries from your clients first, if you want them gone:
-`loadout server rm <id>...` removes the servers and the client entries
-Loadout wrote for them, and `loadout skills rm <id>` removes the skill
-links and copies it made. Entries you did not create with Loadout are left
-alone.
+To keep your clients working without Loadout, run `loadout eject` first
+(see [Stop managing](#stop-managing)). If you want Loadout's entries gone
+instead, `loadout server rm <id>...` removes the servers and the client
+entries Loadout wrote for them, and `loadout skills rm <id>` removes the
+skill links and copies it made. Entries you did not create with Loadout
+are left alone.
 
 Then remove the program:
 

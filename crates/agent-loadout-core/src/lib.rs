@@ -12,6 +12,7 @@ pub mod apply;
 pub mod brand;
 pub mod catalog;
 pub mod diagnostics;
+pub mod eject;
 pub mod env;
 pub mod error;
 pub mod formats;

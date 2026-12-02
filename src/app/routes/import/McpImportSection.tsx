@@ -137,7 +137,7 @@ function VariantCard(props: { candidate: ImportCandidate; variant: ImportVariant
   );
 }
 
-type CandidateCardProps = {
+export type CandidateCardProps = {
   candidate: ImportCandidate;
   choice: CandidateChoice;
   state: ImportState;
@@ -149,7 +149,8 @@ type CandidateCardProps = {
   onSecret: (field: string, answer: SecretAnswer) => void;
 };
 
-function CandidateCard({ candidate, choice, state, names, idProblems, focusRef, onChoice, onId, onSecret }: CandidateCardProps) {
+/** One candidate: its definitions, the choice for a conflict, the store id and each secret's destination. */
+export function CandidateCard({ candidate, choice, state, names, idProblems, focusRef, onChoice, onId, onSecret }: CandidateCardProps) {
   const importable = importableVariants(candidate);
   const chosen = chosenVariants(candidate, choice);
   const fields = chosenSecretFields(chosen);
@@ -326,19 +327,9 @@ function CandidateCard({ candidate, choice, state, names, idProblems, focusRef, 
   );
 }
 
-export type McpImportSectionProps = {
-  /** An entry an "Import…" button points at: it alone starts picked. */
-  target: ImportTarget | null;
-  onOpenPending: () => void;
-};
-
-export function McpImportSection({ target, onOpenPending }: McpImportSectionProps) {
+/** Client and project names for the import views, and the ids the store already has. */
+export function useImportNames(): { names: ImportNames; storeIds: ReadonlySet<string> } {
   const { commands } = useTransport();
-  const scan = useQuery({
-    queryKey: IMPORT_SCAN_KEY,
-    queryFn: async () => unwrap(await commands.scanImport(SCAN_ALL)),
-    meta: { inlineError: true },
-  });
   const servers = useQuery({
     queryKey: storeQueryKeys.servers,
     queryFn: async () => unwrap(await commands.listServers()),
@@ -349,12 +340,6 @@ export function McpImportSection({ target, onOpenPending }: McpImportSectionProp
     queryKey: storeQueryKeys.tools,
     queryFn: async () => unwrap(await commands.listTools()),
   });
-  const [filter, setFilter] = useState<SourceFilter>("all");
-  const [state, setState] = useState<ImportState>({ choices: {}, ids: {}, secrets: {} });
-  const [reviewing, setReviewing] = useState(false);
-  const targetRef = useRef<HTMLElement | null>(null);
-
-  const candidates = scan.data?.candidates ?? [];
   const storeIds = useMemo(() => new Set(servers.data?.servers.map((row) => row.id) ?? []), [servers.data]);
   const names = useMemo<ImportNames>(() => {
     const clients = new Map(servers.data?.clients.map((client) => [client.id, client.name]) ?? []);
@@ -366,6 +351,34 @@ export function McpImportSection({ target, onOpenPending }: McpImportSectionProp
       privateTarget: (client) => privateTargets.has(client),
     };
   }, [servers.data, projects.data, tools.data]);
+  return { names, storeIds };
+}
+
+/** The read-only scan of every client file (user and known projects); shared by the Import page and the welcome. */
+export function useImportScan() {
+  const { commands } = useTransport();
+  return useQuery({
+    queryKey: IMPORT_SCAN_KEY,
+    queryFn: async () => unwrap(await commands.scanImport(SCAN_ALL)),
+    meta: { inlineError: true },
+  });
+}
+
+export type McpImportSectionProps = {
+  /** An entry an "Import…" button points at: it alone starts picked. */
+  target: ImportTarget | null;
+  onOpenPending: () => void;
+};
+
+export function McpImportSection({ target, onOpenPending }: McpImportSectionProps) {
+  const scan = useImportScan();
+  const { names, storeIds } = useImportNames();
+  const [filter, setFilter] = useState<SourceFilter>("all");
+  const [state, setState] = useState<ImportState>({ choices: {}, ids: {}, secrets: {} });
+  const [reviewing, setReviewing] = useState(false);
+  const targetRef = useRef<HTMLElement | null>(null);
+
+  const candidates = scan.data?.candidates ?? [];
   const shown = useMemo(() => candidates.filter((candidate) => matchesFilter(candidate, filter)), [candidates, filter]);
   // Only what is on screen is imported or checked: a filter never hides a blocking field.
   const plan = useMemo(() => planImport(shown, state, target, storeIds), [shown, state, target, storeIds]);

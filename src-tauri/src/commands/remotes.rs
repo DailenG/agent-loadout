@@ -225,8 +225,9 @@ pub struct RemoteEntry {
 pub struct RemotesOverview {
     /// In the order they were added; none is ranked.
     pub remotes: Vec<RemoteEntry>,
-    /// The first run's "Add a backup remote" step is still to be shown: no
-    /// remote, and the user has not answered it on this machine.
+    /// "Add a backup remote" is still to be offered (the welcome's Done
+    /// step, M58): no remote, and the user has not answered it on this
+    /// machine.
     pub offer_backup_remote: bool,
     pub git_found: bool,
     pub gh_found: bool,

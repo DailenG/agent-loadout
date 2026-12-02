@@ -32,6 +32,7 @@ use crate::apply::ledger::LEDGER_FILE;
 use crate::apply::unmanaged::SEEN_FILE;
 use crate::apply::write_atomic;
 use crate::brand;
+use crate::eject::EJECT_FILE;
 use crate::env::Env;
 use crate::error::{CoreError, ErrorCode};
 use crate::fs::Fs;
@@ -158,6 +159,7 @@ impl Registry {
                 Kind::new("unmanaged-seen", State, Json, |p| p == SEEN_FILE),
                 Kind::new("merge-state", State, Json, is_merge_state),
                 Kind::new("journal", State, Json, is_journal),
+                Kind::new("eject", State, Json, |p| p == EJECT_FILE),
             ],
             after_commit: None,
         }

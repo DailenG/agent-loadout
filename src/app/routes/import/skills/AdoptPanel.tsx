@@ -119,7 +119,7 @@ type IdenticalRowProps = {
 };
 
 /** A name with one content: in one folder or the same in several (collapsed to one row). */
-function IdenticalRow({ candidate, checked, names, onChange }: IdenticalRowProps) {
+export function IdenticalRow({ candidate, checked, names, onChange }: IdenticalRowProps) {
   const variant = candidate.variants[0];
   return (
     <li className="adopt-item">
@@ -153,7 +153,7 @@ type ConflictRowProps = {
 };
 
 /** A name with several contents: what to do, and which content keeps the name. */
-function ConflictRow({ candidate, decision, names, onChange }: ConflictRowProps) {
+export function ConflictRow({ candidate, decision, names, onChange }: ConflictRowProps) {
   const groupId = useId();
   const fixed = fixedVariant(candidate);
   const others = candidate.variants.filter((variant) => variant.hash !== decision.variant);
@@ -241,11 +241,12 @@ type AdoptResultViewProps = {
   /** The result limited to the names the user was offered. */
   result: SkillAdoptResult;
   names: ClientNames;
-  onAgain: () => void;
+  /** "Adopt more": back to the list (none in the welcome, which has its own steps). */
+  onAgain?: () => void;
 };
 
 /** Adopted, kept and skipped folders of a result. */
-function resultCounts(folders: readonly SkillAdoptedFolder[]) {
+export function resultCounts(folders: readonly SkillAdoptedFolder[]) {
   return {
     adopted: folders.filter((folder) => folder.status === "adopted").length,
     kept: folders.filter((folder) => KEPT.includes(folder.status)).length,
@@ -254,7 +255,7 @@ function resultCounts(folders: readonly SkillAdoptedFolder[]) {
 }
 
 /** What an adopt did: adopted (with the trash), kept with reasons, problems, link notes. */
-function AdoptResultView({ result, names, onAgain }: AdoptResultViewProps) {
+export function AdoptResultView({ result, names, onAgain }: AdoptResultViewProps) {
   const adopted = result.folders.filter((folder) => folder.status === "adopted");
   const kept = result.folders.filter((folder) => KEPT.includes(folder.status));
   const trash = adopted.find((folder) => folder.trash)?.trash ?? null;
@@ -336,11 +337,13 @@ function AdoptResultView({ result, names, onAgain }: AdoptResultViewProps) {
           </ul>
         </section>
       ) : null}
-      <div className="adopt-actions">
-        <button className="secondary-button secondary-button--compact" type="button" onClick={onAgain}>
-          {t("adopt.result.again")}
-        </button>
-      </div>
+      {onAgain ? (
+        <div className="adopt-actions">
+          <button className="secondary-button secondary-button--compact" type="button" onClick={onAgain}>
+            {t("adopt.result.again")}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

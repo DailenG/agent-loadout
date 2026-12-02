@@ -19299,6 +19299,57 @@ button.settings-form-item:disabled {
   gap: 10px;
 }
 
+/* The first-run welcome (M58): the Import page's cards and rows inside one dialog. */
+.welcome-dialog .settings-dialog__body {
+  display: grid;
+  gap: 12px;
+}
+
+.welcome-dialog__found {
+  margin: 0;
+  color: var(--heading);
+  font-weight: 600;
+}
+
+.welcome-dialog__section {
+  display: grid;
+  gap: 8px;
+}
+
+.welcome-dialog__section h4 {
+  margin: 0;
+  color: var(--heading);
+  font-size: 0.95rem;
+}
+
+.welcome-dialog .welcome-dialog__all {
+  margin-left: 0;
+}
+
+.welcome-dialog__skilldock,
+.welcome-dialog__backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.welcome-dialog__skilldock p,
+.welcome-dialog__backup p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.welcome-dialog__restore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
 .import-candidate {
   display: grid;
   gap: 10px;

@@ -31,14 +31,41 @@ The data directory is created on first change: `%LOCALAPPDATA%\Loadout` on
 Windows, `~/.local/share/loadout` on Linux. `loadout doctor --paths` shows
 the folder in use.
 
-The app offers **Add a backup remote**. It is optional; choose **Not now**
-to stay local. Then open **Tools** to see which clients Loadout detected
-and where their config files are.
+On a new data folder the app opens with a short **welcome** in three
+steps. **Skip**, or the close button on any step, ends it, and it is not
+shown again on this machine. If you already use Loadout elsewhere, step 1
+also offers **Restore from remote...**.
 
-Nothing has been written to any client yet. If your clients already have
-MCP servers or skill folders, a one-line notice at the bottom of the
-sidebar counts them, for example "7 not managed"; click it to see the
-details, then **Review** (opens the Import page) or **Dismiss**.
+1. **Welcome** says what Loadout found on this machine, for example "6 MCP
+   servers in 3 clients and 4 skills". Finding them only reads your
+   clients' files. If nothing is found, choose **Add a server**, **Browse
+   catalogs** or **Finish**. If SkillDock data is on this machine, the step
+   also offers **Migrate from SkillDock...**.
+2. **Import** lists the servers, one row per server with the clients that
+   have it, and the skill folders, all selected. A server defined
+   differently in two clients waits for you to pick a definition (or
+   import both, or skip it). A value that looks like a secret goes to the
+   OS keyring by default, or to a 1Password reference or an environment
+   variable; the store keeps only a `${secret:ALIAS}` reference. **Import
+   selected**.
+3. **Done** shows what was imported. In the default instant mode Loadout
+   now manages those entries: the ones that already matched were adopted
+   without a write, the others were rewritten to use the stored server.
+   (In review mode the client files change only when you apply in Pending
+   changes.) Each adopted skill folder was replaced by a link to the
+   store copy; the original is in the trash. A secondary **Set up a
+   backup remote...** link offers a backup to a git host or a folder; it
+   is optional, and **Settings > Versioning** has it too.
+
+Open **Tools** to see which clients Loadout detected and where their
+config files are. The welcome's content stays on the **Import** page
+(**Open guided import...**). If your clients get more MCP servers or skill
+folders later, a one-line notice at the bottom of the sidebar counts them,
+for example "7 not managed"; click it to see the details, then **Review**
+(opens the Import page) or **Dismiss**.
+
+On the command line, `loadout status` (or `server ls`, `skills ls`) on a
+machine with no store yet points at `loadout import --scan`.
 
 ## 3. Bring in what you already have
 
@@ -91,7 +118,7 @@ its apply took still holds the old values; **Remove those backups now**
 in the app, or `loadout import --remove-old-backups`, deletes exactly
 those backups.
 
-## 4. Add a server and apply
+## 4. Add a server
 
 In the app: **MCP**, **Add** (or **Paste config** with an entry copied from
 any client), fill in the form, turn on the clients you want, and save. In
@@ -111,17 +138,23 @@ Use single quotes so your shell leaves `${...}` alone. The server stays
 blocked for its clients until the alias resolves on this machine
 (`loadout secrets check`).
 
-To see what Loadout would do before it does it:
+In the default instant mode both the app and `loadout server add` apply the
+change at once: the client files are written (each one backed up first)
+and the result is printed. No separate `loadout apply` is needed. Then
+restart the client (Claude Desktop in particular reads servers only at
+launch) and check that the server appears in its own MCP view.
+
+To look before or after:
 
 ```sh
 loadout status          # state of every entry
-loadout diff            # the file diffs the next apply would make
+loadout diff            # what the next apply would change (empty when all is applied)
 loadout apply --dry-run # the plan, without writing
-loadout apply           # write it (one commit; every file backed up first)
 ```
 
-Then restart the client (Claude Desktop in particular reads servers only at
-launch) and check that the server appears in its own MCP view.
+In review mode (`apply_mode = "review"` in `store/settings.toml`) changes
+wait in Pending changes; `loadout apply` writes them (one commit; every
+file backed up first).
 
 ## 5. Install a skill or MCP server from Git or a folder
 

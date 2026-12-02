@@ -166,6 +166,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::agent::reset_agent_skill,
             commands::agent::refresh_agent_skill,
             commands::agent::reveal_agent_skill,
+            commands::eject::eject_preview,
+            commands::eject::eject_run,
+            commands::eject::eject_status,
+            commands::eject::eject_resume,
+            commands::eject::eject_rollback,
             commands::skills::scan_unmanaged_skills,
             commands::skills::adopt_skills,
             commands::discover::discover_projects,
@@ -177,6 +182,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::import::new_unmanaged,
             commands::import::acknowledge_unmanaged,
             commands::diagnostics::copy_diagnostic_report,
+            commands::welcome::first_run_state,
+            commands::welcome::dismiss_welcome,
         ])
         .events(collect_events![TargetsChanged, ScannerPrepareProgress])
         .error_handling(ErrorHandlingMode::Result)

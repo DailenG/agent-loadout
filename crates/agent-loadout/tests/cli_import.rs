@@ -529,3 +529,26 @@ fn review_mode_says_the_file_still_holds_the_old_values() {
         "{text}"
     );
 }
+
+/// A first run with no store (M58): the read commands point at the scan,
+/// create nothing, and JSON output is unchanged.
+#[test]
+fn a_first_run_without_a_store_points_at_import_scan() {
+    let cli = Cli::new();
+    let hint = "Run \"loadout import --scan\" to see the MCP servers your clients already have.";
+    for args in [&["status"][..], &["server", "ls"], &["skills", "ls"]] {
+        let output = cli.run(args);
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{args:?}: {text}");
+        assert!(text.contains(hint), "{args:?}: {text}");
+    }
+    assert!(!cli.home.join("store").exists(), "nothing was created");
+    let (_, doc, text) = cli.json(&["server", "ls"]);
+    assert_eq!(doc["servers"], json!([]));
+    assert!(!text.contains("import --scan"), "{text}");
+
+    cli.ok(&["server", "add", "seed", "--", "seed-mcp"]);
+    let output = cli.run(&["status"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(!text.contains(hint), "a store exists: no hint\n{text}");
+}

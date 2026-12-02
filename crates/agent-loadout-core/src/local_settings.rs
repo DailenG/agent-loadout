@@ -24,11 +24,49 @@ pub enum BackupRemoteOffer {
     Added,
 }
 
+/// What the user did with the app's first-run welcome (M58). Any value
+/// means "answered": the welcome is not shown again on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum WelcomeAnswer {
+    /// Skipped or closed before the end (`skipped`).
+    Skipped,
+    /// Reached Finish (`finished`).
+    Finished,
+    /// A value a newer build wrote, kept as written: still answered, the
+    /// file stays readable, and saving it writes the value back unchanged.
+    Other(String),
+}
+
+impl From<String> for WelcomeAnswer {
+    fn from(text: String) -> Self {
+        match text.as_str() {
+            "skipped" => Self::Skipped,
+            "finished" => Self::Finished,
+            _ => Self::Other(text),
+        }
+    }
+}
+
+impl From<WelcomeAnswer> for String {
+    fn from(answer: WelcomeAnswer) -> Self {
+        match answer {
+            WelcomeAnswer::Skipped => "skipped".to_owned(),
+            WelcomeAnswer::Finished => "finished".to_owned(),
+            WelcomeAnswer::Other(text) => text,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LocalSettings {
     pub schema: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup_remote_offer: Option<BackupRemoteOffer>,
+    /// The first-run welcome was answered (M58). Absent in files written
+    /// before it existed: the app then decides from the store alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub welcome: Option<WelcomeAnswer>,
     /// Settings > Updates switch (SPEC 16.4). Absent means on; read only
     /// by builds that carry the updater.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -75,6 +113,7 @@ impl Default for LocalSettings {
         Self {
             schema: SCHEMA_VERSION,
             backup_remote_offer: None,
+            welcome: None,
             check_for_updates: None,
             agent_skill_notice: None,
             online_catalogs: None,
@@ -123,5 +162,43 @@ impl LocalSettings {
             .with_path(state_dir)
         })?;
         crate::apply::write_atomic(fs, &state_dir.join(LOCAL_SETTINGS_FILE), text.as_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn welcome_answers_round_trip_and_older_files_parse() {
+        let older: LocalSettings =
+            toml::from_str("schema = 1\nbackup_remote_offer = \"not-now\"\n").unwrap();
+        assert_eq!(older.welcome, None);
+        assert_eq!(older.backup_remote_offer, Some(BackupRemoteOffer::NotNow));
+
+        for answer in [WelcomeAnswer::Skipped, WelcomeAnswer::Finished] {
+            let settings = LocalSettings {
+                welcome: Some(answer.clone()),
+                ..LocalSettings::default()
+            };
+            let text = toml::to_string_pretty(&settings).unwrap();
+            let back: LocalSettings = toml::from_str(&text).unwrap();
+            assert_eq!(back.welcome, Some(answer));
+        }
+    }
+
+    #[test]
+    fn a_welcome_value_from_a_newer_build_counts_as_answered_and_round_trips() {
+        let newer: LocalSettings =
+            toml::from_str("schema = 1\nwelcome = \"replayed\"\nfuture = 3\n").unwrap();
+        assert_eq!(
+            newer.welcome,
+            Some(WelcomeAnswer::Other("replayed".to_owned()))
+        );
+        assert!(newer.extra.contains_key("future"), "other keys are kept");
+        let text = toml::to_string_pretty(&newer).unwrap();
+        assert!(text.contains("welcome = \"replayed\""), "{text}");
+        let back: LocalSettings = toml::from_str(&text).unwrap();
+        assert_eq!(back, newer);
     }
 }

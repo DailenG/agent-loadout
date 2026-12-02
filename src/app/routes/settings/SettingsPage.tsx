@@ -9,6 +9,7 @@ import { UnmanagedNoticeSetting } from "@/app/routes/import/UnmanagedNotice";
 import { MigrateSection } from "@/app/routes/migrate/MigrateSection";
 import { AgentSection } from "@/app/routes/settings/agent/AgentSection";
 import { CatalogsSection } from "@/app/routes/settings/catalogs/CatalogsSection";
+import { StopManagingSection } from "@/app/routes/settings/eject/StopManagingSection";
 import { SecretsSection } from "@/app/routes/settings/secrets/SecretsSection";
 import { SecuritySection } from "@/app/routes/settings/security/SecuritySection";
 import { SourcesSection } from "@/app/routes/settings/sources/SourcesSection";
@@ -39,6 +40,7 @@ export function SettingsPage(props: {
       <AgentSection />
       <UpdatesSection />
       <DiagnosticsSection />
+      <StopManagingSection />
     </div>
   );
 }

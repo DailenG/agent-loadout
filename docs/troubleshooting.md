@@ -218,6 +218,34 @@ is not marked, so delete that run's folder under `backups/files` or let
 retention remove it (50 runs or 30 days). See
 [security: old secret values in backups](security.md#client-files).
 
+### "Loadout is not managing this machine"
+
+`loadout eject` (Settings > Stop managing) handed the client files back,
+so `apply`, `status` and the app leave them alone and say so. To manage
+them again, run `loadout eject --resume` (Settings: **Start managing
+again**), `loadout import` or `loadout adopt`; the next apply adopts the
+entries that match the store and asks about the others. To undo the eject
+itself, run `loadout rollback <eject-id>` (or `last`).
+
+### A server does not start after `loadout eject`
+
+An entry that Loadout started with a secret now reads it from an
+environment variable (`${GITHUB_PAT}`, `${env:GITHUB_PAT}`, ...): set that
+variable where the client starts (your shell profile; on Windows, the user
+environment variables, then restart the client). The eject result, and
+`loadout eject --dry-run` before it, list every variable and the entries
+that read it. For a client without variable references (Claude Desktop,
+Antigravity), the result lists the entry and key whose value you paste
+into the client file yourself. An entry listed as left as it is (`manual`)
+still starts `loadout`: keep Loadout installed, or rewrite the entry by
+hand.
+
+### `loadout eject` says a file is read only
+
+The file (or its folder) is not writable by your account, so it was left
+as it was and Loadout still owns its entries. Make it writable and run
+`loadout eject` again; only what is left is handed back.
+
 ### Exit code 6
 
 Another Loadout process (the app or another CLI command) holds the store

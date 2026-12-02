@@ -16,7 +16,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::adapters::caps::{CommandRef, EnvRefSyntax, FieldSet};
+use crate::adapters::caps::{Caps, CommandRef, EnvRefSyntax, FieldSet};
 use crate::adapters::mapper::{RemoteLaunch, StdioLaunch};
 use crate::brand;
 use crate::env::{Env, Os};
@@ -26,8 +26,8 @@ use crate::model::server::{DeliveryMode, Transport};
 use crate::secrets::SecretValue;
 use crate::secrets::catalog::Catalog;
 use crate::secrets::delivery::{
-    DeliveryEnv, Mode, Policy, Sharing, Slot, Source, check_available, field_name, op_env,
-    source_of_alias,
+    DeliveryEnv, Mode, Policy, Sharing, Slot, Source, check_available, env_syntax, field_name,
+    op_env, source_of_alias,
 };
 use crate::secrets::grammar::{PathVar, SecretRef, TemplatePart, parse_template};
 use crate::secrets::providers::{Resolver, env};
@@ -359,19 +359,6 @@ impl<'a> Renderer<'a> {
         Ok(self.guard_command(out, field))
     }
 
-    fn check_literal(&self, text: &str, field: FieldSet) -> Result<(), CoreError> {
-        if let Some(token) = expanded_token(self.policy.env_syntax(field), text) {
-            return Err(CoreError::new(
-                ErrorCode::DeliveryUnavailable,
-                format!(
-                    "{} would expand the literal `{token}` in {text:?}; it has no escape for it",
-                    self.policy.client
-                ),
-            ));
-        }
-        Ok(())
-    }
-
     /// Whether the client reads `$$` as a literal `$` and `$!` as a literal
     /// `!` in `field` (Pi), so literal text is written escaped.
     fn escapes(&self, field: FieldSet) -> bool {
@@ -380,58 +367,27 @@ impl<'a> Renderer<'a> {
 
     /// Appends literal text the way the client reads it back unchanged.
     fn push_literal(&self, out: &mut String, text: &str, field: FieldSet) -> Result<(), CoreError> {
-        if self.escapes(field) {
-            out.push_str(&text.replace('$', "$$"));
-        } else {
-            self.check_literal(text, field)?;
-            out.push_str(text);
-        }
-        Ok(())
+        push_literal(self.policy.env_syntax(field), self.policy.client, out, text)
     }
 
     /// `value` with a leading literal `!` written as `$!` where the client
     /// would otherwise run the value as a command (Pi). References are
     /// spelled with a leading `$`, so a leading `!` is always literal text;
     /// Loadout's own commands come from [`Renderer::bang`], never from here.
-    fn guard_command(&self, mut value: String, field: FieldSet) -> String {
-        if self.escapes(field) && value.starts_with('!') {
-            value.insert(0, '$');
-        }
-        value
+    fn guard_command(&self, value: String, field: FieldSet) -> String {
+        guard_command(self.policy.env_syntax(field), value)
     }
 
     /// `env` delivery in the client's syntax.
     fn spell(&self, pieces: &[Piece], field: FieldSet) -> Result<String, CoreError> {
-        let syntax = self.policy.env_syntax(field);
-        let mut out = String::new();
-        for piece in pieces {
-            match piece {
-                Piece::Text(text) => self.push_literal(&mut out, text, field)?,
-                Piece::Ref(source) => {
-                    let name = source.variable();
-                    match syntax {
-                        Some(EnvRefSyntax::DollarBrace { .. } | EnvRefSyntax::Dollar) => {
-                            out.push_str(&format!("${{{name}}}"))
-                        }
-                        Some(EnvRefSyntax::DollarBraceEnv) => {
-                            out.push_str(&format!("${{env:{name}}}"));
-                        }
-                        Some(EnvRefSyntax::BraceEnv) => out.push_str(&format!("{{env:{name}}}")),
-                        Some(EnvRefSyntax::CodexForward) | None => {
-                            return Err(CoreError::new(
-                                ErrorCode::DeliveryUnavailable,
-                                format!(
-                                    "{} does not expand variables in `{}`",
-                                    self.policy.client,
-                                    field_name(field)
-                                ),
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-        Ok(self.guard_command(out, field))
+        let spelled: Vec<Spell<'_>> = pieces
+            .iter()
+            .map(|piece| match piece {
+                Piece::Text(text) => Spell::Text(text),
+                Piece::Ref(source) => Spell::Variable(source.variable()),
+            })
+            .collect();
+        spell(self.policy.caps, self.policy.client, field, &spelled)
     }
 
     /// `inline` delivery: values resolved now. A resolved value is literal
@@ -609,6 +565,91 @@ impl<'a> Renderer<'a> {
         }
         Ok(out)
     }
+}
+
+/// One part of a value spelled in a client's own variable syntax
+/// ([`spell`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spell<'a> {
+    /// Literal text.
+    Text(&'a str),
+    /// A variable the client expands itself.
+    Variable(&'a str),
+}
+
+/// `pieces` as `client` writes them in `field` (SPEC 11.4 `env` delivery):
+/// each variable in the client's syntax, literal text escaped where the
+/// client has an escape (Pi) and refused where the client would expand part
+/// of it. `delivery_unavailable` when the client does not expand variables
+/// in `field`.
+pub fn spell(
+    caps: &Caps,
+    client: &str,
+    field: FieldSet,
+    pieces: &[Spell<'_>],
+) -> Result<String, CoreError> {
+    let syntax = env_syntax(caps, field);
+    let mut out = String::new();
+    for piece in pieces {
+        match piece {
+            Spell::Text(text) => push_literal(syntax, client, &mut out, text)?,
+            Spell::Variable(name) => match syntax {
+                Some(EnvRefSyntax::DollarBrace { .. } | EnvRefSyntax::Dollar) => {
+                    out.push_str(&format!("${{{name}}}"));
+                }
+                Some(EnvRefSyntax::DollarBraceEnv) => out.push_str(&format!("${{env:{name}}}")),
+                Some(EnvRefSyntax::BraceEnv) => out.push_str(&format!("{{env:{name}}}")),
+                Some(EnvRefSyntax::CodexForward) | None => {
+                    return Err(CoreError::new(
+                        ErrorCode::DeliveryUnavailable,
+                        format!(
+                            "{client} does not expand variables in `{}`",
+                            field_name(field)
+                        ),
+                    ));
+                }
+            },
+        }
+    }
+    Ok(guard_command(syntax, out))
+}
+
+/// Appends literal text the way a client expanding `syntax` reads it back
+/// unchanged: escaped for Pi, refused where the client has no escape.
+fn push_literal(
+    syntax: Option<EnvRefSyntax>,
+    client: &str,
+    out: &mut String,
+    text: &str,
+) -> Result<(), CoreError> {
+    if syntax == Some(EnvRefSyntax::Dollar) {
+        out.push_str(&text.replace('$', "$$"));
+    } else {
+        check_literal(syntax, client, text)?;
+        out.push_str(text);
+    }
+    Ok(())
+}
+
+fn check_literal(syntax: Option<EnvRefSyntax>, client: &str, text: &str) -> Result<(), CoreError> {
+    if let Some(token) = expanded_token(syntax, text) {
+        return Err(CoreError::new(
+            ErrorCode::DeliveryUnavailable,
+            format!(
+                "{client} would expand the literal `{token}` in {text:?}; it has no escape for it"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// `value` with a leading `!` written as `$!` for Pi (`Dollar`), which
+/// would otherwise run the value as a command.
+fn guard_command(syntax: Option<EnvRefSyntax>, mut value: String) -> String {
+    if syntax == Some(EnvRefSyntax::Dollar) && value.starts_with('!') {
+        value.insert(0, '$');
+    }
+    value
 }
 
 fn sources(pieces: &[Piece]) -> Vec<Source> {

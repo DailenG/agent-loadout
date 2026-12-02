@@ -1,8 +1,9 @@
-// The first run's optional "Add a backup remote" step (SPEC 15.2, 9.6): Git
-// URL and Folder as equal choices; "Not now" leaves the store local-only,
-// and Settings then shows "No backup remote".
+// The optional "Add a backup remote" step (SPEC 15.2, 9.6): Git URL and
+// Folder as equal choices; "Not now" leaves the store local-only, and
+// Settings then shows "No backup remote". Opened from the first-run
+// welcome's Done step (M58), never on its own at start.
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { storeQueryKeys } from "@/app/apply/changeNotice";
 import { useNotifications } from "@/app/components/notifications";
@@ -81,21 +82,4 @@ export function BackupRemoteStep({ onDone }: BackupRemoteStepProps) {
       <p className="project-dialog__hint">{t("firstRun.backupRemote.choices")}</p>
     </SettingsDialog>
   );
-}
-
-/**
- * Mounted once in the app shell: shows the step while the backend still
- * offers it (no remote, and not answered on this machine).
- */
-export function FirstRunBackupRemote() {
-  const { commands } = useTransport();
-  const [done, setDone] = useState(false);
-  const overview = useQuery({
-    queryKey: storeQueryKeys.remotes,
-    queryFn: async () => unwrap(await commands.remotesOverview()),
-  });
-  if (done || !overview.data?.offerBackupRemote) {
-    return null;
-  }
-  return <BackupRemoteStep onDone={() => setDone(true)} />;
 }

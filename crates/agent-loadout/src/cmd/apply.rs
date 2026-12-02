@@ -74,6 +74,7 @@ impl From<ScopeArg> for ScopeFilter {
 }
 
 pub fn run(ctx: &Context, args: &ApplyArgs) -> Result<u8, CoreError> {
+    super::eject::note_if_ejected(ctx)?;
     let options = PlanOptions {
         clients: (!args.clients.is_empty()).then(|| args.clients.clone()),
         on_conflict: args.on_conflict.into(),

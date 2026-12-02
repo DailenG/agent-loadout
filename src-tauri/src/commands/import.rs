@@ -411,10 +411,15 @@ pub fn apply_choices(core: &Core, choices: ImportChoices) -> CmdResult<ImportApp
             "nothing is chosen to import",
         )));
     }
-    let store = core.open_store_for_change()?;
-    let ax = core.apply_env();
-    let committed = store
-        .transaction(Operation::new("server.import", "import"), |tx| {
+    // Importing takes entries back, so Loadout manages this machine again
+    // (M57); before the transaction, or its apply would leave them alone.
+    // `resume` takes the store lock itself. A failed import leaves the
+    // machine handed back: the resumed runs are made active again.
+    let resumed = agent_loadout_core::eject::resume(core.fs.as_ref(), &core.home)
+        .map_err(|err| fail(&err))?;
+    let committed = core.open_store_for_change().and_then(|store| {
+        let ax = core.apply_env();
+        store.transaction(Operation::new("server.import", "import"), |tx| {
             let desired = DesiredState::load(tx, Some(&tx.machine().id.clone()))?;
             let ledger = Ledger::load(ax.fs, &core.home.state_dir())?;
             let (candidates, _) =
@@ -429,8 +434,24 @@ pub fn apply_choices(core: &Core, choices: ImportChoices) -> CmdResult<ImportApp
             let applied = import::apply_import(tx, &ax, &mut result)?;
             Ok((result, applied))
         })
-        .map_err(|err| fail(&err))?;
+    });
+    let committed = match committed {
+        Ok(committed) => committed,
+        Err(err) => {
+            if !resumed.is_empty() {
+                agent_loadout_core::eject::unresume(core.fs.as_ref(), &core.home, &resumed)
+                    .map_err(|err| fail(&err))?;
+            }
+            return Err(fail(&err));
+        }
+    };
     let (result, applied) = committed.value;
+    // An import that takes nothing back leaves the machine handed back.
+    if result.imported.is_empty() && !resumed.is_empty() {
+        agent_loadout_core::eject::unresume(core.fs.as_ref(), &core.home, &resumed)
+            .map_err(|err| fail(&err))?;
+    }
+    core.plan_cache.invalidate();
     let report = applied.as_ref().map(|applied| &applied.report);
     let backups_with_old_values = applied
         .as_ref()

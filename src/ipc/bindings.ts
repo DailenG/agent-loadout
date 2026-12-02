@@ -307,6 +307,11 @@ export const commands = {
 	 *  (in a build without it) a copy in the data directory's cache.
 	 */
 	revealAgentSkill: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("reveal_agent_skill", undefined, options)),
+	ejectPreview: (args: EjectArgs, options?: InvokeOptions) => typedError<EjectPlanView, IpcError>(__TAURI_INVOKE("eject_preview", { args }, options)),
+	ejectRun: (args: EjectArgs, options?: InvokeOptions) => typedError<EjectPlanView, IpcError>(__TAURI_INVOKE("eject_run", { args }, options)),
+	ejectStatus: (options?: InvokeOptions) => typedError<EjectStatusView | null, IpcError>(__TAURI_INVOKE("eject_status", undefined, options)),
+	ejectResume: (options?: InvokeOptions) => typedError<number, IpcError>(__TAURI_INVOKE("eject_resume", undefined, options)),
+	ejectRollback: (options?: InvokeOptions) => typedError<EjectRollbackView, IpcError>(__TAURI_INVOKE("eject_rollback", undefined, options)),
 	scanUnmanagedSkills: (scope: SkillScope, client: string | null, options?: InvokeOptions) => typedError<UnmanagedSkills, IpcError>(__TAURI_INVOKE("scan_unmanaged_skills", { scope, client }, options)),
 	adoptSkills: (scope: SkillScope, client: string | null, choices: SkillAdoptChoice[], options?: InvokeOptions) => typedError<SkillAdoptResult, IpcError>(__TAURI_INVOKE("adopt_skills", { scope, client, choices }, options)),
 	discoverProjects: (options?: InvokeOptions) => typedError<ProjectDiscovery, IpcError>(__TAURI_INVOKE("discover_projects", undefined, options)),
@@ -323,6 +328,8 @@ export const commands = {
 	 *  returns it, so the window can show it when copying failed.
 	 */
 	copyDiagnosticReport: (options?: InvokeOptions) => typedError<DiagnosticCopy, IpcError>(__TAURI_INVOKE("copy_diagnostic_report", undefined, options)),
+	firstRunState: (options?: InvokeOptions) => typedError<FirstRunState, IpcError>(__TAURI_INVOKE("first_run_state", undefined, options)),
+	dismissWelcome: (finished: boolean, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("dismiss_welcome", { finished }, options)),
 };
 
 /** Events */
@@ -885,6 +892,193 @@ export type EffectiveMatrix = {
 	warnings: IpcError[],
 };
 
+/**  What to hand back. */
+export type EjectArgs = {
+	/**  Only these clients; every client when `None`. */
+	clients: string[] | null,
+	/**  Keep the Loadout agent skill in client folders (as a copy). */
+	keepAgentSkill: boolean,
+};
+
+/**  One client's owned entries, by what happens to them (entry names). */
+export type EjectClientView = {
+	id: string,
+	name: string,
+	/**  No Loadout reference: kept byte for byte. */
+	kept: string[],
+	/**  Rewritten into the client's own form. */
+	rewritten: string[],
+	/**  Rewritten entries that read environment variables. */
+	needsEnv: string[],
+	/**  Rewritten entries with values to paste by hand. */
+	needsManual: string[],
+	/**  Left as is: they cannot be rewritten safely. */
+	left: EjectLeftEntry[],
+	/**  No longer in their file. */
+	gone: string[],
+	/**
+	 *  Entries holding a path into Loadout's data folder: they break when
+	 *  it is deleted.
+	 */
+	usesDataFolder: string[],
+};
+
+/**  One variable name standing for different secrets. */
+export type EjectConflictView = {
+	name: string,
+	secrets: string[],
+	/**  `client: entry` names. */
+	entries: string[],
+};
+
+/**  A variable to set where the clients start, and the entries reading it. */
+export type EjectEnvView = {
+	name: string,
+	/**  The catalog alias it stands for. */
+	secret: string | null,
+	/**  `client: entry` names. */
+	entries: string[],
+};
+
+/**  A file an undo could not restore. */
+export type EjectFileError = {
+	file: string,
+	message: string,
+};
+
+export type EjectFileOutcome = "planned" | "unchanged" | "written" | "blocked" | "failed";
+
+/**  One client file with owned entries. */
+export type EjectFileView = {
+	file: string,
+	clients: string[],
+	/**  The project id of its project entries; `None` for user files. */
+	project: string | null,
+	outcome: EjectFileOutcome,
+	readOnly: ReadOnly | null,
+	error: string | null,
+};
+
+/**  An entry that depends on Loadout but cannot be rewritten: left as is. */
+export type EjectLeftEntry = {
+	name: string,
+	problem: string,
+};
+
+/**  A value to paste by hand: where, never the value. */
+export type EjectManualView = {
+	client: string,
+	clientName: string,
+	entry: string,
+	file: string,
+	/**  `env` or `headers`. */
+	field: string,
+	key: string,
+	/**  The alias, or the reference when no alias names it. */
+	secret: string,
+	/**
+	 *  The variable name was taken by this other secret, so the value is
+	 *  pasted here instead.
+	 */
+	conflictsWith: string | null,
+};
+
+/**  The plan of an eject (preview) or its result (run). */
+export type EjectPlanView = {
+	/**  The run id; `None` for a preview. */
+	ejectId: string | null,
+	executed: boolean,
+	/**  A file or skill entry failed (read-only ones are blocked, not failed). */
+	failed: boolean,
+	/**  Covers everything: the machine is not managed afterward. */
+	all: boolean,
+	/**  In adapter display order. */
+	clients: EjectClientView[],
+	files: EjectFileView[],
+	skills: EjectSkillView[],
+	env: EjectEnvView[],
+	manual: EjectManualView[],
+	/**  Variable names standing for different secrets. */
+	conflicts: EjectConflictView[],
+	/**
+	 *  What still needs Loadout afterward; empty when deleting the data
+	 *  folder breaks nothing.
+	 */
+	stillNeedLoadout: EjectStillNeededView[],
+	/**  Loadout's data folder, under its placeholder root. */
+	dataFolder: string,
+};
+
+/**  What an undo did. */
+export type EjectRollbackView = {
+	ejectId: string,
+	restored: number,
+	/**  Files changed since the eject: left as they are. */
+	changedSince: string[],
+	/**  Files that could not be restored; the eject stays active. */
+	errors: EjectFileError[],
+};
+
+export type EjectSkillAction = 
+/**  A link into the store becomes a real folder. */
+"copy" | 
+/**  An owned copy stays. */
+"keep" | 
+/**  The Loadout agent skill: removed. */
+"remove" | 
+/**  Edited since: left as it is. */
+"changed" | "gone";
+
+/**  One owned skill entry. */
+export type EjectSkillView = {
+	client: string,
+	clientName: string,
+	skillId: string,
+	path: string,
+	action: EjectSkillAction,
+	done: boolean,
+	readOnly: ReadOnly | null,
+	error: string | null,
+};
+
+/**  Loadout is not managing (part of) this machine. */
+export type EjectStatusView = {
+	/**  The time of the oldest active run (RFC 3339). */
+	since: string,
+	/**  The whole machine was handed back. */
+	all: boolean,
+	/**  The clients handed back; `None` when every client was. */
+	clients: string[] | null,
+	/**
+	 *  Owned entries and skill links still held by handed-back clients
+	 *  (blocked or failed): "Finish handing back".
+	 */
+	leftOver: number,
+};
+
+/**  Something that still needs Loadout (or its data folder) after the eject. */
+export type EjectStillNeededView = {
+	client: string,
+	clientName: string,
+	/**  The entry; `None` for a whole file or skill folder. */
+	entry: string | null,
+	file: string,
+	reason: EjectStillReason,
+	detail: string | null,
+};
+
+export type EjectStillReason = 
+/**  Cannot be rewritten: still starts `loadout`. */
+"manual" | 
+/**  Holds a path into the data folder. */
+"uses_data_folder" | 
+/**  A read-only file still holding Loadout entries. */
+"blocked" | 
+/**  A file or skill that failed to be handed back. */
+"failed" | 
+/**  A skill folder still linked into the store. */
+"skill_link";
+
 export type EntityChangeKind = "added" | "removed" | "changed";
 
 export type EntityDiff = {
@@ -1421,6 +1615,18 @@ export type FileRestoreOutcome = "restored" | "unchanged" | "failed" | "backup_r
 
 /**  Which layer a client file belongs to (SPEC 6.1). */
 export type FileScope = "user" | "project" | "project_local";
+
+export type FirstRunState = {
+	/**
+	 *  Show the welcome: it was not answered on this machine, this machine
+	 *  never answered the backup-remote question of 0.9 and earlier, no
+	 *  remote is configured, and the store is brand-new (none yet, or only
+	 *  what creating it and the bundled Loadout skill write).
+	 */
+	showWelcome: boolean,
+	/**  SkillDock data is on this machine: the welcome offers the migration. */
+	skilldockFound: boolean,
+};
 
 export type FolderModeDto = "repo_per_machine" | "mirror" | "archive";
 
@@ -2601,8 +2807,9 @@ export type RemotesOverview = {
 	/**  In the order they were added; none is ranked. */
 	remotes: RemoteEntry[],
 	/**
-	 *  The first run's "Add a backup remote" step is still to be shown: no
-	 *  remote, and the user has not answered it on this machine.
+	 *  "Add a backup remote" is still to be offered (the welcome's Done
+	 *  step, M58): no remote, and the user has not answered it on this
+	 *  machine.
 	 */
 	offerBackupRemote: boolean,
 	gitFound: boolean,

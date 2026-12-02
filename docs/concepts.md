@@ -185,6 +185,17 @@ file is **foreign**:
 The ledger is machine-local and is not synced: ownership is a fact about
 the files on one machine.
 
+### Handing everything back
+
+**Stop managing** (Settings, or `loadout eject`) is the way out: every
+entry Loadout owns is rewritten so it no longer starts Loadout (a secret it
+delivered becomes the client's own environment variable reference, or a
+value you paste yourself where the client has none), skill links become
+real folders, and the ledger forgets all of it. Until you start managing
+again (`loadout eject --resume`, an import or an adopt), Loadout leaves
+those files alone; the store and its history are kept. See the
+[user guide](user-guide.md#stop-managing).
+
 ## Secrets by reference
 
 Secret values never enter the store. A server refers to an **alias**:

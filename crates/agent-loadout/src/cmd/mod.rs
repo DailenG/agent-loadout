@@ -8,6 +8,7 @@ pub mod backup;
 pub mod catalog;
 pub mod diff;
 pub mod effective;
+pub mod eject;
 pub mod env;
 pub mod exec;
 pub mod git_credential;
@@ -140,6 +141,12 @@ pub fn require_store(ctx: &Context, what: &str) -> Result<Store<'static>, CoreEr
         )
     })
 }
+
+/// The line `status`, `server ls` and `skills ls` add to their text output
+/// when there is no store yet (M58): a first run starts with what the
+/// clients already have.
+pub const NO_STORE_HINT: &str =
+    "No store yet. Run \"loadout import --scan\" to see the MCP servers your clients already have.";
 
 /// `Loadout-Client` trailer value: `loadout-cli/<version>`.
 pub fn client_name() -> String {

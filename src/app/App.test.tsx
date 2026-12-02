@@ -212,29 +212,65 @@ describe("App shell", () => {
     expect(await screen.findByText(t("page.empty.history"))).toBeInTheDocument();
   });
 
-  it("first run: Not now leaves no remote and Settings shows No backup remote", async () => {
+  it("first run: the welcome comes first, not the backup-remote prompt, and Skip is recorded", async () => {
     let answered = false;
     const { user, transport } = renderApp({
       commands: {
-        remotesOverview: async () => ok({ ...MOCK_REMOTES, offerBackupRemote: !answered }),
-        dismissBackupRemoteOffer: async () => {
+        remotesOverview: async () => ok({ ...MOCK_REMOTES, offerBackupRemote: true }),
+        firstRunState: async () => ok({ showWelcome: !answered, skilldockFound: false }),
+        dismissWelcome: async () => {
           answered = true;
           return ok(null);
         },
       },
     });
 
-    const step = await screen.findByRole("dialog", { name: "Add a backup remote" });
-    expect(within(step).getByRole("button", { name: "Git URL" })).toBeInTheDocument();
-    expect(within(step).getByRole("button", { name: "Folder" })).toBeInTheDocument();
-    await user.click(within(step).getByRole("button", { name: "Not now" }));
+    const welcome = await screen.findByRole("dialog", { name: t("welcome.title.welcome") });
+    expect(screen.queryByRole("dialog", { name: t("firstRun.backupRemote.title") })).toBeNull();
+    // Nothing found on this machine: the welcome says so and offers the next steps.
+    expect(await within(welcome).findByText(t("welcome.nothing"))).toBeInTheDocument();
+    await user.click(within(welcome).getByRole("button", { name: t("welcome.close") }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(transport.calls).toContain("dismissBackupRemoteOffer");
-    expect(transport.calls).not.toContain("addFolderRemote");
-    expect(transport.calls).not.toContain("addGitRemote");
+    expect(transport.invocations.filter((call) => call.command === "dismissWelcome").map((call) => call.args[0])).toEqual([
+      false,
+    ]);
+    expect(transport.calls).not.toContain("dismissBackupRemoteOffer");
 
+    // The backup remote stays reachable in Settings, and nothing else pops up.
     await user.click(within(primaryNav()).getByRole("button", { name: "Settings" }));
     expect(await screen.findByText("No backup remote")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("an existing setup sees neither the welcome nor the backup-remote prompt at start", async () => {
+    const { transport } = renderApp({
+      commands: { remotesOverview: async () => ok({ ...MOCK_REMOTES, offerBackupRemote: true }) },
+    });
+    await waitFor(() => expect(transport.calls).toContain("firstRunState"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("first run with nothing found: Add a server opens Install on MCP, Browse catalogs on Browse", async () => {
+    const { user, transport } = renderApp({
+      commands: { firstRunState: async () => ok({ showWelcome: true, skilldockFound: false }) },
+    });
+    const welcome = await screen.findByRole("dialog", { name: t("welcome.title.welcome") });
+    await user.click(await within(welcome).findByRole("button", { name: t("welcome.action.addServer") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(header()).getByRole("heading", { level: 1 })).toHaveTextContent("Install");
+    expect(await screen.findByRole("tab", { name: t("install.category.mcp") })).toHaveAttribute("aria-selected", "true");
+    expect(transport.invocations.filter((call) => call.command === "dismissWelcome").map((call) => call.args[0])).toEqual([
+      true,
+    ]);
+
+    // Later, from the Import page: the same welcome, and Browse catalogs lands on Browse.
+    await user.click(within(primaryNav()).getByRole("button", { name: "Import" }));
+    await user.click(await screen.findByRole("button", { name: t("import.guided.open") }));
+    const again = await screen.findByRole("dialog", { name: t("welcome.title.welcome") });
+    await user.click(await within(again).findByRole("button", { name: t("welcome.action.browse") }));
+    expect(await screen.findByRole("tab", { name: t("install.category.browse") })).toHaveAttribute("aria-selected", "true");
+    // Guided import records nothing: only the first run's answer was sent.
+    expect(transport.calls.filter((command) => command === "dismissWelcome")).toHaveLength(1);
   });
 
   it("renders page toolbars in the header slot", async () => {

@@ -18,6 +18,8 @@ import type {
   RemotesOverview,
   ScanResult,
   ServerList,
+  EjectPlanView,
+  EjectStatusView,
   SkillAdoptChoice,
   SkillAdoptResult,
   SkillAdoptedFolder,
@@ -212,6 +214,91 @@ export const MOCK_AGENT_SKILL_STATUS: AgentSkillStatus = {
     { id: "claude-code", name: "Claude Code", detected: true, enabled: false },
     { id: "codex", name: "Codex", detected: false, enabled: false },
   ],
+};
+
+/**
+ * Settings > Stop managing (M57): the preview of handing everything back. Claude Code's entry is
+ * rewritten to read GITHUB_TOKEN, Claude Desktop's needs a value pasted by hand, a skill link
+ * becomes a copy and the Loadout agent skill is removed.
+ */
+export const MOCK_EJECT_PLAN: EjectPlanView = {
+  ejectId: null,
+  executed: false,
+  failed: false,
+  all: true,
+  clients: [
+    {
+      id: "claude-code",
+      name: "Claude Code",
+      kept: ["filesystem"],
+      rewritten: ["github"],
+      needsEnv: ["github"],
+      needsManual: [],
+      left: [],
+      gone: [],
+      usesDataFolder: [],
+    },
+    {
+      id: "claude-desktop",
+      name: "Claude Desktop",
+      kept: [],
+      rewritten: ["github"],
+      needsEnv: [],
+      needsManual: ["github"],
+      left: [],
+      gone: [],
+      usesDataFolder: [],
+    },
+  ],
+  files: [
+    { file: "~/.claude.json", clients: ["claude-code"], project: null, outcome: "planned", readOnly: null, error: null },
+    {
+      file: "%APPDATA%/Claude/claude_desktop_config.json",
+      clients: ["claude-desktop"],
+      project: null,
+      outcome: "planned",
+      readOnly: null,
+      error: null,
+    },
+  ],
+  skills: [
+    {
+      client: "claude-code",
+      clientName: "Claude Code",
+      skillId: "code-review",
+      path: "~/.claude/skills/code-review",
+      action: "copy",
+      done: false,
+      readOnly: null,
+      error: null,
+    },
+    {
+      client: "claude-code",
+      clientName: "Claude Code",
+      skillId: "loadout",
+      path: "~/.claude/skills/loadout",
+      action: "remove",
+      done: false,
+      readOnly: null,
+      error: null,
+    },
+  ],
+  env: [{ name: "GITHUB_TOKEN", secret: "GITHUB_TOKEN", entries: ["claude-code: github"] }],
+  manual: [
+    {
+      client: "claude-desktop",
+      clientName: "Claude Desktop",
+      entry: "github",
+      file: "%APPDATA%/Claude/claude_desktop_config.json",
+      field: "env",
+      key: "GITHUB_PERSONAL_ACCESS_TOKEN",
+      secret: "GITHUB_TOKEN",
+      conflictsWith: null,
+    },
+  ],
+  conflicts: [],
+  stillNeedLoadout: [],
+  dataFolder: "%LOCALAPPDATA%/Loadout",
 };
 
 /** A scan without findings (M40). */
@@ -432,6 +519,8 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     };
   };
   let isMaximized = options.isMaximized ?? false;
+  // Settings > Stop managing (M57): the active eject run, set by `ejectRun`.
+  let ejected: EjectStatusView | null = null;
   // What the reviews and update checks this transport answered asked for (whoever answered them: a
   // default or an override), so the default installs, saves and updates refuse like the backend.
   const skillReviews = new Map<string, MockGate>();
@@ -541,6 +630,9 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     saveVersionZip: async () => ok(false),
     remotesOverview: async () => ok(MOCK_REMOTES),
     dismissBackupRemoteOffer: async () => ok(null),
+    /* M58: an existing setup by default; tests and `?firstrun=` turn the welcome on. */
+    firstRunState: async () => ok({ showWelcome: false, skilldockFound: false }),
+    dismissWelcome: async () => ok(null),
     pickRemoteFolder: async () => ok(null),
     addFolderRemote: async () => mockIpcError({ code: "not_found", message: "not mocked" }),
     addGitRemote: async () => mockIpcError({ code: "not_found", message: "not mocked" }),
@@ -660,6 +752,45 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     resetAgentSkill: async () => ok(MOCK_SKILL_CHANGE),
     refreshAgentSkill: async () => ok(null),
     revealAgentSkill: async () => ok(null),
+    ejectPreview: async (args) =>
+      ok({
+        ...MOCK_EJECT_PLAN,
+        all: args.clients === null,
+        skills: args.keepAgentSkill
+          ? MOCK_EJECT_PLAN.skills.map((skill) => (skill.skillId === "loadout" ? { ...skill, action: "copy" } : skill))
+          : MOCK_EJECT_PLAN.skills,
+      }),
+    // Runs what the preview (default or override) plans, and remembers the run for the status.
+    ejectRun: async (args) => {
+      const preview = await merged.ejectPreview(args);
+      if (preview.status !== "ok") {
+        return preview;
+      }
+      const plan = preview.data;
+      // Blocked and failed files stay behind for "Finish handing back".
+      const leftOver = plan.files.filter((file) => file.outcome === "blocked" || file.outcome === "failed").length;
+      ejected = { since: new Date().toISOString(), all: plan.all, clients: args.clients, leftOver };
+      return ok({
+        ...plan,
+        ejectId: "e-mock01",
+        executed: true,
+        files: plan.files.map((file) => (file.outcome === "planned" ? { ...file, outcome: "written" } : file)),
+        skills: plan.skills.map((skill) => ({ ...skill, done: skill.error === null })),
+      });
+    },
+    ejectStatus: async () => ok(ejected),
+    ejectResume: async () => {
+      const count = ejected ? 1 : 0;
+      ejected = null;
+      return ok(count);
+    },
+    ejectRollback: async () => {
+      if (!ejected) {
+        return mockIpcError({ code: "not_found", message: "this machine has no eject run to roll back" });
+      }
+      ejected = null;
+      return ok({ ejectId: "e-mock01", restored: 2, changedSince: [], errors: [] });
+    },
   };
   const merged = { ...defaults, ...options.commands } as Commands;
 

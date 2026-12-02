@@ -201,7 +201,7 @@ describe("MigrateWizard", () => {
   });
 
   it("moves focus into the wizard from the Import page and back to its button (#11)", async () => {
-    const { user } = renderWithProviders(<ImportPage target={null} onOpenPending={vi.fn()} />, {
+    const { user } = renderWithProviders(<ImportPage target={null} onOpenPending={vi.fn()} onOpenInstall={vi.fn()} />, {
       commands: { planSkilldockMigration: async () => ok(REPORT) },
     });
     await expectModalKeyboard(user, {

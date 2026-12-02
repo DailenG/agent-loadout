@@ -35,6 +35,7 @@ pub struct StatusArgs {
 }
 
 pub fn run(ctx: &Context, args: &StatusArgs) -> Result<u8, CoreError> {
+    super::eject::note_if_ejected(ctx)?;
     let options = PlanOptions {
         clients: (!args.clients.is_empty()).then(|| args.clients.clone()),
         scope: args.scope.into(),
@@ -54,6 +55,9 @@ pub fn run(ctx: &Context, args: &StatusArgs) -> Result<u8, CoreError> {
         }));
     } else {
         print_plan(&plan);
+        if store.is_none() {
+            println!("{}", super::NO_STORE_HINT);
+        }
         for run in &unfinished {
             let err = CoreError::new(
                 ErrorCode::UnfinishedApply,

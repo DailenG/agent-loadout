@@ -82,7 +82,7 @@ impl LinkMethod {
         }
     }
 
-    fn is_link(self) -> bool {
+    pub(crate) fn is_link(self) -> bool {
         self != LinkMethod::Copy
     }
 }
@@ -281,12 +281,12 @@ impl SkillLedger {
             .find(|link| same_path(Path::new(&link.path), path))
     }
 
-    fn upsert(&mut self, link: SkillLink) {
+    pub(crate) fn upsert(&mut self, link: SkillLink) {
         self.remove(Path::new(&link.path));
         self.links.push(link);
     }
 
-    fn remove(&mut self, path: &Path) -> bool {
+    pub(crate) fn remove(&mut self, path: &Path) -> bool {
         let before = self.links.len();
         self.links
             .retain(|link| !same_path(Path::new(&link.path), path));
@@ -296,6 +296,11 @@ impl SkillLedger {
     /// Drops ownership of `path` (moved to the trash, imported).
     pub fn forget(&mut self, path: &Path) -> bool {
         self.remove(path)
+    }
+
+    /// The MCP part of the ledger, saved with the skill links.
+    pub(crate) fn mcp_mut(&mut self) -> &mut Ledger {
+        &mut self.ledger
     }
 }
 
@@ -684,7 +689,16 @@ pub fn sync(store: &Store<'_>, sx: &SkillsEnv<'_>) -> Result<SyncReport, CoreErr
     let _lock = StoreLock::acquire(sx.fs, &state, LOCK_TIMEOUT)?;
     let mut ledger = SkillLedger::load(sx.fs, &state)?;
     let mut report = SyncReport::default();
-    let (wanted, evaluated) = desired(store, sx, &mut report)?;
+    let (mut wanted, evaluated) = desired(store, sx, &mut report)?;
+    // Entries this machine stopped managing (`loadout eject`) are left
+    // alone: not made, not replaced, not retired.
+    let ejected = crate::eject::status_at(sx.fs, &state)?;
+    let covered = |client: &str, project_id: Option<&str>| {
+        ejected
+            .as_ref()
+            .is_some_and(|ejected| ejected.covers(client, project_id))
+    };
+    wanted.retain(|desired| !covered(desired.client, desired.project_id.as_deref()));
     let now = utc_datetime(sx.env.now()).to_string();
 
     for desired in &wanted {
@@ -700,6 +714,7 @@ pub fn sync(store: &Store<'_>, sx: &SkillsEnv<'_>) -> Result<SyncReport, CoreErr
         .links
         .iter()
         .filter(|link| !wanted_paths.contains(&path_key(Path::new(&link.path))))
+        .filter(|link| !covered(&link.client, link.project_id.as_deref()))
         .filter(|link| match link.scope {
             Scope::User => true,
             Scope::Project | Scope::ProjectLocal => link
@@ -844,7 +859,11 @@ fn try_ensure(
 /// same hash and no `.git` added inside (the hash leaves `.git` out, and a
 /// repository the user made there must never be deleted). `None` when it
 /// changed.
-fn unchanged_copy(fs: &dyn Fs, path: &Path, link: &SkillLink) -> Result<Option<String>, CoreError> {
+pub(crate) fn unchanged_copy(
+    fs: &dyn Fs,
+    path: &Path,
+    link: &SkillLink,
+) -> Result<Option<String>, CoreError> {
     let current = content_hash(&read_folder(fs, path)?);
     if link.written_hash.as_deref() != Some(current.as_str()) || has_nested_git(fs, path)? {
         return Ok(None);
@@ -936,17 +955,21 @@ fn create(fs: &dyn Fs, desired: &Desired) -> Result<Option<String>, CoreError> {
             let files = read_folder(fs, &desired.source)?;
             write_files(fs, &desired.path, &files)?;
             let marker = desired.path.join(MARKER_FILE);
-            let text = format!(
-                "Managed by {}: a copy of skill {:?}. Edits here show as changes and are never \
-                 overwritten.\n",
-                crate::brand::PRODUCT_NAME,
-                desired.skill_id
-            );
+            let text = marker_text(&desired.skill_id);
             fs.write(&marker, text.as_bytes())
                 .map_err(|err| write_error(fs, "cannot write file", &marker, &err))?;
             Ok(Some(content_hash(&files)))
         }
     }
+}
+
+/// The text of [`MARKER_FILE`] in a copy of `skill_id`.
+pub(crate) fn marker_text(skill_id: &str) -> String {
+    format!(
+        "Managed by {}: a copy of skill {skill_id:?}. Edits here show as changes and are never \
+         overwritten.\n",
+        crate::brand::PRODUCT_NAME
+    )
 }
 
 #[cfg(windows)]
@@ -992,7 +1015,7 @@ pub(crate) fn remove_link(fs: &dyn Fs, path: &Path) -> Result<(), CoreError> {
     removed.map_err(|err| removal_error(fs, "cannot remove link", path, &err))
 }
 
-fn remove_copy(fs: &dyn Fs, path: &Path) -> Result<(), CoreError> {
+pub(crate) fn remove_copy(fs: &dyn Fs, path: &Path) -> Result<(), CoreError> {
     fs.remove_dir_all(path)
         .map_err(|err| removal_error(fs, "cannot remove folder", path, &err))
 }
