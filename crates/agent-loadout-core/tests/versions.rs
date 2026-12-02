@@ -130,12 +130,14 @@ impl Folder {
     }
 }
 
-/// `@ROOT@` back to `root` in every text file: doubled backslashes where
-/// the placeholder is followed by an escaped one (JSON), as written
-/// elsewhere (TOML literal strings, plain text).
+/// `@ROOT@` back to `root` in every text file. On Windows the fixture's
+/// paths stay as written: doubled backslashes where the placeholder is
+/// followed by an escaped one (JSON), single ones elsewhere (TOML literal
+/// strings, plain text). Elsewhere the fixtures (written by a Windows build)
+/// are made into what this OS's build would have written: the path after
+/// the placeholder takes `/` separators, and the machine overlay's `os` is
+/// this OS, so its project paths are read as this OS's paths.
 fn resolve_placeholders(dir: &Path, root: &Path) {
-    let native = root.to_string_lossy().into_owned();
-    let escaped = native.replace('\\', "\\\\");
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
@@ -145,18 +147,53 @@ fn resolve_placeholders(dir: &Path, root: &Path) {
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
-        if !text.contains(PLACEHOLDER) {
+        let overlay = path.parent().and_then(Path::file_name) == Some("machines".as_ref())
+            && !path.to_string_lossy().ends_with(".applied.toml");
+        let resolved = if host_os() == Os::Windows {
+            let native = root.to_string_lossy().into_owned();
+            let escaped = native.replace('\\', "\\\\");
+            text.replace(&format!("{PLACEHOLDER}\\\\"), &format!("{escaped}\\\\"))
+                .replace(PLACEHOLDER, &native)
+        } else {
+            let resolved = unix_paths(&text, &root.to_string_lossy());
+            if overlay {
+                resolved.replace(
+                    "os = \"windows\"",
+                    &format!("os = \"{}\"", host_os().as_str()),
+                )
+            } else {
+                resolved
+            }
+        };
+        if resolved == text {
             continue;
         }
-        let resolved = text
-            .replace(&format!("{PLACEHOLDER}\\\\"), &format!("{escaped}\\\\"))
-            .replace(PLACEHOLDER, &native);
         let mut permissions = std::fs::metadata(&path).unwrap().permissions();
         #[allow(clippy::permissions_set_readonly_false)]
         permissions.set_readonly(false);
         std::fs::set_permissions(&path, permissions).unwrap();
         std::fs::write(&path, resolved).unwrap();
     }
+}
+
+/// Every `@ROOT@<path>` in `text` as `<root><path>` with `/` separators:
+/// the path runs to the closing quote or whitespace, and its separators are
+/// `\` (TOML literal strings, plain text) or `\\` (JSON escapes).
+fn unix_paths(text: &str, root: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(PLACEHOLDER) {
+        out.push_str(&rest[..at]);
+        out.push_str(root);
+        rest = &rest[at + PLACEHOLDER.len()..];
+        let end = rest
+            .find(|c: char| c == '"' || c == '\'' || c.is_whitespace())
+            .unwrap_or(rest.len());
+        out.push_str(&rest[..end].replace("\\\\", "/").replace('\\', "/"));
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn snapshot_into(dir: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) {
@@ -235,18 +272,18 @@ fn fixtures_open_with_this_build_and_need_no_migration() {
         let plan = apply::preview(Some(&store), &folder.ax(), &PlanOptions::default())
             .unwrap_or_else(|err| panic!("v{version}: plan: {err}"));
         assert!(!plan.targets.is_empty(), "v{version}");
-        if host_os() == Os::Windows {
-            // The client files as the old release left them: nothing to do.
-            for target in &plan.targets {
-                for entry in &target.entries {
-                    assert_eq!(
-                        entry.state,
-                        EntryState::Synced,
-                        "v{version}: {} in {}",
-                        entry.name,
-                        target.file.display()
-                    );
-                }
+        // The client files as the old release left them: nothing to do. On
+        // Linux and macOS the same files sit at the same profile-relative
+        // places, and the ledger's paths were made this OS's.
+        for target in &plan.targets {
+            for entry in &target.entries {
+                assert_eq!(
+                    entry.state,
+                    EntryState::Synced,
+                    "v{version}: {} in {}",
+                    entry.name,
+                    target.file.display()
+                );
             }
         }
 
