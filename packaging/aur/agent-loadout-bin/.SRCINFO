@@ -26,6 +26,6 @@ pkgbase = agent-loadout-bin
 	options = !strip
 	options = !debug
 	source_x86_64 = https://github.com/DailenG/agent-loadout/releases/download/v1.0.1/agent-loadout-1.0.1-x86_64-linux.tar.gz
-	sha256sums_x86_64 = SKIP
+	sha256sums_x86_64 = a616acce6fee8c48dc5f57aa42498f0b3a60dda962220a9bee31d51ee69851be
 
 pkgname = agent-loadout-bin

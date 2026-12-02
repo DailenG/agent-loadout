@@ -39,7 +39,7 @@ provides=("$_pkgname" 'loadout')
 conflicts=("$_pkgname")
 options=('!strip' '!debug')
 source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-$CARCH-linux.tar.gz")
-sha256sums_x86_64=('SKIP')
+sha256sums_x86_64=('a616acce6fee8c48dc5f57aa42498f0b3a60dda962220a9bee31d51ee69851be')
 
 package() {
   cd "$_pkgname-$pkgver-$CARCH-linux"
