@@ -78,6 +78,8 @@ Downloads are on the [latest release](https://github.com/DailenG/agent-loadout/r
   (`cargo install agent-loadout` once the crate is on crates.io; the
   binary is `loadout`, and the crates.io crate named `loadout` is an
   unrelated project).
+- **macOS app:** in development, and we need testers. If you have a Mac
+  and would like to help, [say so in an issue](https://github.com/DailenG/agent-loadout/issues/new?title=macOS%20tester).
 
 Per-OS details, checksums and uninstalling: [user guide, Install](docs/user-guide.md#install).
 
