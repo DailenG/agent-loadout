@@ -75,8 +75,7 @@ release, is waiting for a moderator's review in winget-pkgs):
 winget install --id DailenG.AgentLoadout
 ```
 
-**Chocolatey** (once the package is approved; it is waiting for moderation
-on the Chocolatey Community Repository):
+**Chocolatey** ([community.chocolatey.org/packages/agent-loadout](https://community.chocolatey.org/packages/agent-loadout)):
 
 ```
 choco install agent-loadout

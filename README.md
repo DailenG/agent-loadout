@@ -59,10 +59,9 @@ Downloads are on the [latest release](https://github.com/DailenG/agent-loadout/r
 `SHA256SUMS` lists every asset's hash.
 
 - **Windows:** `Loadout_<version>_x64-setup.exe` (per-user, signed; puts
-  `loadout` on your PATH and updates itself). winget
+  `loadout` on your PATH and updates itself), or Chocolatey
+  (`choco install agent-loadout`, per-user like the installer). winget
   (`winget install DailenG.AgentLoadout`) once the package is accepted.
-  Chocolatey (`choco install agent-loadout`, per-user like the installer)
-  once the package is approved.
 - **Linux:** the AppImage (updates itself), or the `.deb` / `.rpm`.
 - **Arch Linux:** the AUR packages `agent-loadout` (source) and
   `agent-loadout-bin` are not published yet (AUR account registration is
@@ -141,7 +140,7 @@ Questions about the code: [Ask DeepWiki](https://deepwiki.com/DailenG/agent-load
 
 ## Status and roadmap
 
-Loadout is in early development (0.7.x). What changed in each release is in
+Loadout is in early development (0.x). What changed in each release is in
 the [changelog](CHANGELOG.md); how it was built is in
 [docs/history.md](docs/history.md). Planned work and known issues are
 tracked in [GitHub issues](https://github.com/DailenG/agent-loadout/issues).

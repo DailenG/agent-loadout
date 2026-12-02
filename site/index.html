@@ -324,7 +324,7 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
         <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Every change is a commit</h3><p>Local git history with diffs, tags and restore. Client files are backed up before each write and can be put back byte for byte.</p></li>
         <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Projects need trust</h3><p>A project manifest can start programs, so Loadout applies it only after you review its diff and trust that exact content.</p></li>
         <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Format-preserving edits</h3><p>Comments, key order, indentation and every entry Loadout does not own stay byte for byte the same.</p></li>
-        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>No vendor in the loop</h3><p>Offline by default, no account. Optional remotes are any git URL or a plain folder. Ledger, trust and secret values never leave the machine.</p></li>
+        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>No vendor in the loop</h3><p>No account and no telemetry. Everything works offline; the only request Loadout makes on its own is the app's update check, which Settings &gt; Updates turns off. Optional remotes are any git URL or a plain folder. Ledger, trust and secret values never leave the machine.</p></li>
       </ul>
       <p class="aside">Threat model and design: <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/security.md">docs/security.md</a>. Report a vulnerability: <a href="https://github.com/DailenG/agent-loadout/blob/main/SECURITY.md">SECURITY.md</a>.</p>
     </section>

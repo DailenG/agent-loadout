@@ -17,9 +17,9 @@
       "name": "Chocolatey",
       "prompt": "PS>",
       "command": "choco install agent-loadout",
-      "status": "pending",
+      "status": "live",
       "pending": "Waiting for moderation on the Chocolatey Community Repository (a new package's first versions are reviewed by hand). It installs per user, like the installer.",
-      "url": ""
+      "url": "https://community.chocolatey.org/packages/agent-loadout"
     },
     {
       "id": "aur-bin",
