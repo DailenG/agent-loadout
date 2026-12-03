@@ -18,6 +18,7 @@ pub mod omp;
 pub mod opencode;
 pub mod pi;
 pub mod ported;
+pub mod sign_in;
 pub mod spec;
 pub mod vscode_legacy;
 pub mod windsurf;

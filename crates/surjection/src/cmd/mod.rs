@@ -162,7 +162,7 @@ pub fn client_name() -> String {
 pub fn exit_code(err: &CoreError) -> u8 {
     match err.code() {
         ErrorCode::Locked => EXIT_LOCKED,
-        ErrorCode::ConfirmationRequired => EXIT_UNRESOLVED,
+        ErrorCode::ConfirmationRequired | ErrorCode::HostWaiting => EXIT_UNRESOLVED,
         ErrorCode::MissingSecret => EXIT_MISSING_SECRETS,
         ErrorCode::TrustRequired => EXIT_TRUST_REQUIRED,
         ErrorCode::ScanBlocked => EXIT_SCAN_BLOCKED,

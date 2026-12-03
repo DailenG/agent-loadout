@@ -26,6 +26,61 @@ command keeps working.
   `RemoteSigned` policy without bypassing it. The How-to guide
   [Move from Loadout to Surjection](docs/how-to/move-from-loadout.md)
   walks through it and the other platforms.
+- **One Add server dialog.** On the MCP page, **Add server** (Ctrl+N)
+  takes a server URL, a config snippet from any client, or a command, and
+  detects which it is as you type ("Detected: Remote server (Streamable
+  HTTP)"). The review step fills in the name, ID, connection and sign-in
+  and preselects the installed clients that can run the server; advanced
+  fields are under **More options**. A Git repository or folder goes on to
+  **From Git or folder**, and a server a client already has offers
+  **Import instead**. Its menu also opens **Local command**, **From Git
+  or folder**, **Browse catalogs** (with a new **MCP servers only**
+  filter) and **Import from your clients**. Keyboard: Ctrl+V on the MCP
+  page opens it prefilled, Enter continues, Ctrl+Enter saves, Esc asks
+  before discarding what you typed.
+- **Check this address** ([#47](https://github.com/DailenG/surjection/issues/47)):
+  for a remote server, finds out whether it signs in with OAuth (and
+  whether clients can register themselves), wants a token, or is open,
+  with one unauthenticated request and the public OAuth metadata. It asks
+  once per host before contacting it and remembers the answer on this
+  computer; **Settings > Address checks** lists the answers with
+  **Forget**. On the command line: `surject server check <ID|URL>`
+  (`--allow-host` for scripts).
+- **Sign-in section** in a remote server's details: how each enabled
+  client signs in, with its documentation. **Sign in with *client*** runs
+  the login command of Codex, Claude Code or OpenCode after a
+  confirmation that shows it.
+- **View** in the notification after adding a server or installing a
+  skill: opens the page, clears a search that hides it, expands the card,
+  scrolls to it and outlines it.
+- `surject server add <url>` makes the ID from the address, and
+  `surject server add -- <command...>` from the package or command.
+  `--no-clients` defines a server without enabling it anywhere.
+
+### Changed
+
+- **`surject server add` enables a new server for the detected clients
+  that can run its transport** when no `--client` or `--all-detected` is
+  given. Before, such a server was enabled for no client. Pass
+  `--no-clients` to keep the old behavior in scripts.
+- The app's Add server dialog preselects the same clients.
+- The notification after adding a server says where it is enabled ("Added
+  Linear. Enabled in omp, Claude Code." or "Not enabled in any client
+  yet.") and offers **View** (in review mode **Review changes**, after an
+  incomplete apply **Open Pending changes**) instead of Undo; undo an add
+  from History. Notifications with an action stay while the pointer or
+  focus is on them.
+- Form errors show under each field and in a summary next to the main
+  button, with focus on the first one; the ID rule and a taken ID are
+  checked before saving, and errors from the save show their details.
+- The MCP page's **Paste config** button, the empty page's Paste config,
+  and Install > MCP's **Form or paste** cards are gone: everything goes
+  through Add server. Install > MCP's tab is now **URL, snippet or
+  command**. The edit dialog is for editing only, with the advanced
+  fields under **More options**; the client list shows installed clients
+  first and the rest behind **Show N more**.
+- The Install and Import pages have clearer descriptions, and Import has
+  its own icon.
 
 ## [1.1.0] - 2026-12-03
 

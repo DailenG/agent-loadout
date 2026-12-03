@@ -24,7 +24,7 @@ export function useSkillActions() {
     async <T,>(
       call: () => Promise<T>,
       done: (value: T) => string | null,
-      options: { quietTaken?: boolean; onView?: () => void; scanBlocked?: string } = {},
+      options: { quietTaken?: boolean; onView?: (value: T) => void; scanBlocked?: string } = {},
     ): Promise<T> => {
       try {
         const value = await call();
@@ -33,7 +33,9 @@ export function useSkillActions() {
           notify({
             tone: "success",
             message,
-            ...(options.onView ? { actionLabel: t("install.success.view"), onAction: options.onView } : {}),
+            ...(options.onView
+              ? { actionLabel: t("install.success.view"), onAction: () => options.onView?.(value) }
+              : {}),
           });
         }
         return value;
@@ -154,7 +156,8 @@ export function useSkillActions() {
         renameIfTaken: boolean,
         allowDangerous: boolean,
         answer: TrustAnswer,
-        onView?: () => void,
+        /** View on the toast: shows the installed skill (its id). */
+        onView?: (id: string) => void,
       ) =>
         run(
           async () =>
@@ -162,7 +165,7 @@ export function useSkillActions() {
               await commands.installReviewedSkill(token, id, renameIfTaken, allowDangerous, answer.trust, answer.movedTrust),
             ),
           installed,
-          { quietTaken: true, onView },
+          { quietTaken: true, onView: onView ? (result: SkillInstalled) => onView(result.id) : undefined },
         ),
     }),
     [changed, commands, installed, notify, run],

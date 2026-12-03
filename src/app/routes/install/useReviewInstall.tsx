@@ -2,6 +2,7 @@
 // Local) and Install > Browse (M45): fetch and scan, show the review, then
 // install exactly that content.
 
+import { useNavigation } from "@/app/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTrustPrompt } from "@/app/components/TrustDialog";
 import { useNotifications } from "@/app/components/notifications";
@@ -27,12 +28,15 @@ type OpenReview = {
  * Install through the review (M40, M42): fetch and scan, show the review,
  * then install exactly that content. Install asks the trust question first
  * when the source needs it; a taken id asks, then installs as `<id>-2`
- * (SPEC 12.1). Closing the review without installing discards it.
+ * (SPEC 12.1). Closing the review without installing discards it. The toast's
+ * View shows the installed skill on the Skills page, expanded (1.2.0);
+ * outside the shell it calls `onView`.
  */
 export function useReviewInstall(onView: () => void) {
   const { commands } = useTransport();
   const { notify } = useNotifications();
   const actions = useSkillActions();
+  const navigation = useNavigation();
   const { confirmRename, dialog: renameDialog } = useRenameConfirm();
   const { resolveTrust, dialog: trustDialog } = useTrustPrompt();
   const [open, setOpen] = useState<OpenReview | null>(null);
@@ -88,7 +92,9 @@ export function useReviewInstall(onView: () => void) {
     }
     setIsInstalling(true);
     const run = (renameIfTaken: boolean) =>
-      actions.installReviewed(current.token, id, renameIfTaken, allowDangerous, answer, onView);
+      actions.installReviewed(current.token, id, renameIfTaken, allowDangerous, answer, (installed) =>
+        navigation ? navigation.reveal("skill", installed) : onView(),
+      );
     try {
       try {
         await run(false);

@@ -149,6 +149,7 @@ const fn user_only(
         replaced_by: &[],
         mapper,
         caps,
+        sign_in: crate::adapters::sign_in::SignIn::UNKNOWN,
     }
 }
 

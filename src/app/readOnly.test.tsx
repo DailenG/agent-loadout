@@ -234,7 +234,7 @@ describe("MCP page at a read-only project scope", () => {
     expect(within(notes).getByRole("button", { name: t("mcp.card.edit", { name: "notes" }) })).toBeEnabled();
     // Hide writes into the writable private manifest instead.
     expect(screen.getByRole("button", { name: t("mcp.project.inherited.hideAria", { name: "Noisy" }) })).toBeEnabled();
-    expect(screen.getByRole("button", { name: t("mcp.toolbar.add") })).toBeEnabled();
+    expect(screen.getByRole("button", { name: t("mcp.toolbar.addProject") })).toBeEnabled();
   });
 
   it("a whole read-only project: the note says why and every edit is disabled", async () => {
@@ -244,7 +244,7 @@ describe("MCP page at a read-only project scope", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: t("mcp.project.inherited.hideAria", { name: "Noisy" }) })).toBeDisabled();
     expect(screen.getByRole("button", { name: t("mcp.project.inherited.overrideAria", { name: "Noisy" }) })).toBeDisabled();
-    expect(screen.getByRole("button", { name: t("mcp.toolbar.add") })).toBeDisabled();
+    expect(screen.getByRole("button", { name: t("mcp.toolbar.addProject") })).toBeDisabled();
     // Viewing stays: the rows can still be expanded.
     const notes = screen.getByRole("article", { name: "notes" });
     expect(within(notes).getByRole("button", { name: t("mcp.card.expandAria", { name: "notes" }) })).toBeEnabled();

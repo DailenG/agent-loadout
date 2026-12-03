@@ -38,11 +38,13 @@ import type { ImportTarget } from "@/app/routes/import/model";
 import { UnmanagedNotice } from "@/app/routes/import/UnmanagedNotice";
 import { FirstRunWelcome } from "@/app/routes/import/welcome/FirstRunWelcome";
 import type { WelcomeInstallTarget } from "@/app/routes/import/welcome/firstRun";
+import type { InstallTarget } from "@/app/routes/install/target";
+import { NavigationProvider, type RevealKind } from "@/app/navigation";
 import { useAgentSkillStartup } from "@/app/routes/settings/agent/AgentSection";
 import { useLegacyMigrationNotice } from "@/app/legacyMigration";
 import { SkillsPage } from "@/app/routes/skills/SkillsPage";
 import { useStartupUpdateCheck } from "@/app/routes/settings/updates/UpdatesSection";
-import { ActiveScopeProvider } from "@/app/scope/ActiveScope";
+import { ActiveScopeProvider, USER_ACTIVE_SCOPE, useActiveScope } from "@/app/scope/ActiveScope";
 import { ScopeSwitcher } from "@/app/scope/ScopeSwitcher";
 import { dataHomeSourceLabels, errorMessage, platformLabels, t, type MessageKey } from "@/i18n/en";
 import { APP_ID, PRODUCT_NAME, REPO, type NewerSchema } from "@/ipc/bindings";
@@ -354,7 +356,7 @@ function NavRouteIcon(props: { route: RouteKey }) {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path
-          d="M4.5 13.5v3.8a1.7 1.7 0 0 0 1.7 1.7h11.6a1.7 1.7 0 0 0 1.7-1.7v-3.8M12 4.5v9m0 0-3.5-3.5M12 13.5l3.5-3.5"
+          d="M13 4.5h4.8a1.7 1.7 0 0 1 1.7 1.7v11.6a1.7 1.7 0 0 1-1.7 1.7H13M4 12h10.5m0 0L11 8.5m3.5 3.5L11 15.5"
           fill="none"
           stroke="currentColor"
           strokeWidth="1.8"
@@ -713,6 +715,11 @@ function AboutPage() {
   );
 }
 
+/** A new key for each place Install opens on, so a second hand-off starts afresh. */
+function installKey(target: InstallTarget | null): string {
+  return target ? JSON.stringify(target) : "skill";
+}
+
 function RoutePage(props: {
   route: RouteDefinition;
   onNavigate: (route: RouteKey) => void;
@@ -720,10 +727,10 @@ function RoutePage(props: {
   /** Opens the Import page, with an entry picked when `target` is given. */
   onOpenImport: (target?: ImportTarget) => void;
   importTarget: ImportTarget | null;
-  /** Install's category when a welcome action opened it (else Install starts on Skill). */
-  installCategory: WelcomeInstallTarget | null;
-  /** Opens Install on one category (the welcome's Add a server and Browse catalogs). */
-  onOpenInstall: (category: WelcomeInstallTarget) => void;
+  /** Where Install opens when a welcome action or the Add server menu opened it (else on Skill). */
+  installTarget: InstallTarget | null;
+  /** Opens Install on one category, tab or source (the welcome, the Add server menu and dialog). */
+  onOpenInstall: (target: WelcomeInstallTarget | InstallTarget) => void;
   theme: ThemePreference;
   onThemeChange: (theme: ThemePreference) => void;
 }) {
@@ -745,7 +752,7 @@ function RoutePage(props: {
     return (
       <McpPage
         onOpenPending={props.onOpenPending}
-        onOpenInstall={() => props.onNavigate("install")}
+        onOpenInstall={props.onOpenInstall}
         onOpenImport={props.onOpenImport}
       />
     );
@@ -770,10 +777,11 @@ function RoutePage(props: {
   if (route.key === "install") {
     return (
       <InstallPage
-        key={props.installCategory ?? "skill"}
-        initialCategory={props.installCategory ?? undefined}
+        key={installKey(props.installTarget)}
+        target={props.installTarget ?? undefined}
         onOpenSkills={() => props.onNavigate("skills")}
         onOpenSettings={() => props.onNavigate("settings")}
+        onOpenImport={props.onOpenImport}
       />
     );
   }
@@ -865,7 +873,7 @@ function AppContent(props: { features: FeatureFlags }) {
   const pageContentRef = useRef<HTMLElement | null>(null);
   const [activeRoute, setActiveRoute] = useState<RouteKey>("skills");
   const [importTarget, setImportTarget] = useState<ImportTarget | null>(null);
-  const [installCategory, setInstallCategory] = useState<WelcomeInstallTarget | null>(null);
+  const [installTarget, setInstallTarget] = useState<InstallTarget | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [sidebarHandleTop, setSidebarHandleTop] = useState<number | null>(null);
   const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
@@ -887,7 +895,7 @@ function AppContent(props: { features: FeatureFlags }) {
       pageContentRef.current.scrollTop = 0;
     }
     setImportTarget(null);
-    setInstallCategory(null);
+    setInstallTarget(null);
     setActiveRoute(route);
   }
 
@@ -896,9 +904,20 @@ function AppContent(props: { features: FeatureFlags }) {
     setImportTarget(target ?? null);
   }
 
-  function openInstall(category: WelcomeInstallTarget) {
+  function openInstall(target: WelcomeInstallTarget | InstallTarget) {
     navigate("install");
-    setInstallCategory(category);
+    setInstallTarget(typeof target === "string" ? { category: target } : target);
+  }
+
+  // A toast's View opens the entry's page at user scope (where new servers and skills are).
+  const { scope, setScope } = useActiveScope();
+  function openPageOf(kind: RevealKind) {
+    if (scope.kind !== "user") {
+      setScope(USER_ACTIVE_SCOPE);
+    }
+    if (activeRoute !== (kind === "server" ? "mcp" : "skills")) {
+      navigate(kind === "server" ? "mcp" : "skills");
+    }
   }
 
   useLayoutEffect(() => {
@@ -936,116 +955,118 @@ function AppContent(props: { features: FeatureFlags }) {
   }, [isSidebarCollapsed, usesExternalSidebarToggle]);
 
   return (
-    <div
-      className={`app-shell${isSidebarCollapsed ? " is-sidebar-collapsed" : ""}${isMacOS ? " is-macos-window" : ""}${isWindows ? " is-windows-window" : ""}`}
-    >
-      {usesExternalSidebarToggle ? (
-        <SidebarToggleButton
-          className="sidebar-toggle--edge"
-          isSidebarCollapsed={isSidebarCollapsed}
-          onToggle={() => setIsSidebarCollapsed((current) => !current)}
-          style={sidebarHandleTop == null ? undefined : { top: `${sidebarHandleTop}px` }}
-        />
-      ) : null}
-      <aside className="sidebar">
-        {isMacOS || isWindows ? (
-          <div className="window-topbar window-topbar--sidebar">
-            <div className="window-topbar__drag-region" data-tauri-drag-region aria-hidden="true" />
-          </div>
+    <NavigationProvider onOpenPage={openPageOf} onOpenPending={openPending}>
+      <div
+        className={`app-shell${isSidebarCollapsed ? " is-sidebar-collapsed" : ""}${isMacOS ? " is-macos-window" : ""}${isWindows ? " is-windows-window" : ""}`}
+      >
+        {usesExternalSidebarToggle ? (
+          <SidebarToggleButton
+            className="sidebar-toggle--edge"
+            isSidebarCollapsed={isSidebarCollapsed}
+            onToggle={() => setIsSidebarCollapsed((current) => !current)}
+            style={sidebarHandleTop == null ? undefined : { top: `${sidebarHandleTop}px` }}
+          />
         ) : null}
-        <div className="brand-block">
-          <div ref={brandIconRef} className="brand-icon" aria-hidden="true">
-            <BrandIcon />
-          </div>
-          <p className="brand-title">{PRODUCT_NAME}</p>
-          {!usesExternalSidebarToggle ? (
-            <SidebarToggleButton
-              isSidebarCollapsed={isSidebarCollapsed}
-              onToggle={() => setIsSidebarCollapsed((current) => !current)}
-            />
-          ) : null}
-        </div>
-        <ScopeSwitcher onExpandSidebar={() => setIsSidebarCollapsed(false)} />
-        <div className="sidebar-divider" aria-hidden="true" />
-        <nav aria-label={t("app.nav.primary")} className="nav-list">
-          {visibleRoutes.map((route) => {
-            const label = t(route.labelKey);
-            const selected = route.key === activeDefinition.key;
-            return (
-              <div key={route.key} className="nav-group">
-                <button
-                  className={`nav-item${route.isSubItem ? " nav-sub-item" : ""}${selected ? " is-selected" : ""}`}
-                  type="button"
-                  aria-current={selected ? "page" : undefined}
-                  aria-label={isSidebarCollapsed ? label : undefined}
-                  data-tooltip={isSidebarCollapsed ? label : undefined}
-                  onClick={() => navigate(route.key)}
-                >
-                  <span className="nav-icon" aria-hidden="true">
-                    <NavRouteIcon route={route.key} />
-                  </span>
-                  <span className="nav-label">{label}</span>
-                </button>
-              </div>
-            );
-          })}
-        </nav>
-        <UnmanagedNotice collapsed={isSidebarCollapsed} onReview={() => openImport()} />
-      </aside>
-      <main className="main-panel" data-active-route={activeDefinition.key}>
-        {isMacOS ? (
-          <div className="window-topbar window-topbar--main" data-tauri-drag-region aria-hidden="true" />
-        ) : isWindows ? (
-          <div className="window-topbar window-topbar--main window-topbar--windows">
-            {/* Tauri's drag-region script maximizes on double-click
-                (`core:window:allow-internal-toggle-maximize`). */}
-            <div className="window-topbar__drag-region" data-tauri-drag-region aria-hidden="true" />
-          </div>
-        ) : null}
-        <header className="page-header">
-          <div
-            key={activeDefinition.key}
-            className="page-header--split"
-            data-tauri-drag-region={macOSDragRegion}
-          >
-            <div className="page-header__row" data-tauri-drag-region={macOSDragRegion}>
-              {/* Where focus goes when a closed dialog's opener is gone (M29). */}
-              <h1 tabIndex={-1} data-focus-fallback>
-                {t(activeDefinition.labelKey)}
-              </h1>
-              <PendingChangesPill onOpen={openPending} />
-              <div className="mcp-header-toolbar-slot" ref={setToolbarHost} />
+        <aside className="sidebar">
+          {isMacOS || isWindows ? (
+            <div className="window-topbar window-topbar--sidebar">
+              <div className="window-topbar__drag-region" data-tauri-drag-region aria-hidden="true" />
             </div>
-            <p>{t(activeDefinition.descriptionKey)}</p>
+          ) : null}
+          <div className="brand-block">
+            <div ref={brandIconRef} className="brand-icon" aria-hidden="true">
+              <BrandIcon />
+            </div>
+            <p className="brand-title">{PRODUCT_NAME}</p>
+            {!usesExternalSidebarToggle ? (
+              <SidebarToggleButton
+                isSidebarCollapsed={isSidebarCollapsed}
+                onToggle={() => setIsSidebarCollapsed((current) => !current)}
+              />
+            ) : null}
           </div>
-        </header>
-        <div className="page-header-divider" aria-hidden="true" />
-        <section ref={pageContentRef} className="page-content">
-          <HeaderToolbarProvider value={toolbarHost}>
-            <RouteErrorBoundary route={activeDefinition.key}>
-              <Suspense fallback={<RouteLoading />}>
-                <RoutePage
-                  route={activeDefinition}
-                  onNavigate={navigate}
-                  onOpenPending={openPending}
-                  onOpenImport={openImport}
-                  importTarget={importTarget}
-                  installCategory={installCategory}
-                  onOpenInstall={openInstall}
-                  theme={theme}
-                  onThemeChange={setTheme}
-                />
-              </Suspense>
-            </RouteErrorBoundary>
-          </HeaderToolbarProvider>
-        </section>
-        {/* Last in the panel so Tab reaches them after the page, not between
-            the sidebar and the page (M28b finding 19); drawn top right. */}
-        {isWindows ? <WindowsWindowControls /> : null}
-      </main>
-      <ApplyDrawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />
-      <FirstRunWelcome onOpenInstall={openInstall} onOpenPending={openPending} />
-    </div>
+          <ScopeSwitcher onExpandSidebar={() => setIsSidebarCollapsed(false)} />
+          <div className="sidebar-divider" aria-hidden="true" />
+          <nav aria-label={t("app.nav.primary")} className="nav-list">
+            {visibleRoutes.map((route) => {
+              const label = t(route.labelKey);
+              const selected = route.key === activeDefinition.key;
+              return (
+                <div key={route.key} className="nav-group">
+                  <button
+                    className={`nav-item${route.isSubItem ? " nav-sub-item" : ""}${selected ? " is-selected" : ""}`}
+                    type="button"
+                    aria-current={selected ? "page" : undefined}
+                    aria-label={isSidebarCollapsed ? label : undefined}
+                    data-tooltip={isSidebarCollapsed ? label : undefined}
+                    onClick={() => navigate(route.key)}
+                  >
+                    <span className="nav-icon" aria-hidden="true">
+                      <NavRouteIcon route={route.key} />
+                    </span>
+                    <span className="nav-label">{label}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </nav>
+          <UnmanagedNotice collapsed={isSidebarCollapsed} onReview={() => openImport()} />
+        </aside>
+        <main className="main-panel" data-active-route={activeDefinition.key}>
+          {isMacOS ? (
+            <div className="window-topbar window-topbar--main" data-tauri-drag-region aria-hidden="true" />
+          ) : isWindows ? (
+            <div className="window-topbar window-topbar--main window-topbar--windows">
+              {/* Tauri's drag-region script maximizes on double-click
+                  (`core:window:allow-internal-toggle-maximize`). */}
+              <div className="window-topbar__drag-region" data-tauri-drag-region aria-hidden="true" />
+            </div>
+          ) : null}
+          <header className="page-header">
+            <div
+              key={activeDefinition.key}
+              className="page-header--split"
+              data-tauri-drag-region={macOSDragRegion}
+            >
+              <div className="page-header__row" data-tauri-drag-region={macOSDragRegion}>
+                {/* Where focus goes when a closed dialog's opener is gone (M29). */}
+                <h1 tabIndex={-1} data-focus-fallback>
+                  {t(activeDefinition.labelKey)}
+                </h1>
+                <PendingChangesPill onOpen={openPending} />
+                <div className="mcp-header-toolbar-slot" ref={setToolbarHost} />
+              </div>
+              <p>{t(activeDefinition.descriptionKey)}</p>
+            </div>
+          </header>
+          <div className="page-header-divider" aria-hidden="true" />
+          <section ref={pageContentRef} className="page-content">
+            <HeaderToolbarProvider value={toolbarHost}>
+              <RouteErrorBoundary route={activeDefinition.key}>
+                <Suspense fallback={<RouteLoading />}>
+                  <RoutePage
+                    route={activeDefinition}
+                    onNavigate={navigate}
+                    onOpenPending={openPending}
+                    onOpenImport={openImport}
+                    importTarget={importTarget}
+                    installTarget={installTarget}
+                    onOpenInstall={openInstall}
+                    theme={theme}
+                    onThemeChange={setTheme}
+                  />
+                </Suspense>
+              </RouteErrorBoundary>
+            </HeaderToolbarProvider>
+          </section>
+          {/* Last in the panel so Tab reaches them after the page, not between
+              the sidebar and the page (M28b finding 19); drawn top right. */}
+          {isWindows ? <WindowsWindowControls /> : null}
+        </main>
+        <ApplyDrawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />
+        <FirstRunWelcome onOpenInstall={openInstall} onOpenPending={openPending} />
+      </div>
+    </NavigationProvider>
   );
 }
 

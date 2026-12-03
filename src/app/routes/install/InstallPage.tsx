@@ -2,32 +2,35 @@
 // Ported from DailenG/skilldock@181b52b src/app/routes/market.tsx (category switcher in the
 // header, install method tabs and their icons), src/features/install/components/RepoInstallPanel.tsx
 // (Git form) and LocalInstallPanel.tsx (manual install form). SPEC 13.7: Skill: Git | Local and
-// MCP: Manual form | Paste config; the marketplace and plugin tabs are hidden in v1. The data
+// MCP: URL, snippet or command (the Add server dialog, 1.2.0) | From Git or folder; the
+// marketplace and plugin tabs are hidden in v1. The data
 // layer is new: a local source is picked in the OS dialog (the path stays in the backend under a
 // token, SPEC 17), and a taken id installs as `<id>-2` only after confirmation
 // (SPEC 12.1). Browse (M45) searches the online catalogs and hands an entry
 // to the same reviews.
 
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { storeQueryKeys } from "@/app/apply/changeNotice";
 import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { HeaderToolbar } from "@/app/components/HeaderSlots";
 import { useNotifications } from "@/app/components/notifications";
+import type { ImportTarget } from "@/app/routes/import/model";
+import { useScopeUnmanaged } from "@/app/routes/import/UnmanagedSection";
 import { t, type MessageKey } from "@/i18n/en";
 import type { PickedSkillSource, SkillSourcePick } from "@/ipc/bindings";
 import { unwrap, useTransport } from "@/ipc/transport";
-import { AddIcon, PasteIcon } from "../mcp/icons";
-import { ServerEditDialog } from "../mcp/ServerEditDialog";
+import { AddServerDialog, type AddHandOff } from "../mcp/AddServerDialog";
+import { AddServerField } from "../mcp/AddServerEntry";
+import { PasteIcon } from "../mcp/icons";
 import { failureText } from "../skills/labels";
 import { BrowsePanel } from "./catalog/BrowsePanel";
-import { McpSourcePanel } from "./McpSourcePanel";
+import { McpSourcePanel, type McpSourcePrefill } from "./McpSourcePanel";
+import type { BrowseFilter, InstallCategory, InstallTarget, McpInstallTab } from "./target";
 import { useReviewInstall } from "./useReviewInstall";
 
-export type InstallCategory = "skill" | "mcp" | "browse";
+export type { InstallCategory } from "./target";
 export type InstallTab = "git" | "local";
-/** MCP: the form or paste box, or drafts from a Git repository or folder (M42). */
-export type McpInstallTab = "manual" | "source";
 
 const CATEGORIES: { key: InstallCategory; label: MessageKey }[] = [
   { key: "skill", label: "install.category.skill" },
@@ -41,7 +44,7 @@ const TABS: { key: InstallTab; label: MessageKey }[] = [
 ];
 
 const MCP_TABS: { key: McpInstallTab; label: MessageKey }[] = [
-  { key: "manual", label: "install.mcp.tab.manual" },
+  { key: "add", label: "install.mcp.tab.add" },
   { key: "source", label: "install.mcp.tab.source" },
 ];
 
@@ -71,8 +74,8 @@ function CategoryIcon({ category }: { category: InstallCategory }) {
 }
 
 function TabIcon({ tab }: { tab: InstallTab | McpInstallTab }) {
-  if (tab === "manual") {
-    return <AddIcon />;
+  if (tab === "add") {
+    return <PasteIcon />;
   }
   if (tab === "local") {
     return (
@@ -304,13 +307,21 @@ function LocalInstallPanel({ onView }: PanelProps) {
   );
 }
 
-function McpInstallPanel() {
+type McpInstallPanelProps = {
+  /** Where the Add server dialog hands off on this page: the Git or folder tab, Browse, Import. */
+  onHandOff: (handOff: AddHandOff) => void;
+};
+
+/** The URL, snippet or command field: Continue opens the Add server dialog with it. */
+function McpInstallPanel({ onHandOff }: McpInstallPanelProps) {
   const { commands } = useTransport();
-  const [dialog, setDialog] = useState<"form" | "paste" | null>(null);
+  const [text, setText] = useState<string | null>(null);
   const servers = useQuery({
     queryKey: storeQueryKeys.servers,
     queryFn: async () => unwrap(await commands.listServers()),
   });
+  const unmanaged = useScopeUnmanaged();
+  const takenIds = useMemo(() => (servers.data?.servers ?? []).map((row) => row.id), [servers.data]);
 
   return (
     <section className="panel-card market-panel">
@@ -318,29 +329,18 @@ function McpInstallPanel() {
         <h2>{t("install.mcp.title")}</h2>
         <p>{t("install.mcp.description")}</p>
       </div>
-      <div className="install-mcp-options">
-        <button className="install-card" type="button" onClick={() => setDialog("form")}>
-          <span className="install-card__title-row">
-            <AddIcon />
-            <strong>{t("install.mcp.form")}</strong>
-          </span>
-          <span className="install-card__lead">{t("install.mcp.formDescription")}</span>
-        </button>
-        <button className="install-card" type="button" onClick={() => setDialog("paste")}>
-          <span className="install-card__title-row">
-            <PasteIcon />
-            <strong>{t("install.mcp.paste")}</strong>
-          </span>
-          <span className="install-card__lead">{t("install.mcp.pasteDescription")}</span>
-        </button>
-      </div>
-      {dialog ? (
-        <ServerEditDialog
-          mode="create"
-          initialTab="form"
-          focusPaste={dialog === "paste"}
+      <AddServerField onContinue={setText} />
+      {text !== null ? (
+        <AddServerDialog
           clients={servers.data?.clients ?? []}
-          onClose={() => setDialog(null)}
+          takenIds={takenIds}
+          initialText={text}
+          importCount={unmanaged.data?.total}
+          onHandOff={(next) => {
+            setText(null);
+            onHandOff(next);
+          }}
+          onClose={() => setText(null)}
         />
       ) : null}
     </section>
@@ -348,18 +348,38 @@ function McpInstallPanel() {
 }
 
 export type InstallPageProps = {
-  /** Opens the Skills page after an install. */
+  /** Opens the Skills page after an install (outside the shell; inside, View reveals the skill). */
   onOpenSkills: () => void;
   /** Opens Settings (Browse links to Settings > Catalogs). */
   onOpenSettings?: () => void;
-  /** The category it opens on (the first-run welcome's Add a server and Browse catalogs); Skill by default. */
-  initialCategory?: InstallCategory;
+  /** Opens Import (the Add server dialog's "Import from your clients"). */
+  onOpenImport?: (target?: ImportTarget) => void;
+  /** Where it opens (the first-run welcome, the MCP page's Add server menu and dialog); Skill by default. */
+  target?: InstallTarget;
 };
 
-export function InstallPage({ onOpenSkills, onOpenSettings, initialCategory = "skill" }: InstallPageProps) {
-  const [category, setCategory] = useState<InstallCategory>(initialCategory);
+export function InstallPage({ onOpenSkills, onOpenSettings, onOpenImport, target }: InstallPageProps) {
+  const [category, setCategory] = useState<InstallCategory>(target?.category ?? "skill");
   const [tab, setTab] = useState<InstallTab>("git");
-  const [mcpTab, setMcpTab] = useState<McpInstallTab>("manual");
+  const [mcpTab, setMcpTab] = useState<McpInstallTab>(target?.mcpTab ?? "add");
+  const [source, setSource] = useState<McpSourcePrefill | undefined>(target?.source);
+  // A new hand-off restarts the source panel on its source.
+  const [sourceKey, setSourceKey] = useState(0);
+  const [browseFilter, setBrowseFilter] = useState<BrowseFilter>(target?.browseFilter ?? "all");
+
+  function handOff(next: AddHandOff) {
+    if (next.kind === "source") {
+      setCategory("mcp");
+      setMcpTab("source");
+      setSource(next.source.kind === "git" && !next.source.url ? undefined : next.source);
+      setSourceKey((key) => key + 1);
+    } else if (next.kind === "browse") {
+      setBrowseFilter("server");
+      setCategory("browse");
+    } else {
+      onOpenImport?.(next.target);
+    }
+  }
   const tabs = category === "skill" ? TABS : MCP_TABS;
   const selectedTab = category === "skill" ? tab : mcpTab;
 
@@ -391,7 +411,12 @@ export function InstallPage({ onOpenSkills, onOpenSettings, initialCategory = "s
       </HeaderToolbar>
       <section className="market-shell">
         {category === "browse" ? (
-          <BrowsePanel onOpenSkills={onOpenSkills} onOpenSettings={onOpenSettings} />
+          <BrowsePanel
+            onOpenSkills={onOpenSkills}
+            onOpenSettings={onOpenSettings}
+            filter={browseFilter}
+            onFilterChange={setBrowseFilter}
+          />
         ) : (
           <>
             <div className="market-tab-row" role="tablist" aria-label={t("install.tabs.aria")}>
@@ -404,9 +429,15 @@ export function InstallPage({ onOpenSkills, onOpenSettings, initialCategory = "s
                     type="button"
                     role="tab"
                     aria-selected={selected}
-                    onClick={() =>
-                      category === "skill" ? setTab(entry.key as InstallTab) : setMcpTab(entry.key as McpInstallTab)
-                    }
+                    onClick={() => {
+                      if (category === "skill") {
+                        setTab(entry.key as InstallTab);
+                      } else {
+                        // A tab the user picks starts empty: a hand-off's source is not run again.
+                        setSource(undefined);
+                        setMcpTab(entry.key as McpInstallTab);
+                      }
+                    }}
                   >
                     <span className="market-tab__icon">
                       <TabIcon tab={entry.key} />
@@ -422,10 +453,10 @@ export function InstallPage({ onOpenSkills, onOpenSettings, initialCategory = "s
               ) : (
                 <LocalInstallPanel onView={onOpenSkills} />
               )
-            ) : mcpTab === "manual" ? (
-              <McpInstallPanel />
+            ) : mcpTab === "add" ? (
+              <McpInstallPanel onHandOff={handOff} />
             ) : (
-              <McpSourcePanel />
+              <McpSourcePanel key={sourceKey} initial={source} />
             )}
           </>
         )}

@@ -1,18 +1,17 @@
 // Portions derived from SkillDock (https://github.com/DailenG/skilldock), MIT, Copyright (c) 2026 wanghuan
 // Dialog shell, header, footer and the client checkbox grid ported from McpEditDialog in
-// DailenG/skilldock@181b52b src/app/routes/mcp.tsx; the Form | TOML | Preview tabs, the
-// reference picker and paste conversion (SPEC 13.2) are new.
+// DailenG/skilldock@181b52b src/app/routes/mcp.tsx; the Form | TOML | Preview tabs and the
+// reference picker (SPEC 13.2) are new. New servers are added in `AddServerDialog` (1.2.0); this
+// dialog edits a saved one, and its form pieces are shared with the add and source reviews.
 
 import { useQuery } from "@tanstack/react-query";
 import {
   lazy,
   Suspense,
-  useEffect,
   useId,
-  useRef,
   useState,
-  type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from "react";
 import { useChangeNotice } from "@/app/apply/changeNotice";
 import { orderByRecommended } from "@/app/clients";
@@ -25,9 +24,6 @@ import {
   BIN_NAME,
   type ClientChoice,
   type ClientInfo,
-  type ConvertedServer,
-  type PastedSecret,
-  type PastedSecretChoice,
   type DeliveryKind,
   type IpcError,
   type KeyValue,
@@ -35,8 +31,15 @@ import {
   type TransportKind,
 } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
-import { DEFAULT_SECRET_ANSWER, secretProblem, secretTarget, type SecretAnswer } from "@/app/routes/import/model";
-import { SECRET_DESTINATIONS, SecretChooser } from "@/app/routes/import/SecretChooser";
+import {
+  ErrorSummary,
+  FieldError,
+  failureWithDetail,
+  invalidProps,
+  useFieldErrors,
+  type FieldErrors,
+} from "./fieldErrors";
+import { isServerId } from "./serverId";
 
 // CodeMirror is most of the bundle and only this tab needs it: load it on first use.
 const TomlEditor = lazy(() => import("./TomlEditor").then((module) => ({ default: module.TomlEditor })));
@@ -44,14 +47,11 @@ const TomlEditor = lazy(() => import("./TomlEditor").then((module) => ({ default
 export type EditTab = "form" | "toml" | "preview";
 
 export type ServerEditDialogProps = {
-  /** Edit mode loads `serverId` with `getServer`. */
-  mode: "create" | "edit";
-  serverId?: string;
+  /** The saved server, loaded with `getServer`. */
+  serverId: string;
   /** Clients the server can be enabled for (`ServerList.clients`). */
   clients: readonly ClientInfo[];
   initialTab?: EditTab;
-  /** Create mode: focus the paste box first ("Paste config"). */
-  focusPaste?: boolean;
   onClose: () => void;
 };
 
@@ -61,7 +61,7 @@ const TABS: { id: EditTab; label: MessageKey }[] = [
   { id: "preview", label: "mcp.dialog.tab.preview" },
 ];
 
-const TRANSPORT_OPTIONS: AppSelectOption<TransportKind>[] = [
+export const TRANSPORT_OPTIONS: AppSelectOption<TransportKind>[] = [
   { value: "stdio", label: t("mcp.dialog.transport.stdio") },
   { value: "http", label: t("mcp.dialog.transport.http") },
   { value: "sse", label: t("mcp.dialog.transport.sse") },
@@ -80,21 +80,20 @@ const DELIVERY_OPTIONS: AppSelectOption<DeliveryChoice>[] = [
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-function emptyDraft(): ServerDraft {
+/** An empty server of `transport` enabled for `clients` (the Add dialog's "Local command"). */
+export function emptyDraft(transport: TransportKind = "stdio", clients: string[] = []): ServerDraft {
   return {
     id: "",
     displayName: null,
     description: null,
-    transport: "stdio",
+    transport,
     command: null,
     args: [],
     url: null,
     cwd: null,
     env: [],
     headers: [],
-    // No client until the user picks one, as `surject server add` without
-    // `--client`: a new server never reaches a client file by default.
-    clients: { allDetected: false, clients: [] },
+    clients: { allDetected: false, clients },
     delivery: null,
     toolsAllow: [],
     toolsDeny: [],
@@ -131,6 +130,75 @@ export function normalizeDraft(draft: ServerDraft): ServerDraft {
   };
 }
 
+/** The fields the server form checks, in form order. */
+export type ServerField = "id" | "command" | "url" | "clients";
+export const SERVER_FIELDS: readonly ServerField[] = ["id", "command", "url", "clients"];
+
+export function serverFieldLabels(): Record<ServerField, string> {
+  return {
+    id: t("mcp.dialog.id"),
+    command: t("mcp.dialog.command"),
+    url: t("mcp.dialog.url"),
+    clients: t("mcp.dialog.clients"),
+  };
+}
+
+const REMOTE_URL = /^https?:\/\/\S+$/i;
+
+/**
+ * What the dialog checks before the backend does (UX review finding 2): the ID rule, a command for a local
+ * server, an http(s) address for a remote one. `taken` ids are the store's (the Add dialog's duplicate check).
+ */
+export function checkDraft(draft: ServerDraft, taken: readonly string[] = []): FieldErrors<ServerField> {
+  const saved = normalizeDraft(draft);
+  const errors: FieldErrors<ServerField> = {};
+  if (!saved.id) {
+    errors.id = t("mcp.dialog.error.idMissing");
+  } else if (!isServerId(saved.id)) {
+    errors.id = t("mcp.dialog.error.idRule");
+  } else if (taken.includes(saved.id)) {
+    errors.id = t("mcp.dialog.error.idTaken");
+  }
+  if (saved.transport === "stdio" && !saved.command) {
+    errors.command = t("mcp.dialog.error.commandMissing");
+  }
+  if (saved.transport !== "stdio") {
+    if (!saved.url) {
+      errors.url = t("mcp.dialog.error.urlMissing");
+    } else if (!REMOTE_URL.test(saved.url)) {
+      errors.url = t("mcp.dialog.error.urlScheme");
+    }
+  }
+  return errors;
+}
+
+/**
+ * A save failure at the field it is about (by code, and for a value by the field the backend's detail
+ * names), with the backend's detail; anything else is the footer's.
+ */
+export function placeFailure(error: unknown): { field: ServerField | null; message: string } {
+  const message = failureWithDetail(error);
+  if (!(error instanceof IpcFailure)) {
+    return { field: null, message };
+  }
+  if (error.code === "invalid_id") {
+    return { field: "id", message };
+  }
+  if (error.code === "already_exists") {
+    return { field: "id", message: t("mcp.dialog.error.idTaken") };
+  }
+  if (error.code === "invalid_value" || error.code === "missing_field") {
+    const detail = error.message.toLowerCase();
+    if (/\burl\b/.test(detail)) {
+      return { field: "url", message };
+    }
+    if (/\bcommand\b/.test(detail)) {
+      return { field: "command", message };
+    }
+  }
+  return { field: null, message };
+}
+
 function failureText(error: unknown): string {
   return error instanceof IpcFailure ? errorMessage(error.code) : t("app.error.unknown");
 }
@@ -141,25 +209,22 @@ function clientName(clients: readonly ClientInfo[], id: string): string {
 
 /** Server editor (SPEC 13.2): Form, TOML and Preview tabs. */
 export function ServerEditDialog(props: ServerEditDialogProps) {
-  const { mode, serverId, onClose } = props;
+  const { serverId, onClose } = props;
   const { commands } = useTransport();
   const detail = useQuery({
     queryKey: ["get_server", serverId],
-    queryFn: async () => unwrap(await commands.getServer(serverId ?? "")),
-    enabled: mode === "edit" && Boolean(serverId),
+    queryFn: async () => unwrap(await commands.getServer(serverId)),
     gcTime: 0,
   });
 
-  const title = mode === "edit" ? t("mcp.dialog.editTitle") : t("mcp.dialog.createTitle");
+  const title = t("mcp.dialog.editTitle");
 
   let body;
-  if (mode === "create") {
-    body = <ServerEditor {...props} initialDraft={emptyDraft()} initialToml={null} />;
-  } else if (detail.data) {
+  if (detail.data) {
     body = (
       <ServerEditor
         {...props}
-        initialDraft={detail.data.draft ?? { ...emptyDraft(), id: serverId ?? "" }}
+        initialDraft={detail.data.draft ?? { ...emptyDraft(), id: serverId }}
         initialToml={detail.data.toml}
         invalid={detail.data.invalid}
         initialTab={detail.data.draft ? props.initialTab : "toml"}
@@ -199,8 +264,8 @@ export function ServerEditDialog(props: ServerEditDialogProps) {
 
 type ServerEditorProps = ServerEditDialogProps & {
   initialDraft: ServerDraft;
-  /** The server file; null in create mode. */
-  initialToml: string | null;
+  /** The server file. */
+  initialToml: string;
   /** The file does not load: only the TOML tab can fix it. */
   invalid?: IpcError | null;
 };
@@ -209,12 +274,12 @@ type ServerEditorProps = ServerEditDialogProps & {
 type Edited = "form" | "toml" | null;
 
 function ServerEditor(props: ServerEditorProps) {
-  const { clients, focusPaste = false, initialDraft, initialToml, invalid, mode, onClose, serverId } = props;
+  const { clients, initialDraft, initialToml, invalid, onClose, serverId } = props;
   const { commands } = useTransport();
   const changeNotice = useChangeNotice();
   const [tab, setTab] = useState<EditTab>(props.initialTab ?? "form");
   const [draft, setDraft] = useState(initialDraft);
-  const [tomlText, setTomlText] = useState(initialToml ?? "");
+  const [tomlText, setTomlText] = useState(initialToml);
   // Form edits are written into the TOML text when the TOML tab opens;
   // TOML edits are read into the Form when it is left (a text that does
   // not parse keeps the TOML tab open). Save then always has every edit.
@@ -222,30 +287,11 @@ function ServerEditor(props: ServerEditorProps) {
   const [isSwitching, setIsSwitching] = useState(false);
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-  // The secrets of a pasted snippet (#45): their values stay in the backend under the token.
-  const [pasted, setPasted] = useState<PastedState | null>(null);
-  // The paste whose values the backend keeps: dropped when another paste replaces it or the dialog closes.
-  const pasteToken = useRef<string | null>(null);
-  useEffect(
-    () => () => {
-      if (pasteToken.current) {
-        void commands.discardPaste(pasteToken.current);
-      }
-    },
-    [commands],
-  );
+  const base = useId();
+  const { errors, report, clear } = useFieldErrors(base, SERVER_FIELDS);
 
-  function trackPaste(token: string | null) {
-    const previous = pasteToken.current;
-    if (previous && previous !== token) {
-      void commands.discardPaste(previous);
-    }
-    pasteToken.current = token;
-  }
-
-  const panelId = useId();
+  const panelId = `${base}-tabs`;
   const savesToml = tab === "toml";
-  const canSave = !(savesToml && initialToml === null);
 
   function editDraft(update: (current: ServerDraft) => ServerDraft) {
     setDraft(update);
@@ -264,14 +310,12 @@ function ServerEditor(props: ServerEditorProps) {
     setError("");
     setIsSwitching(true);
     try {
-      if (initialToml !== null && serverId) {
-        if (next === "toml" && edited === "form") {
-          setTomlText(unwrap(await commands.serverDraftToToml(normalizeDraft(draft), tomlText)));
-          setEdited(null);
-        } else if (tab === "toml" && edited === "toml") {
-          setDraft(unwrap(await commands.serverTomlToDraft(serverId, tomlText)));
-          setEdited(null);
-        }
+      if (next === "toml" && edited === "form") {
+        setTomlText(unwrap(await commands.serverDraftToToml(normalizeDraft(draft), tomlText)));
+        setEdited(null);
+      } else if (tab === "toml" && edited === "toml") {
+        setDraft(unwrap(await commands.serverTomlToDraft(serverId, tomlText)));
+        setEdited(null);
       }
       setTab(next);
     } catch (failure) {
@@ -283,28 +327,33 @@ function ServerEditor(props: ServerEditorProps) {
 
   async function handleSave() {
     setError("");
+    if (!savesToml) {
+      if (tab !== "form") {
+        setTab("form");
+      }
+      if (!report(checkDraft(draft))) {
+        return;
+      }
+    }
     setIsSaving(true);
     try {
-      if (savesToml && serverId) {
+      if (savesToml) {
         const result = unwrap(await commands.saveServerToml(serverId, tomlText));
         changeNotice(result, t("mcp.saved", { name: serverId }));
       } else {
         const saved = normalizeDraft(draft);
-        const create = mode === "create";
-        const result = unwrap(
-          await (pasted?.token
-            ? commands.savePastedServer(saved, create, {
-                token: pasted.token,
-                server: pasted.server,
-                choices: pastedChoices(pasted),
-              })
-            : commands.saveServer(saved, create)),
-        );
+        const result = unwrap(await commands.saveServer(saved, false));
         changeNotice(result, t("mcp.saved", { name: saved.displayName ?? saved.id }));
       }
       onClose();
     } catch (failure) {
-      setError(failureText(failure));
+      const placed = savesToml ? { field: null, message: failureWithDetail(failure) } : placeFailure(failure);
+      if (placed.field) {
+        setTab("form");
+        report({ [placed.field]: placed.message });
+      } else {
+        setError(placed.message);
+      }
       setIsSaving(false);
     }
   }
@@ -332,40 +381,35 @@ function ServerEditor(props: ServerEditorProps) {
         <div id={`${panelId}-panel`} role="tabpanel" aria-labelledby={`${panelId}-${tab}`} className="mcp-edit-panel">
           {tab === "form" ? (
             <ServerForm
+              base={base}
               clients={clients}
               draft={draft}
-              mode={mode}
-              focusPaste={focusPaste}
+              mode="edit"
+              errors={errors}
               onChange={editDraft}
-              pasted={pasted}
-              onPasted={setPasted}
-              onPasteToken={trackPaste}
+              onFieldEdited={clear}
             />
           ) : null}
           {tab === "toml" ? (
-            initialToml === null ? (
-              <p className="mcp-edit-dialog__note">{t("mcp.dialog.toml.createNote")}</p>
-            ) : (
-              <div className="mcp-form-field">
-                {invalid ? (
-                  <div className="dialog-error" role="alert">
-                    {errorMessage(invalid.code)}
-                  </div>
-                ) : null}
-                <span>{t("mcp.dialog.toml.label")}</span>
-                {/* The empty host keeps the editor's box while CodeMirror loads, so nothing flashes. */}
-                <Suspense fallback={<div className="mcp-toml-editor" />}>
-                  <TomlEditor value={tomlText} onChange={editToml} ariaLabel={t("mcp.dialog.toml.label")} />
-                </Suspense>
-                <p className="mcp-form-hint">{t("mcp.dialog.toml.hint")}</p>
-              </div>
-            )
+            <div className="mcp-form-field">
+              {invalid ? (
+                <div className="dialog-error" role="alert">
+                  {errorMessage(invalid.code)}
+                </div>
+              ) : null}
+              <span>{t("mcp.dialog.toml.label")}</span>
+              {/* The empty host keeps the editor's box while CodeMirror loads, so nothing flashes. */}
+              <Suspense fallback={<div className="mcp-toml-editor" />}>
+                <TomlEditor value={tomlText} onChange={editToml} ariaLabel={t("mcp.dialog.toml.label")} />
+              </Suspense>
+              <p className="mcp-form-hint">{t("mcp.dialog.toml.hint")}</p>
+            </div>
           ) : null}
           {tab === "preview" ? <PreviewPanel clients={clients} draft={normalizeDraft(draft)} /> : null}
         </div>
-        {error ? <div className="dialog-error" role="alert">{error}</div> : null}
       </div>
       <div className="mcp-edit-dialog__footer">
+        <ErrorSummary base={base} errors={savesToml ? {} : errors} labels={serverFieldLabels()} general={error} />
         <button className="secondary-button secondary-button--compact" type="button" onClick={onClose}>
           {t("mcp.dialog.cancel")}
         </button>
@@ -373,7 +417,7 @@ function ServerEditor(props: ServerEditorProps) {
           className="primary-button primary-button--compact"
           type="button"
           onClick={() => void handleSave()}
-          disabled={isSaving || isSwitching || !canSave || (!savesToml && pasteProblems(pasted))}
+          disabled={isSaving || isSwitching}
         >
           {isSaving ? t("mcp.dialog.saving") : t("mcp.dialog.save")}
         </button>
@@ -383,57 +427,47 @@ function ServerEditor(props: ServerEditorProps) {
 }
 
 export type ServerFormProps = {
+  /** The `useId` the field ids and messages hang off. */
+  base: string;
   clients: readonly ClientInfo[];
   draft: ServerDraft;
-  /** `draft`: a proposed server under review (M42): the id is editable, no paste box. */
-  mode: "create" | "edit" | "draft";
-  focusPaste: boolean;
+  /** `draft`: a proposed server under review (M42): the id is editable. */
+  mode: "edit" | "draft";
+  errors?: FieldErrors<ServerField>;
   onChange: (update: (draft: ServerDraft) => ServerDraft) => void;
-  /** Create mode: the secrets of the pasted server the form was filled from (#45). */
-  pasted?: PastedState | null;
-  onPasted?: (next: PastedState | null) => void;
-  /** Create mode: each conversion's token, so the dialog can drop the values it no longer needs. */
-  onPasteToken?: (token: string | null) => void;
+  /** A checked field was edited: its message goes away. */
+  onFieldEdited?: (field: ServerField) => void;
 };
 
-export function ServerForm({ clients, draft, mode, focusPaste, onChange, pasted, onPasted, onPasteToken }: ServerFormProps) {
+/** Whether any field behind More options holds a value (it then starts open). */
+function hasAdvanced(draft: ServerDraft): boolean {
+  return Boolean(
+    optional(draft.description) || optional(draft.cwd) || draft.delivery || draft.toolsAllow.length || draft.toolsDeny.length,
+  );
+}
+
+export function ServerForm({ base, clients, draft, mode, errors = {}, onChange, onFieldEdited }: ServerFormProps) {
   const { commands } = useTransport();
   const aliases = useQuery({
     queryKey: ["list_secret_aliases"],
     queryFn: async () => unwrap(await commands.listSecretAliases()),
   });
   const stdio = draft.transport === "stdio";
+  const idHint = `${base}-id-hint`;
 
   function set<K extends keyof ServerDraft>(key: K, value: ServerDraft[K]) {
     onChange((current) => ({ ...current, [key]: value }));
+    if (key === "id" || key === "command" || key === "url") {
+      onFieldEdited?.(key as ServerField);
+    }
   }
 
   return (
     <div className="mcp-form">
-      {mode === "create" ? (
-        <PasteBox
-          clients={clients}
-          autoFocus={focusPaste}
-          onApply={(converted, position) => {
-            const filled = converted.draft;
-            if (filled) {
-              onChange((current) => ({ ...filled, clients: current.clients }));
-              onPasted?.(pastedStateOf(converted, position));
-            }
-          }}
-          onConverted={(token) => onPasteToken?.(token)}
-        />
-      ) : null}
-      {mode === "create" && pasted && onPasted ? (
-        <PastedSecretsPanel
-          pasted={pasted}
-          onChange={onPasted}
-          onRename={(field, occurrence, to) => onChange((current) => renameAlias(current, field, occurrence, to))}
-        />
-      ) : null}
-      <label className="mcp-form-field">
-        <span>{t("mcp.dialog.id")}</span>
+      <div className="mcp-form-field">
+        <label htmlFor={`${base}-id`}>{t("mcp.dialog.id")}</label>
         <input
+          {...invalidProps(base, "id", errors.id, mode === "draft" ? idHint : undefined)}
           value={draft.id}
           readOnly={mode === "edit"}
           disabled={mode === "edit"}
@@ -441,14 +475,12 @@ export function ServerForm({ clients, draft, mode, focusPaste, onChange, pasted,
           autoComplete="off"
           onChange={(event) => set("id", event.target.value)}
         />
-      </label>
+        {mode === "draft" ? <p id={idHint} className="mcp-form-hint">{t("mcp.dialog.idRule")}</p> : null}
+        <FieldError base={base} field="id" message={errors.id} />
+      </div>
       <label className="mcp-form-field">
         <span>{t("mcp.dialog.displayName")}</span>
         <input value={draft.displayName ?? ""} onChange={(event) => set("displayName", event.target.value)} />
-      </label>
-      <label className="mcp-form-field">
-        <span>{t("mcp.dialog.description")}</span>
-        <input value={draft.description ?? ""} onChange={(event) => set("description", event.target.value)} />
       </label>
       <div className="mcp-form-field">
         <span>{t("mcp.dialog.transport")}</span>
@@ -461,41 +493,16 @@ export function ServerForm({ clients, draft, mode, focusPaste, onChange, pasted,
       </div>
       {stdio ? (
         <>
-          <label className="mcp-form-field">
-            <span>{t("mcp.dialog.command")}</span>
-            <input
-              value={draft.command ?? ""}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(event) => set("command", event.target.value)}
-            />
-          </label>
+          <CommandField base={base} value={draft.command ?? ""} error={errors.command} onChange={(value) => set("command", value)} />
           <ChipInput
             label={t("mcp.dialog.args")}
             placeholder={t("mcp.dialog.argsPlaceholder")}
             values={draft.args}
             onChange={(values) => set("args", values)}
           />
-          <label className="mcp-form-field">
-            <span>{t("mcp.dialog.cwd")}</span>
-            <input
-              value={draft.cwd ?? ""}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(event) => set("cwd", event.target.value)}
-            />
-          </label>
         </>
       ) : (
-        <label className="mcp-form-field">
-          <span>{t("mcp.dialog.url")}</span>
-          <input
-            value={draft.url ?? ""}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => set("url", event.target.value)}
-          />
-        </label>
+        <UrlField base={base} value={draft.url ?? ""} error={errors.url} onChange={(value) => set("url", value)} />
       )}
       <KeyValueEditor
         kind={stdio ? "env" : "headers"}
@@ -504,6 +511,96 @@ export function ServerForm({ clients, draft, mode, focusPaste, onChange, pasted,
         onChange={(rows) => set(stdio ? "env" : "headers", rows)}
       />
       <ClientGrid clients={clients} choice={draft.clients} onChange={(choice) => set("clients", choice)} />
+      <MoreOptions initiallyOpen={hasAdvanced(draft)}>
+        <ServerAdvancedFields draft={draft} onChange={onChange} />
+      </MoreOptions>
+    </div>
+  );
+}
+
+/** The command of a local server, with its message. */
+export function CommandField({ base, value, error, onChange }: { base: string; value: string; error?: string; onChange: (value: string) => void }) {
+  return (
+    <div className="mcp-form-field">
+      <label htmlFor={`${base}-command`}>{t("mcp.dialog.command")}</label>
+      <input
+        {...invalidProps(base, "command", error)}
+        value={value}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <FieldError base={base} field="command" message={error} />
+    </div>
+  );
+}
+
+/** The address of a remote server, with its message. */
+export function UrlField({ base, value, error, onChange }: { base: string; value: string; error?: string; onChange: (value: string) => void }) {
+  return (
+    <div className="mcp-form-field">
+      <label htmlFor={`${base}-url`}>{t("mcp.dialog.url")}</label>
+      <input
+        {...invalidProps(base, "url", error)}
+        type="url"
+        value={value}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <FieldError base={base} field="url" message={error} />
+    </div>
+  );
+}
+
+/** "More options": the fields most servers never need, collapsed (UX review finding 4). */
+export function MoreOptions({ initiallyOpen = false, summary, children }: { initiallyOpen?: boolean; summary?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const regionId = useId();
+  return (
+    <div className={`more-options${open ? " is-open" : ""}`}>
+      <button
+        className="more-options__toggle"
+        type="button"
+        aria-expanded={open}
+        aria-controls={regionId}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="more-options__chevron" aria-hidden="true">{open ? "⌄" : "›"}</span>
+        <span>{t("mcp.dialog.moreOptions")}</span>
+        {summary && !open ? <span className="more-options__summary">{summary}</span> : null}
+      </button>
+      {open ? (
+        <div id={regionId} className="more-options__body mcp-form">
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Description, working directory, secret delivery and the tool filters. */
+export function ServerAdvancedFields({ draft, onChange }: { draft: ServerDraft; onChange: (update: (draft: ServerDraft) => ServerDraft) => void }) {
+  function set<K extends keyof ServerDraft>(key: K, value: ServerDraft[K]) {
+    onChange((current) => ({ ...current, [key]: value }));
+  }
+  return (
+    <>
+      <label className="mcp-form-field">
+        <span>{t("mcp.dialog.description")}</span>
+        <input value={draft.description ?? ""} onChange={(event) => set("description", event.target.value)} />
+      </label>
+      {draft.transport === "stdio" ? (
+        <label className="mcp-form-field">
+          <span>{t("mcp.dialog.cwd")}</span>
+          <input
+            value={draft.cwd ?? ""}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => set("cwd", event.target.value)}
+          />
+        </label>
+      ) : null}
       <div className="mcp-form-field">
         <span>{t("mcp.dialog.delivery")}</span>
         <AppSelect
@@ -525,7 +622,7 @@ export function ServerForm({ clients, draft, mode, focusPaste, onChange, pasted,
         values={draft.toolsDeny}
         onChange={(values) => set("toolsDeny", values)}
       />
-    </div>
+    </>
   );
 }
 
@@ -748,39 +845,51 @@ export type ClientGridProps = {
   clients: readonly ClientInfo[];
   choice: ClientChoice;
   onChange: (choice: ClientChoice) => void;
+  /** Warn when no client is picked (a new server). */
+  warnEmpty?: boolean;
+  /** The id of the grid's group, for Go to field. */
+  id?: string;
 };
 
-/** The client checkbox grid with "All detected clients". */
-export function ClientGrid({ clients, choice, onChange }: ClientGridProps) {
+/**
+ * The client checkbox grid with "All detected clients" (UX review finding 5): the clients installed here
+ * first; the rest (not installed, or without an MCP config here) behind "Show N more", unless one of them
+ * is picked. No pick at all says so.
+ */
+export function ClientGrid({ clients, choice, onChange, warnEmpty = false, id }: ClientGridProps) {
   const { allDetected, clients: chosen } = choice;
   const baseId = useId();
+  const [showAll, setShowAll] = useState(false);
+  const ordered = orderByRecommended(clients, (client) => client.id);
+  const ready = (client: ClientInfo) => client.detected && client.supported;
+  const shown = ordered.filter((client) => ready(client) || (!allDetected && chosen.includes(client.id)));
+  const rest = ordered.filter((client) => !shown.includes(client));
+  const visible = showAll ? [...shown, ...rest] : shown;
+  const none = !allDetected && chosen.length === 0;
 
   function setAllDetected(checked: boolean) {
     onChange(
       checked
         ? { allDetected: true, clients: [] }
-        : {
-            allDetected: false,
-            clients: clients.filter((client) => client.detected && client.supported).map((client) => client.id),
-          },
+        : { allDetected: false, clients: clients.filter(ready).map((client) => client.id) },
     );
   }
 
-  function setClient(id: string, checked: boolean) {
-    const rest = chosen.filter((item) => item !== id);
-    onChange({ allDetected: false, clients: checked ? [...rest, id] : rest });
+  function setClient(clientId: string, checked: boolean) {
+    const others = chosen.filter((item) => item !== clientId);
+    onChange({ allDetected: false, clients: checked ? [...others, clientId] : others });
   }
 
   return (
-    <div className="mcp-form-field">
-      <span>{t("mcp.dialog.clients")}</span>
+    <div className="mcp-form-field" role="group" aria-labelledby={`${baseId}-label`} id={id} tabIndex={id ? -1 : undefined}>
+      <span id={`${baseId}-label`}>{t("mcp.dialog.clients")}</span>
       <label className={`mcp-form-app mcp-form-app--all${allDetected ? " is-selected" : ""}`}>
         <input type="checkbox" checked={allDetected} onChange={(event) => setAllDetected(event.target.checked)} />
         <span>{t("mcp.dialog.allDetected")}</span>
       </label>
       <div className="mcp-form-apps">
-        {orderByRecommended(clients, (client) => client.id).map((client) => {
-          const checked = allDetected ? client.detected && client.supported : chosen.includes(client.id);
+        {visible.map((client) => {
+          const checked = allDetected ? ready(client) : chosen.includes(client.id);
           const disabled = allDetected || !client.supported || (!client.detected && !checked);
           const label = !client.supported
             ? t("mcp.dialog.clientUnsupported", { name: client.name })
@@ -805,321 +914,21 @@ export function ClientGrid({ clients, choice, onChange }: ClientGridProps) {
           );
         })}
       </div>
-    </div>
-  );
-}
-
-type PasteBoxProps = {
-  clients: readonly ClientInfo[];
-  autoFocus: boolean;
-  /** A usable result (`position` in the answer): its draft fills the form; its secrets go to the chooser. */
-  onApply: (result: ConvertedServer, position: number) => void;
-  /** A conversion's token (or none): the values of an earlier paste can be dropped. */
-  onConverted: (token: string | null) => void;
-};
-
-/** Paste-anything (SPEC 13.2): converts any client's snippet to a draft. */
-function PasteBox({ clients, autoFocus, onApply, onConverted }: PasteBoxProps) {
-  const { commands } = useTransport();
-  const [text, setText] = useState("");
-  const [results, setResults] = useState<ConvertedServer[] | null>(null);
-  const [filled, setFilled] = useState<ConvertedServer | null>(null);
-  const [error, setError] = useState("");
-  const [isConverting, setIsConverting] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    if (autoFocus) {
-      textareaRef.current?.focus();
-    }
-  }, [autoFocus]);
-
-  function apply(result: ConvertedServer, position: number) {
-    if (result.draft) {
-      onApply(result, position);
-      setFilled(result);
-    }
-  }
-
-  async function convert(snippet: string) {
-    if (!snippet.trim()) {
-      return;
-    }
-    setError("");
-    setFilled(null);
-    setIsConverting(true);
-    try {
-      const converted = unwrap(await commands.convertSnippet(snippet));
-      setResults(converted);
-      // Every server of the snippet shares one token; the previous paste's values can go.
-      onConverted(converted.find((result) => result.token !== null)?.token ?? null);
-      const only = converted.length === 1 ? converted[0] : undefined;
-      if (only && only.draft && !only.problem) {
-        apply(only, 0);
-      }
-    } catch (failure) {
-      setResults(null);
-      setError(failureText(failure));
-    } finally {
-      setIsConverting(false);
-    }
-  }
-
-  function handlePaste(event: ReactClipboardEvent<HTMLTextAreaElement>) {
-    const pasted = event.clipboardData.getData("text/plain");
-    const target = event.currentTarget;
-    const next = `${text.slice(0, target.selectionStart)}${pasted}${text.slice(target.selectionEnd)}`;
-    void convert(next);
-  }
-
-  const pickable = (results ?? []).length > 1;
-
-  return (
-    <div className="mcp-form-field mcp-paste-box">
-      <span>{t("mcp.dialog.paste.label")}</span>
-      <textarea
-        ref={textareaRef}
-        className="mcp-json-editor mcp-paste-box__input"
-        aria-label={t("mcp.dialog.paste.label")}
-        placeholder={t("mcp.dialog.paste.placeholder")}
-        value={text}
-        spellCheck={false}
-        onChange={(event) => setText(event.target.value)}
-        onPaste={handlePaste}
-      />
-      <div className="mcp-paste-box__actions">
-        <span className="mcp-form-hint">{t("mcp.dialog.paste.hint")}</span>
-        <button
-          className="secondary-button secondary-button--compact"
-          type="button"
-          onClick={() => void convert(text)}
-          disabled={isConverting || !text.trim()}
-        >
-          {isConverting ? t("mcp.dialog.paste.converting") : t("mcp.dialog.paste.convert")}
+      {rest.length > 0 ? (
+        <button className="link-button mcp-form-apps__more" type="button" aria-expanded={showAll} onClick={() => setShowAll((current) => !current)}>
+          {showAll ? t("mcp.dialog.clientsFewer") : t("mcp.dialog.clientsMore", { count: rest.length })}
         </button>
-      </div>
-      {error ? <div className="dialog-error" role="alert">{error}</div> : null}
-      {results && results.length === 0 ? <p className="mcp-form-hint">{t("mcp.dialog.paste.none")}</p> : null}
-      {filled ? (
-        <p className="mcp-paste-box__filled" role="status">
-          {t("mcp.dialog.paste.filled", { name: filled.name, client: clientName(clients, filled.sourceClient) })}
+      ) : null}
+      {warnEmpty && none ? (
+        <p className="dialog-warning mcp-form-apps__none" role="note">
+          {t("mcp.dialog.clientsNone")}
         </p>
       ) : null}
-      {results && (pickable || results.some((result) => result.problem || !result.draft)) ? (
-        <ul className="mcp-paste-results" aria-label={t("mcp.dialog.paste.results")}>
-          {pickable ? <li className="mcp-form-hint">{t("mcp.dialog.paste.pick")}</li> : null}
-          {results.map((result, index) => {
-            const usable = result.draft && !result.problem;
-            return (
-              <li key={`${index}-${result.name}`} className={`mcp-paste-result${usable ? "" : " is-problem"}`}>
-                <span className="mcp-paste-result__name">{result.name}</span>
-                <span className="mcp-paste-result__source">
-                  {t("mcp.dialog.paste.from", { client: clientName(clients, result.sourceClient) })}
-                </span>
-                {result.problem ? (
-                  <span className="mcp-paste-result__problem">{errorMessage(result.problem.code)}</span>
-                ) : null}
-                {usable && pickable ? (
-                  <button
-                    className="secondary-button secondary-button--compact"
-                    type="button"
-                    aria-label={t("mcp.dialog.paste.useAria", { name: result.name })}
-                    onClick={() => apply(result, index)}
-                  >
-                    {t("mcp.dialog.paste.use")}
-                  </button>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
     </div>
   );
 }
 
-/** The secrets of the pasted server the form was filled from (#45), one per `ConvertedServer.secrets`. */
-export type PastedState = {
-  name: string;
-  /** Holds the values that are not placeholders in the backend; `null` when there are none. */
-  token: string | null;
-  /** The server's position in the `convertSnippet` answer: the token holds the whole snippet's values. */
-  server: number;
-  secrets: PastedSecret[];
-  /** The alias each one has in the draft, as edited. */
-  aliases: string[];
-  answers: SecretAnswer[];
-};
-
-const PASTE_SECRET_CHOICES: AppSelectOption<SecretAnswer["choice"]>[] = [
-  ...SECRET_DESTINATIONS,
-  { value: "skip", label: t("mcp.dialog.paste.secret.later") },
-];
-
-/** A secret alias (`model::ids`): 1 to 64 letters, digits and `_`, not starting with a digit. */
-const SECRET_ALIAS = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
-
-function pastedStateOf(result: ConvertedServer, server: number): PastedState | null {
-  if (result.secrets.length === 0) {
-    return null;
-  }
-  return {
-    name: result.name,
-    token: result.token,
-    server,
-    secrets: result.secrets,
-    aliases: result.secrets.map((secret) => secret.alias),
-    answers: result.secrets.map(() => DEFAULT_SECRET_ANSWER),
-  };
-}
-
-function aliasProblem(pasted: PastedState, index: number): MessageKey | null {
-  const alias = pasted.aliases[index];
-  if (!SECRET_ALIAS.test(alias)) {
-    return "mcp.dialog.paste.secret.badAlias";
-  }
-  return pasted.aliases.some((other, j) => j !== index && other === alias) ? "mcp.dialog.paste.secret.aliasTwice" : null;
-}
-
-/** Whether an alias or a destination cannot be used yet (Save waits). */
-function pasteProblems(pasted: PastedState | null): boolean {
-  return (
-    pasted !== null &&
-    pasted.secrets.some(
-      (secret, index) =>
-        aliasProblem(pasted, index) !== null || (!secret.placeholder && secretProblem(pasted.answers[index]) !== null),
-    )
-  );
-}
-
-/** Where each pasted value goes; "Leave empty for now" sends no target. */
-function pastedChoices(pasted: PastedState): PastedSecretChoice[] {
-  return pasted.secrets.flatMap((secret, index) =>
-    secret.placeholder ? [] : [{ index, alias: pasted.aliases[index], target: secretTarget(pasted.answers[index]) }],
-  );
-}
-
-const SECRET_REFERENCE = /\$\{secret:[^}]*\}/g;
-
-/**
- * `draft` with the `occurrence`-th `${secret:…}` reference of `field` (where a pasted secret came
- * from) renamed to `${secret:to}`. The extraction writes a field's references in the order of its
- * secrets, so two secrets of one URL each keep their own reference.
- */
-function renameAlias(draft: ServerDraft, field: string, occurrence: number, to: string): ServerDraft {
-  const swap = (value: string) => {
-    let seen = -1;
-    return value.replace(SECRET_REFERENCE, (reference) => {
-      seen += 1;
-      return seen === occurrence ? `\${secret:${to}}` : reference;
-    });
-  };
-  if (field === "url") {
-    return { ...draft, url: draft.url === null ? null : swap(draft.url) };
-  }
-  const arg = /^args\[(\d+)\]$/.exec(field);
-  if (arg) {
-    const position = Number(arg[1]) - 1;
-    return { ...draft, args: draft.args.map((value, index) => (index === position ? swap(value) : value)) };
-  }
-  const dot = field.indexOf(".");
-  const kind = field.slice(0, dot);
-  const key = field.slice(dot + 1);
-  if (kind === "env" || kind === "headers") {
-    return { ...draft, [kind]: draft[kind].map((row) => (row.key === key ? { ...row, value: swap(row.value) } : row)) };
-  }
-  return draft;
-}
-
-type PastedSecretsPanelProps = {
-  pasted: PastedState;
-  onChange: (next: PastedState) => void;
-  /** An alias was edited: the secret's own reference (the `occurrence`-th in its field) follows. */
-  onRename: (field: string, occurrence: number, to: string) => void;
-};
-
-/**
- * The paste's literal secrets (#45), with Import's chooser: the OS keyring (default; the value
- * goes there from the backend on save), a 1Password reference, an environment variable, or no
- * value yet. A placeholder only gets its alias. Nothing here holds a value.
- */
-function PastedSecretsPanel({ pasted, onChange, onRename }: PastedSecretsPanelProps) {
-  function setAlias(index: number, alias: string) {
-    // Only an alias the reference can hold reaches the draft; the next valid one rewrites the same reference.
-    if (/^[A-Za-z0-9_]*$/.test(alias)) {
-      const field = pasted.secrets[index].field;
-      const occurrence = pasted.secrets.slice(0, index).filter((secret) => secret.field === field).length;
-      onRename(field, occurrence, alias);
-    }
-    onChange({ ...pasted, aliases: pasted.aliases.map((current, j) => (j === index ? alias : current)) });
-  }
-
-  function setAnswer(index: number, answer: SecretAnswer) {
-    onChange({ ...pasted, answers: pasted.answers.map((current, j) => (j === index ? answer : current)) });
-  }
-
-  return (
-    <div
-      className="mcp-paste-secrets import-candidate__secrets"
-      role="group"
-      aria-label={t("mcp.dialog.paste.secrets.aria", { name: pasted.name })}
-    >
-      <p className="import-candidate__note">{t("mcp.dialog.paste.secrets.intro")}</p>
-      <ul className="migrate-secrets">
-        {pasted.secrets.map((secret, index) => {
-          const label = `${pasted.name} ${secret.field}`;
-          const problem = aliasProblem(pasted, index);
-          const alias = (
-            <input
-              className="migrate-secret__input mcp-paste-secret__alias"
-              type="text"
-              spellCheck={false}
-              autoComplete="off"
-              aria-label={t("mcp.dialog.paste.secret.aliasAria", { field: label })}
-              aria-invalid={problem ? true : undefined}
-              value={pasted.aliases[index]}
-              onChange={(event) => setAlias(index, event.target.value)}
-            />
-          );
-          if (secret.placeholder) {
-            return (
-              <li key={index} className="migrate-secret">
-                <div className="migrate-secret__copy">
-                  <strong>{secret.field}</strong>
-                  {alias}
-                </div>
-                <span className="migrate-secret__later mcp-paste-secret__placeholder">
-                  {t("mcp.dialog.paste.secret.placeholder")}
-                </span>
-                {problem ? (
-                  <span className="migrate-secret__problem" role="alert">
-                    {t(problem)}
-                  </span>
-                ) : null}
-              </li>
-            );
-          }
-          const answer = pasted.answers[index];
-          return (
-            <SecretChooser
-              key={index}
-              field={secret.field}
-              label={label}
-              alias={alias}
-              answer={answer}
-              options={PASTE_SECRET_CHOICES}
-              hint={t(answer.choice === "skip" ? "mcp.dialog.paste.secret.laterHint" : "mcp.dialog.paste.secret.keyringHint")}
-              problem={problem}
-              onChange={(next) => setAnswer(index, next)}
-            />
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-function PreviewPanel({ clients, draft }: { clients: readonly ClientInfo[]; draft: ServerDraft }) {
+export function PreviewPanel({ clients, draft }: { clients: readonly ClientInfo[]; draft: ServerDraft }) {
   const { commands } = useTransport();
   const noClients = !draft.clients.allDetected && draft.clients.clients.length === 0;
   const preview = useQuery({

@@ -43,6 +43,7 @@ use crate::paths::STATE_DIR;
 use crate::scan::{self, ScanReport, Scanner};
 use crate::secrets::catalog::Catalog;
 use crate::secrets::extract::{Aliases, Extractor};
+use crate::server_input::suggest;
 use crate::skills::install::{
     self, ChangeKind, Decisions, FileChange, Source, UpdateStatus, check_repo_path, git_path,
     is_commit_ref, join_rel, looks_executable, remove_dir, run_git,
@@ -83,30 +84,6 @@ const MARKER_FILE: &str = "surjection-checkout";
 const LEGACY_MARKER_FILE: &str = "loadout-checkout";
 /// A checkout moved aside while its replacement is committed.
 const ASIDE_PREFIX: &str = ".old-";
-
-/// A store id from a server or entry name: lower case, other characters
-/// become `-`, at most 64 characters.
-pub fn id_from_name(name: &str) -> String {
-    let mut id: String = name
-        .trim()
-        .chars()
-        .map(|c| {
-            let c = c.to_ascii_lowercase();
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    id = id.trim_matches(|c| matches!(c, '-' | '.' | '_')).to_owned();
-    id.truncate(64);
-    if id.is_empty() {
-        "server".to_owned()
-    } else {
-        id
-    }
-}
 
 /// Which converter made a draft.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -824,18 +801,6 @@ fn aliases(store: Option<&Store<'_>>, sx: &SkillsEnv<'_>) -> Result<Aliases, Cor
     ))
 }
 
-/// `base`, or `base-2`, `base-3`, ... free of `taken`.
-fn free_id(base: &str, taken: &BTreeSet<String>) -> String {
-    if !taken.contains(base) {
-        return base.to_owned();
-    }
-    let stem: String = base.chars().take(60).collect();
-    (2..)
-        .map(|n| format!("{stem}-{n}"))
-        .find(|id| !taken.contains(id))
-        .expect("a free id")
-}
-
 /// Replaces the literals of `fields` the classifier flags by references
 /// (the values are dropped), listing each as an input named
 /// `<prefix><field>`.
@@ -1076,7 +1041,7 @@ fn build(
     let files_scan = scanner.scan_files(&files);
     let mut drafts = Vec::new();
     for (mut raw, also_in) in kept {
-        let id = free_id(&id_from_name(&raw.name), &taken);
+        let id = suggest::unique(&suggest::slug(&raw.name), |id| taken.contains(id));
         if let Err(error) = secure(&mut raw, &id, &mut aliases) {
             skipped.push(Skipped {
                 file: raw.file,

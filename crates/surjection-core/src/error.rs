@@ -284,6 +284,11 @@ pub enum ErrorCode {
     /// install or update carries no external report (its scan has not
     /// run): run the scan, then try again. Nothing was changed.
     ExternalScanRequired,
+    /// "Check this address" (#47) would contact a host the user has not
+    /// allowed (never asked, or answered no): nothing was contacted. The
+    /// user answers the host prompt (the app, a terminal) or passes
+    /// `--allow-host`.
+    HostWaiting,
 }
 
 impl ErrorCode {
@@ -373,6 +378,7 @@ impl ErrorCode {
             ErrorCode::ScannerVerificationFailed => "scanner_verification_failed",
             ErrorCode::Canceled => "canceled",
             ErrorCode::ExternalScanRequired => "external_scan_required",
+            ErrorCode::HostWaiting => "host_waiting",
         }
     }
 }

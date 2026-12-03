@@ -19,10 +19,11 @@ Surjection reads and writes:
   it, the 1Password CLI `op`.
 
 It uses the network only for remotes you add, git sources of skills and
-MCP servers, online catalogs (off until you turn them on), the optional
-update check, and the optional SkillSpector scanner (off until you turn
-it on; see below). Everything else, the built-in scan included, works
-offline.
+MCP servers, online catalogs (off until you turn them on), "Check this
+address" for a remote MCP server (only for a host you allowed), the
+optional update check, and the optional SkillSpector scanner (off until
+you turn it on; see below). Everything else, the built-in scan included,
+works offline.
 
 ## Secrets
 
@@ -278,9 +279,9 @@ folder's server never runs on another machine.
 
 ## Catalogs (network use)
 
-Catalogs are the only part of Surjection that makes HTTP requests of its own
-(besides the optional updater
-and the git your remotes and sources use).
+Catalogs and the address check (below) are the only parts of Surjection
+that make HTTP requests of their own (besides the optional updater and
+the git your remotes and sources use).
 
 - **Off until you turn it on.** "Online catalogs" (`online_catalogs` in
   `state/local-settings.toml`, per machine) is off by default. While it is
@@ -349,6 +350,48 @@ and the git your remotes and sources use).
 - **Cache:** results are saved in `SURJECTION_HOME/cache/catalogs` (this
   machine only, keyed on the catalog's address) for 24 hours; stale
   results are labeled with their age, and a failed refresh keeps them.
+
+## Address check and client sign-in (network use)
+
+"Check this address" (the Add server dialog) and `surject server check`
+find out what a remote MCP server asks for before it is added.
+
+- **Only on your request, and only for a host you allowed.** Nothing is
+  sent when you paste or type an address. The first check for a host asks
+  first (the app's "Contact *host*?", the CLI's `[y/N]` prompt on a
+  terminal, or `--allow-host` in a script). The answer is kept per host
+  on this computer (`address_check_hosts` in
+  `state/local-settings.toml`, not synced), listed in **Settings >
+  Address checks** with **Forget**. A host you said no to, or one not
+  answered in a script, is not contacted (`host_waiting`).
+- **What is sent.** One MCP request to the address without credentials:
+  a `server/discover` POST (falling back to a legacy `initialize` POST
+  when the server does not know it), or for an address ending in `/sse` a
+  `GET` for the endpoint event. When the server asks for sign-in, the
+  check reads the public metadata the MCP authorization specification
+  defines: the protected resource metadata on the same host, then the
+  metadata of the first authorization server it names, which can be on
+  another host (that server is the one your clients will sign in with).
+  The check adds no cookies, credentials or headers of yours, only a
+  `Surjection/<version>` user agent. An address that holds a credential
+  or a `${...}` reference is refused before anything is sent. When the
+  sign-in server's metadata is not read (for example its host is not
+  allowed), the result says whether clients can register themselves is
+  "not known".
+- **Limits.** `https://` only (`http://` only for `localhost`,
+  `127.0.0.1` and `::1`), no user name or password in the address, 5
+  seconds per request and 20 for the whole check, redirects followed only
+  within the same scheme, host and port (at most 3), answers capped at
+  256 KiB. Proxies come from the same variables as for catalogs. The log
+  names the host only.
+- **Sign in with *client*** (a remote server's Sign-in section) runs a
+  client's own login command (`codex mcp login`, `claude mcp login`,
+  `opencode mcp auth`, with the server's entry name) after a confirmation
+  that shows it. Only commands confirmed against the client's
+  documentation are offered. Surjection passes no secret to it, starts it
+  in the background without a console window, and logs that it started;
+  the client does the OAuth sign-in in your browser and keeps the tokens.
+  Surjection never sees or stores them.
 
 ## The Surjection skill for agents
 

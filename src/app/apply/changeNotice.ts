@@ -6,7 +6,8 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useNotifications } from "@/app/components/notifications";
 import { displayPath } from "@/app/routes/projects/labels";
-import { errorMessage, t } from "@/i18n/en";
+import { useNavigation, type RevealKind } from "@/app/navigation";
+import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type { ApplyStatusKind, ChangeResult } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
 
@@ -14,6 +15,8 @@ import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
 export const storeQueryKeys = {
   servers: ["list_servers"],
   pendingPlan: ["pending_plan"],
+  /** Prefix of `["client_sign_in", id]`: a server's sign-in steps follow its clients. */
+  signIn: ["client_sign_in"],
   /** Prefix of `["list_project_servers", id]`. */
   projectServers: ["list_project_servers"],
   /** Store edits Discard pending can throw away. */
@@ -161,35 +164,48 @@ function readOnlyNote(summary: string, count: number): string {
   return `${summary} ${t(count === 1 ? "apply.readOnly.one" : "apply.readOnly.many", { count })}`;
 }
 
+/** An entry a change added (1.2.0): its toast offers View instead of Undo (undo stays in History). */
+export type AddedEntry = { kind: RevealKind; id: string };
+
 /**
  * Reports a store change: `message` says what changed ("Saved github"); the
  * apply status adds what is left to do. A recorded run offers "Undo this
- * apply".
+ * apply". An add (`added`) offers View when applied, Review changes when the
+ * change waits for review, and Open Pending changes when the apply left work.
  */
 export function useChangeNotice() {
   const { notify } = useNotifications();
   const invalidate = useInvalidateStore();
   const undo = useUndoApply();
+  const navigation = useNavigation();
   return useCallback(
-    (result: ChangeResult, message: string) => {
+    (result: ChangeResult, message: string, added?: AddedEntry) => {
       void invalidate();
       const run = result.apply;
+      const pending = (label: MessageKey) =>
+        added && navigation ? { actionLabel: t(label), onAction: navigation.openPending } : {};
       if (!run) {
-        notify({ tone: "info", message: t("apply.saved.reviewMode", { message }) });
+        notify({ tone: "info", message: t("apply.saved.reviewMode", { message }), ...pending("apply.reviewChanges") });
         return;
       }
       const failed = run.status === "file_failed" || run.status === "missing_secrets";
+      let action = {};
+      if (added) {
+        action =
+          run.status === "done"
+            ? navigation
+              ? { actionLabel: t("apply.view"), onAction: () => navigation.reveal(added.kind, added.id) }
+              : {}
+            : pending("apply.openPending");
+      } else if (run.recorded) {
+        action = { actionLabel: t("apply.undo.action"), onAction: () => void undo(run.applyId).catch(() => undefined) };
+      }
       notify({
         tone: failed ? "error" : run.status === "done" ? "success" : "info",
         message: readOnlyNote(t(STATUS_KEYS[run.status], { message }), run.files.filter((file) => file.readOnly).length),
-        ...(run.recorded
-          ? {
-              actionLabel: t("apply.undo.action"),
-              onAction: () => void undo(run.applyId).catch(() => undefined),
-            }
-          : {}),
+        ...action,
       });
     },
-    [invalidate, notify, undo],
+    [invalidate, navigation, notify, undo],
   );
 }

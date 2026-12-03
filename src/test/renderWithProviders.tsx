@@ -10,6 +10,7 @@ import { createQueryClient } from "@/app/App";
 import { AppTooltip } from "@/app/components/AppTooltip";
 import { HeaderToolbarProvider } from "@/app/components/HeaderSlots";
 import { NotificationProvider } from "@/app/components/notifications";
+import { NavigationProvider, type RevealKind } from "@/app/navigation";
 import { ActiveScopeProvider, type ActiveScope } from "@/app/scope/ActiveScope";
 import { TransportContext } from "@/ipc/transport";
 import { createMockTransport, type MockTransportOptions } from "@/test/mockTransport";
@@ -17,6 +18,9 @@ import { createMockTransport, type MockTransportOptions } from "@/test/mockTrans
 export type RenderOptions = MockTransportOptions & {
   /** The active scope the shell starts with (default User). */
   scope?: ActiveScope;
+  /** A toast's View and Open Pending changes (the shell's navigation); the page stays where it is. */
+  onOpenPage?: (kind: RevealKind) => void;
+  onOpenPending?: () => void;
 };
 
 function ToolbarHost({ children }: { children: ReactElement }) {
@@ -39,7 +43,7 @@ function ToolbarHost({ children }: { children: ReactElement }) {
 export const USER_EVENT_OPTIONS = { delay: null } as const;
 
 export function renderWithProviders(ui: ReactElement, options: RenderOptions = {}) {
-  const { scope, ...transportOptions } = options;
+  const { scope, onOpenPage = () => undefined, onOpenPending = () => undefined, ...transportOptions } = options;
   const transport = createMockTransport(transportOptions);
   const queryClient = createQueryClient();
   const user = userEvent.setup(USER_EVENT_OPTIONS);
@@ -48,7 +52,9 @@ export function renderWithProviders(ui: ReactElement, options: RenderOptions = {
       <QueryClientProvider client={queryClient}>
         <NotificationProvider>
           <ActiveScopeProvider initial={scope}>
-            <ToolbarHost>{ui}</ToolbarHost>
+            <NavigationProvider onOpenPage={onOpenPage} onOpenPending={onOpenPending}>
+              <ToolbarHost>{ui}</ToolbarHost>
+            </NavigationProvider>
           </ActiveScopeProvider>
           <AppTooltip />
         </NotificationProvider>

@@ -116,12 +116,13 @@ Per-OS details, checksums and uninstalling: [user guide, Install](docs/user-guid
 
 **Desktop app:** start Surjection, open **Tools** to see the detected clients,
 then **Import** to bring in the MCP servers, skills and projects your
-clients already have. To add a server, open **MCP**, **Add** (or **Paste
-config** with an entry from any client), **Install > MCP > From Git or
-folder** for a repository, or **Install > Browse** to search the catalogs,
-and turn it on for the clients you want. Each
-change is applied at once and can be undone from the notification or
-**History**. The **Scope** switcher at the top of the sidebar picks User
+clients already have. To add a server, open **MCP**, **Add server**, and
+paste its URL, a config snippet from any client or its command:
+Surjection detects which it is and fills in the rest, with your installed
+clients already turned on. The **Add server** menu also leads to **From
+Git or folder** for a repository and **Browse catalogs**. Each
+change is applied at once; the notification's **View** shows the result,
+and **History** undoes it. The **Scope** switcher at the top of the sidebar picks User
 or one of your projects.
 
 **Command line:**
@@ -129,6 +130,7 @@ or one of your projects.
 ```sh
 surject import --scan        # servers your clients already have
 surject import               # bring them under Surjection
+surject server add https://mcp.linear.app/mcp   # a remote server: id from the address, enabled for your detected clients
 surject server add github --client omp --client claude-code \
   --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_PAT}' \
   -- npx -y @modelcontextprotocol/server-github

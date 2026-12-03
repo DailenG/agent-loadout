@@ -124,12 +124,17 @@ those backups.
 
 ## 4. Add a server
 
-In the app: **MCP**, **Add** (or **Paste config** with an entry copied from
-any client), fill in the form, turn on the clients you want, and save. In
-the default instant mode the change is applied at once and a notification
-shows the result.
+In the app: **MCP**, **Add server** (Ctrl+N), then paste the server's
+URL, a config snippet copied from any client, or its command, and choose
+**Continue**. Surjection detects which it is and fills in the form;
+check it, adjust the clients (the installed ones that can run the server
+are already on), and choose **Add server**. In the default instant mode
+the change is applied at once and a notification shows where the server
+is enabled, with **View**. Walkthroughs:
+[a snippet with a token](how-to/paste-token.md) and
+[a remote server that signs in with OAuth](how-to/oauth-url.md).
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="media/mcp-page.dark.webp"><img src="media/mcp-page.light.webp" alt="The MCP page with its server cards and their per-client state; Paste config and Add are highlighted in the toolbar." width="1280" height="800"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/mcp-page.dark.webp"><img src="media/mcp-page.light.webp" alt="The MCP page with its server cards and their per-client state; Add server is highlighted in the toolbar." width="1280" height="800"></picture>
 
 On the command line:
 

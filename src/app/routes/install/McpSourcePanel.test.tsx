@@ -85,9 +85,11 @@ describe("McpSourcePanel", () => {
     expect(within(review).getByText("From server.json, packages[0] (registry converter)")).toBeInTheDocument();
     expect(within(review).getByText("npx -y @acme/weather-mcp@1.2.0")).toBeInTheDocument();
     expect(within(review).getByText(/becomes the secret WEATHER_API_KEY/)).toBeInTheDocument();
-    // A single draft is picked already.
+    // A single draft is picked already; the detected clients that fit start enabled (1.2.0).
     expect(within(review).getByRole("checkbox", { name: "Add Weather" })).toBeChecked();
-    await user.click(within(review).getByRole("checkbox", { name: "Claude Code" }));
+    await waitFor(() => expect(within(review).getByRole("checkbox", { name: "Codex" })).toBeChecked());
+    expect(within(review).getByRole("checkbox", { name: "Claude Code" })).toBeChecked();
+    await user.click(within(review).getByRole("checkbox", { name: "Codex" }));
     await user.click(within(review).getByRole("button", { name: "Save server" }));
     await waitFor(() => expect(saveCalls(transport)).toHaveLength(1));
     const [token, picks, trust, movedTrust, allowDangerous] = saveCalls(transport)[0];

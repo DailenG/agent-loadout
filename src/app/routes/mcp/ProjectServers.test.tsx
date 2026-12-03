@@ -147,7 +147,7 @@ describe("McpPage at project scope", () => {
     const inherited = screen.getByRole("region", { name: t("mcp.project.inherited.title") });
     expect(within(inherited).getByText("Noisy")).toBeInTheDocument();
     // The store-only toolbar actions are not offered here.
-    expect(screen.queryByRole("button", { name: t("mcp.toolbar.paste") })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t("mcp.addMenu.aria") })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -191,7 +191,7 @@ describe("McpPage at project scope", () => {
     const saveProjectServer = vi.fn(async () => ok(MOCK_CHANGE));
     const { user } = await renderProjectScope({ saveProjectServer });
     await screen.findByRole("article", { name: "docs" });
-    await user.click(screen.getByRole("button", { name: t("mcp.toolbar.add") }));
+    await user.click(screen.getByRole("button", { name: t("mcp.toolbar.addProject") }));
 
     const dialog = await screen.findByRole("dialog", { name: t("mcp.project.dialog.createTitle") });
     await user.type(within(dialog).getByLabelText(t("mcp.project.dialog.name")), "postgres");
@@ -354,7 +354,7 @@ describe("McpPage at project scope", () => {
     });
     await waitFor(() => expect(otherPill).toBeDisabled());
     expect(within(github).getByRole("button", { name: t("mcp.card.delete", { name: "github" }) })).toBeDisabled();
-    expect(screen.getByRole("button", { name: t("mcp.toolbar.add") })).toBeDisabled();
+    expect(screen.getByRole("button", { name: t("mcp.toolbar.addProject") })).toBeDisabled();
     await user.click(otherPill);
     expect(setProjectServerClients).toHaveBeenCalledTimes(1);
 
@@ -419,7 +419,7 @@ describe("McpPage at project scope", () => {
     });
     const docs = await screen.findByRole("article", { name: "docs" });
     expect(screen.getByRole("alert")).toHaveTextContent(t("mcp.project.changed"));
-    expect(screen.getByRole("button", { name: t("mcp.toolbar.add") })).toBeDisabled();
+    expect(screen.getByRole("button", { name: t("mcp.toolbar.addProject") })).toBeDisabled();
     expect(within(docs).getByRole("button", { name: t("mcp.card.edit", { name: "docs" }) })).toBeDisabled();
     expect(within(docs).getByRole("button", { name: t("mcp.card.delete", { name: "docs" }) })).toBeDisabled();
     await user.click(within(docs).getByRole("button", { name: t("mcp.card.expandAria", { name: "docs" }) }));
@@ -442,7 +442,7 @@ describe("McpPage at project scope", () => {
     const { user } = await renderProjectScope();
     await screen.findByRole("article", { name: "docs" });
     await expectModalKeyboard(user, {
-      trigger: screen.getByRole("button", { name: t("mcp.toolbar.add") }),
+      trigger: screen.getByRole("button", { name: t("mcp.toolbar.addProject") }),
       name: t("mcp.project.dialog.createTitle"),
       initial: (dialog) => within(dialog).getByLabelText(t("mcp.project.dialog.name")),
     });
@@ -464,13 +464,13 @@ describe("McpPage at project scope", () => {
   it("follows the sidebar back to User and closes an open editor", async () => {
     const { user } = await renderProjectScope();
     await screen.findByRole("article", { name: "docs" });
-    const add = screen.getByRole("button", { name: t("mcp.toolbar.add") });
+    const add = screen.getByRole("button", { name: t("mcp.toolbar.addProject") });
     await waitFor(() => expect(add).toBeEnabled());
     await user.click(add);
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: DRIVE_USER }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.queryByRole("article", { name: "docs" })).not.toBeInTheDocument();
-    expect(within(screen.getByTestId("header-toolbar")).getByRole("button", { name: t("mcp.toolbar.paste") })).toBeInTheDocument();
+    expect(within(screen.getByTestId("header-toolbar")).getByRole("button", { name: t("mcp.addMenu.aria") })).toBeInTheDocument();
   });
 });

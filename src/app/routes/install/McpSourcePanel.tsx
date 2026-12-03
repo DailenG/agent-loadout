@@ -32,7 +32,9 @@ import type {
   TrustGrantArg,
 } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
-import { ClientGrid, normalizeDraft, ServerForm } from "../mcp/ServerEditDialog";
+import { ErrorSummary, failureWithDetail, useFieldErrors } from "../mcp/fieldErrors";
+import { checkDraft, ClientGrid, normalizeDraft, SERVER_FIELDS, ServerForm, serverFieldLabels } from "../mcp/ServerEditDialog";
+import { addedMessage, enabledClientNames } from "../mcp/addedMessage";
 
 type SourceKind = "git" | "folder";
 
@@ -107,18 +109,21 @@ function launchOf(draft: ServerDraft): string {
   return saved.transport === "stdio" ? [saved.command ?? "", ...saved.args].join(" ").trim() : (saved.url ?? "");
 }
 
-export function McpSourcePanel() {
+/** A source the Add server dialog recognized (1.2.0): the panel starts on it and finds its servers at once. */
+export type McpSourcePrefill = { kind: "git"; url: string } | { kind: "folder"; folder: PickedSkillSource };
+
+export function McpSourcePanel({ initial }: { initial?: McpSourcePrefill } = {}) {
   const { commands } = useTransport();
   const { notify } = useNotifications();
   const servers = useQuery({
     queryKey: storeQueryKeys.servers,
     queryFn: async () => unwrap(await commands.listServers()),
   });
-  const [kind, setKind] = useState<SourceKind>("git");
-  const [url, setUrl] = useState("");
+  const [kind, setKind] = useState<SourceKind>(initial?.kind ?? "git");
+  const [url, setUrl] = useState(initial?.kind === "git" ? initial.url : "");
   const [path, setPath] = useState("");
   const [gitRef, setGitRef] = useState("");
-  const [folder, setFolder] = useState<PickedSkillSource | null>(null);
+  const [folder, setFolder] = useState<PickedSkillSource | null>(initial?.kind === "folder" ? initial.folder : null);
   const [review, setReview] = useState<McpSourceReview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -143,8 +148,7 @@ export function McpSourcePanel() {
     }
   }
 
-  async function handleReview(event: FormEvent) {
-    event.preventDefault();
+  async function runReview() {
     discard();
     setIsLoading(true);
     try {
@@ -161,6 +165,20 @@ export function McpSourcePanel() {
       setIsLoading(false);
     }
   }
+
+  async function handleReview(event: FormEvent) {
+    event.preventDefault();
+    await runReview();
+  }
+
+  // Handed off from Add server: find the servers right away (the user already asked for it there).
+  const started = useRef(false);
+  useEffect(() => {
+    if (initial && !started.current) {
+      started.current = true;
+      void runReview();
+    }
+  });
 
   const canReview = kind === "git" ? Boolean(url.trim()) : folder !== null;
 
@@ -312,6 +330,32 @@ export function McpSourceReviewView({
   // One draft is the obvious pick; several are the user's choice (as `--pick` in the CLI).
   const [picked, setPicked] = useState<string[]>(() => (review.drafts.length === 1 ? [review.drafts[0].key] : []));
   const [clients, setClients] = useState<ClientChoice>({ allDetected: false, clients: [] });
+  // New servers start enabled in the detected clients every proposed transport works with (1.2.0), until the
+  // user picks.
+  const chose = useRef(false);
+  useEffect(() => {
+    const transports = [...new Set(review.drafts.map((draft) => draft.draft.transport))];
+    if (transports.length === 0) {
+      return;
+    }
+    let live = true;
+    void Promise.all(transports.map((transport) => commands.defaultClientsFor(transport))).then((answers) => {
+      if (!live || chose.current) {
+        return;
+      }
+      const lists = answers.map((answer) => (answer.status === "ok" ? answer.data : []));
+      const shared = lists.reduce((all, list) => all.filter((id) => list.includes(id)));
+      setClients({ allDetected: false, clients: shared });
+      setEdits((current) =>
+        Object.fromEntries(
+          Object.entries(current).map(([key, draft]) => [key, { ...draft, clients: { allDetected: false, clients: shared } }]),
+        ),
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [commands, review]);
   const [editing, setEditing] = useState<McpDraft | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [scanBlocked, setScanBlocked] = useState<ScanBlockedSave | null>(null);
@@ -341,6 +385,7 @@ export function McpSourceReviewView({
 
   function chooseClients(choice: ClientChoice) {
     clearGate();
+    chose.current = true;
     setClients(choice);
     setEdits((current) =>
       Object.fromEntries(Object.entries(current).map(([key, draft]) => [key, { ...draft, clients: choice }])),
@@ -384,7 +429,11 @@ export function McpSourceReviewView({
       const saved = unwrap(
         await commands.saveMcpSourceDrafts(review.token, picks, answer.trust, answer.movedTrust, dangerous),
       );
-      changeNotice(saved.change, t("install.mcpSource.saved", { ids: saved.ids.join(", ") }));
+      changeNotice(
+        saved.change,
+        addedMessage(saved.ids.join(", "), enabledClientNames(clients, clientList)),
+        saved.ids.length > 0 ? { kind: "server", id: saved.ids[0] } : undefined,
+      );
       onSaved();
     } catch (failure) {
       if (failure instanceof IpcFailure && failure.code === "scan_blocked") {
@@ -396,7 +445,7 @@ export function McpSourceReviewView({
         setAcknowledged(false);
         setError("");
       } else {
-        setError(failureText(failure));
+        setError(failureWithDetail(failure));
       }
     } finally {
       setIsSaving(false);
@@ -452,7 +501,7 @@ export function McpSourceReviewView({
             <section className="mcp-source-clients">
               <h4>{t("install.mcpSource.clients")}</h4>
               <p className="mcp-form-hint">{t("install.mcpSource.clientsHint")}</p>
-              <ClientGrid clients={clientList} choice={clients} onChange={chooseClients} />
+              <ClientGrid clients={clientList} choice={clients} onChange={chooseClients} warnEmpty />
             </section>
           ) : null}
           {blocked ? <p className="dialog-error" role="alert">{errorMessage("source_blocked")}</p> : null}
@@ -661,6 +710,8 @@ type DraftEditDialogProps = {
 /** One draft in the existing server editor's form, with where it came from. */
 function DraftEditDialog({ draft, value, clients, onDone, onClose }: DraftEditDialogProps) {
   const [current, setCurrent] = useState(value);
+  const base = useId();
+  const { errors, report, clear } = useFieldErrors(base, SERVER_FIELDS);
   const title = t("install.mcpSource.editTitle", { name: value.displayName ?? value.id });
   return (
     <Modal className="mcp-edit-dialog" label={title} onClose={onClose}>
@@ -676,13 +727,22 @@ function DraftEditDialog({ draft, value, clients, onDone, onClose }: DraftEditDi
           <LaunchLines lines={draft.launchLines} />
           {draft.runsRepoCode ? <RunsRepoCodeNote /> : null}
         </div>
-        <ServerForm clients={clients} draft={current} mode="draft" focusPaste={false} onChange={setCurrent} />
+        <ServerForm base={base} clients={clients} draft={current} mode="draft" errors={errors} onChange={setCurrent} onFieldEdited={clear} />
       </div>
       <div className="mcp-edit-dialog__footer">
+        <ErrorSummary base={base} errors={errors} labels={serverFieldLabels()} />
         <button className="secondary-button secondary-button--compact" type="button" onClick={onClose}>
           {t("mcp.dialog.cancel")}
         </button>
-        <button className="primary-button primary-button--compact" type="button" onClick={() => onDone(current)}>
+        <button
+          className="primary-button primary-button--compact"
+          type="button"
+          onClick={() => {
+            if (report(checkDraft(current))) {
+              onDone(current);
+            }
+          }}
+        >
           {t("install.mcpSource.editDone")}
         </button>
       </div>

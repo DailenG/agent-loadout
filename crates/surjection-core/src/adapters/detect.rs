@@ -247,7 +247,7 @@ fn run(
 
 /// The first `PATH` entry holding `name` (on Windows `name` plus a
 /// `PATHEXT` extension). Relative `PATH` entries are skipped.
-fn find_executable(env: &Env, fs: &dyn Fs, name: &str) -> Option<PathBuf> {
+pub(crate) fn find_executable(env: &Env, fs: &dyn Fs, name: &str) -> Option<PathBuf> {
     let path = env.var("PATH")?.to_str()?;
     let windows = env.os() == Os::Windows;
     let separator = if windows { ';' } else { ':' };

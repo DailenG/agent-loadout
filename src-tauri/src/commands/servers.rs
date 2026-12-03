@@ -20,7 +20,7 @@ use surjection_core::apply::{
     EntryPlan, EntryState, Plan, ScopeFilter, TargetPlan, Touched, instant_apply,
 };
 use surjection_core::formats::Document;
-use surjection_core::mcp_source::{id_from_name, snippet};
+use surjection_core::mcp_source::snippet;
 use surjection_core::model::TomlDocument;
 use surjection_core::model::applied::Scope as TargetScope;
 use surjection_core::model::clients::ClientSelection;
@@ -36,6 +36,7 @@ use surjection_core::secrets::extract::{
     Aliases, ExtractionChoice, ExtractionTarget, reference, stage_choices,
 };
 use surjection_core::secrets::scanner::SecretMemory;
+use surjection_core::server_input::suggest;
 use surjection_core::store::{Machine, Operation, Store, Transaction, server_path};
 use surjection_core::{CoreError, ErrorCode};
 
@@ -1374,7 +1375,7 @@ fn convert_entries(
                 secrets: Vec::new(),
                 token: None,
             };
-            let id = id_from_name(name);
+            let id = suggest::slug(name);
             let mut values = Vec::new();
             match pasted_server(spec, name, value, &id, aliases) {
                 Ok((def, extracted)) => {

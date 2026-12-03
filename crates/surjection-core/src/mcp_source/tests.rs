@@ -559,8 +559,8 @@ fn a_swap_that_is_undone_leaves_the_old_checkout() {
 
 #[test]
 fn ids_and_urls() {
-    assert_eq!(id_from_name("Weather MCP"), "weather-mcp");
-    assert_eq!(id_from_name("@@"), "server");
+    assert_eq!(suggest::slug("Weather MCP"), "weather-mcp");
+    assert_eq!(suggest::slug("@@"), "server");
     assert_eq!(
         provenance_url("https://user:tok@github.com/acme/w.git"),
         "https://github.com/acme/w.git"
@@ -578,5 +578,5 @@ fn ids_and_urls() {
         "{short}"
     );
     let taken = BTreeSet::from(["w".to_owned(), "w-2".to_owned()]);
-    assert_eq!(free_id("w", &taken), "w-3");
+    assert_eq!(suggest::unique("w", |id| taken.contains(id)), "w-3");
 }

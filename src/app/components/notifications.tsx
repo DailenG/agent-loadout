@@ -48,6 +48,9 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const dismissTimers = useRef(new Map<number, number>());
   const exitTimers = useRef(new Map<number, number>());
+  // Each toast's auto-dismiss delay, kept to restart it after a pause; and the toasts under the pointer.
+  const delays = useRef(new Map<number, number>());
+  const hovered = useRef(new Set<number>());
 
   const dismiss = useCallback((notificationId: number) => {
     const timerId = dismissTimers.current.get(notificationId);
@@ -55,6 +58,8 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
       window.clearTimeout(timerId);
       dismissTimers.current.delete(notificationId);
     }
+    delays.current.delete(notificationId);
+    hovered.current.delete(notificationId);
 
     setNotifications((current) =>
       current.map((notification) =>
@@ -69,6 +74,22 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
     exitTimers.current.set(notificationId, exitTimerId);
   }, []);
 
+  /** (Re)starts the auto-dismiss timer of a toast with its full delay. */
+  const schedule = useCallback((notificationId: number) => {
+    const delay = delays.current.get(notificationId);
+    if (delay === undefined) {
+      return;
+    }
+    window.clearTimeout(dismissTimers.current.get(notificationId));
+    dismissTimers.current.set(notificationId, window.setTimeout(() => dismiss(notificationId), delay));
+  }, [dismiss]);
+
+  /** A toast under the pointer or holding the focus waits (WCAG 2.2.1); it restarts once both left. */
+  const pause = useCallback((notificationId: number) => {
+    window.clearTimeout(dismissTimers.current.get(notificationId));
+    dismissTimers.current.delete(notificationId);
+  }, []);
+
   const notify = useCallback((input: NotifyInput) => {
     const notificationId = Date.now() + Math.random();
     const notification: AppNotification = {
@@ -81,12 +102,9 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
     };
 
     setNotifications((current) => [...current, notification]);
-    const timerId = window.setTimeout(
-      () => dismiss(notificationId),
-      input.actionLabel ? ACTION_AUTO_DISMISS_DELAY_MS : AUTO_DISMISS_DELAY_MS,
-    );
-    dismissTimers.current.set(notificationId, timerId);
-  }, [dismiss]);
+    delays.current.set(notificationId, input.actionLabel ? ACTION_AUTO_DISMISS_DELAY_MS : AUTO_DISMISS_DELAY_MS);
+    schedule(notificationId);
+  }, [schedule]);
 
   useEffect(() => () => {
     dismissTimers.current.forEach((timerId) => window.clearTimeout(timerId));
@@ -109,6 +127,23 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
               notification.exiting ? " is-exiting" : ""
             }`}
             role={notification.tone === "error" ? "alert" : "status"}
+            onMouseEnter={() => {
+              hovered.current.add(notification.id);
+              pause(notification.id);
+            }}
+            onMouseLeave={(event) => {
+              hovered.current.delete(notification.id);
+              if (!event.currentTarget.contains(document.activeElement) && !notification.exiting) {
+                schedule(notification.id);
+              }
+            }}
+            onFocus={() => pause(notification.id)}
+            onBlur={(event) => {
+              const next = event.relatedTarget as Node | null;
+              if (!event.currentTarget.contains(next) && !hovered.current.has(notification.id) && !notification.exiting) {
+                schedule(notification.id);
+              }
+            }}
           >
             <NotificationIcon tone={notification.tone} />
             <span className="app-notification__message">{notification.message}</span>

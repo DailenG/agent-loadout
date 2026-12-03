@@ -7,6 +7,7 @@ import type { SkillInfo, SkillList } from "@/ipc/bindings";
 import { FakeIntersectionObserver as Fake } from "@/test/fakeIntersectionObserver";
 import { MOCK_SKILL_CLIENTS, ok } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { useNavigation } from "@/app/navigation";
 import { SkillsPage } from "./SkillsPage";
 
 function skill(id: string): SkillInfo {
@@ -83,5 +84,42 @@ describe("Skills list slots (#17)", () => {
     const rowsAfter = [...container.querySelectorAll(".skill-card-grid__row")];
     expect(rowsAfter[0]).toBe(rowsBefore[0]);
     expect(rowsAfter[1]).toBe(rowsBefore[1]);
+  });
+
+  it("View after an install shows the skill: search cleared, card rendered, expanded, focused (1.2.0)", async () => {
+    function RevealButton() {
+      const navigation = useNavigation();
+      return (
+        <button type="button" onClick={() => navigation?.reveal("skill", "skill-30")}>
+          reveal
+        </button>
+      );
+    }
+    const ids = Array.from({ length: 40 }, (_, index) => `skill-${index}`);
+    const { user } = renderWithProviders(
+      <>
+        <RevealButton />
+        <SkillsPage onOpenInstall={() => undefined} />
+      </>,
+      {
+        commands: {
+          listSkills: async () => ok(listOf(ids)),
+          listSkillToolDirs: async () => ok([]),
+        },
+      },
+    );
+    await screen.findByRole("article", { name: "skill-0" });
+    Fake.last!.report(() => false);
+    const search = screen.getByRole("searchbox", { name: t("skills.searchAria") });
+    await user.type(search, "skill-1");
+    expect(screen.queryByRole("article", { name: "skill-30" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "reveal" }));
+    const card = await screen.findByRole("article", { name: "skill-30" });
+    expect(search).toHaveValue("");
+    const header = card.querySelector<HTMLElement>("[data-reveal-focus]");
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(header).toHaveFocus());
+    expect(card).toHaveClass("is-revealed");
   });
 });

@@ -398,6 +398,25 @@ the entry it came from (`catalog = "<source>/<id>"`); a registry server
 `surject server update` while online catalogs are on and that catalog is
 turned on at the same address.
 
+## Remote servers and sign-in
+
+A remote MCP server (http or sse) is an address. Many sign in with OAuth:
+each client registers with the server, opens the sign-in page and keeps
+its own tokens. Surjection writes the entry with no credentials and never
+holds those tokens; a server that wants a token instead gets it as a
+header holding a `${secret:ALIAS}` reference.
+
+**Check this address** finds out which kind a server is before you add
+it: one unauthenticated request to the address, plus the public OAuth
+metadata it points to. Like online catalogs, it is consent-based and
+machine-local: the first check for a host asks, the answer is remembered
+for that host on this computer (not synced), and **Settings > Address
+checks** (or a new answer) changes it. Nothing is contacted when you only
+paste an address. After adding, each remote server's details show how
+each enabled client signs in, and **Sign in with *client*** runs that
+client's own login command for the ones that have one. See
+[Security](security.md#address-check-and-client-sign-in-network-use).
+
 ## The Surjection skill for agents
 
 Surjection bundles a skill (id `surjection`; Loadout's was `loadout`) that teaches coding agents to read

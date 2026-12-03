@@ -19,6 +19,7 @@ and task-oriented examples are in the [user guide](user-guide.md#the-command-lin
   - [`surject server enable`](#surject-server-enable)
   - [`surject server disable`](#surject-server-disable)
   - [`surject server rm`](#surject-server-rm)
+  - [`surject server check`](#surject-server-check)
   - [`surject server update`](#surject-server-update)
   - [`surject server checkout`](#surject-server-checkout)
 - [`surject skills`](#surject-skills)
@@ -194,6 +195,7 @@ Commands:
   enable    Enable a server for clients: at user scope, or with --project in the project's private manifest (--shared: its shared one)
   disable   Disable a server for clients: at user scope, or with --project in the project's private manifest (--shared: its shared one)
   rm        Remove servers; several ids make one commit
+  check     Check what a remote server asks for before it answers: OAuth sign-in, a token, or nothing. Sends one unauthenticated MCP request to its host (and, for OAuth, reads the public metadata the MCP authorization specification defines), only for a host you allowed
   update    Update servers added with --from (all, or ID) to what their source gives now; --check only reports
   checkout  Re-create or bring up to date this machine's checkout of a server added with --from that runs from its repository (`SURJECTION_HOME/servers/<ID>`), at the commit its file names. The same gates as `add --from`: source trust, then the scan
   help      Print this message or the help of the given subcommand(s)
@@ -241,11 +243,11 @@ Options:
 ```text
 Add a server, or (--from) draft servers from a git repository or a local folder
 
-Usage: surject server add [OPTIONS] [ID] [-- <COMMAND>...]
+Usage: surject server add [OPTIONS] [ID|URL] [-- <COMMAND>...]
 
 Arguments:
-  [ID]
-          Server id: 1 to 64 characters from a-z, 0-9, '.', '_', '-'. With --from: the id of the one draft saved [default: from its name]
+  [ID|URL]
+          Server id: 1 to 64 characters from a-z, 0-9, '.', '_', '-'. Or the address of a remote server (https://...): its id is then made from the address, as without an id for --url or a command after `--`. With --from: the id of the one draft saved [default: from its name]
 
   [COMMAND]...
           Command and arguments of a stdio server, after `--`
@@ -261,7 +263,7 @@ Options:
           Print machine-readable JSON to stdout
 
       --transport <TRANSPORT>
-          Transport [default: stdio, or http with --url]
+          Transport [default: stdio; for an address, sse when its path ends in /sse, else http]
           
           [possible values: stdio, http, sse]
 
@@ -287,10 +289,13 @@ Options:
           Tag (repeatable)
 
       --client <CLIENT>
-          Enable at system scope for this client (repeatable)
+          Enable at system scope for this client (repeatable) [default: the detected clients that can run the server's transport]
 
       --all-detected
           Enable at system scope for every detected client
+
+      --no-clients
+          Enable for no client (the server is only defined)
 
       --from <GIT-URL|PATH|catalog:SOURCE/ID>
           Draft servers from a git repository (https, ssh, file://, a bare repository) or a local folder: server.json, an MCPB manifest.json, committed client configs, or the repository as a package. Or from a catalog entry: catalog:<SOURCE>/<ID> (`surject catalog search`)
@@ -406,6 +411,24 @@ Arguments:
   <IDS>...  Server ids
 
 Options:
+      --home <PATH>  Data directory to use instead of SURJECTION_HOME or the per-OS default
+      --json         Print machine-readable JSON to stdout
+      --yes          Answer yes to confirmations (rolling back an older apply run)
+  -h, --help         Print help
+```
+
+## `surject server check`
+
+```text
+Check what a remote server asks for before it answers: OAuth sign-in, a token, or nothing. Sends one unauthenticated MCP request to its host (and, for OAuth, reads the public metadata the MCP authorization specification defines), only for a host you allowed
+
+Usage: surject server check [OPTIONS] <ID|URL>
+
+Arguments:
+  <ID|URL>  A server id (its address is checked) or an address (https://...)
+
+Options:
+      --allow-host   Allow the address's host for address checks on this machine without asking (for scripts); the answer is remembered
       --home <PATH>  Data directory to use instead of SURJECTION_HOME or the per-OS default
       --json         Print machine-readable JSON to stdout
       --yes          Answer yes to confirmations (rolling back an older apply run)

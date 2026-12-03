@@ -90,5 +90,6 @@ pub static SPEC: AdapterSpec = AdapterSpec {
         replaced_by: &[],
         mapper: &MAPPER,
         caps: CAPS,
+        sign_in: crate::adapters::sign_in::CLAUDE_DESKTOP,
     }),
 };

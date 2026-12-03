@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ApplyDrawer } from "@/app/apply/ApplyDrawer";
 import { expectModalKeyboard } from "@/app/components/modalKeyboard";
 import { errorMessage, t } from "@/i18n/en";
-import type { ServerList, ServerRow } from "@/ipc/bindings";
+import type { ServerDraft, ServerList, ServerRow } from "@/ipc/bindings";
 import { MOCK_APPLY_RUN, MOCK_CLIENTS, ok } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
 import { McpPage } from "./McpPage";
@@ -60,6 +60,23 @@ const LIST: ServerList = {
       invalid: { code: "parse_error", message: "detail" },
     }),
   ],
+};
+
+const FILES_DRAFT: ServerDraft = {
+  id: "files",
+  displayName: null,
+  description: null,
+  transport: "stdio",
+  command: "files-server",
+  args: ["/tmp/fake-root"],
+  url: null,
+  cwd: null,
+  env: [],
+  headers: [],
+  clients: { allDetected: false, clients: [] },
+  delivery: null,
+  toolsAllow: [],
+  toolsDeny: [],
 };
 
 function renderPage() {
@@ -135,16 +152,22 @@ describe("McpPage", () => {
     expect(onOpenPending).not.toHaveBeenCalled();
   });
 
-  it("offers Undo this apply after a save and undoes that run", async () => {
-    const { user, transport } = renderPage();
-    await screen.findByRole("article", { name: "Issue Tracker" });
-    const toolbar = screen.getByTestId("header-toolbar");
-    await user.click(within(toolbar).getByRole("button", { name: "Add" }));
-    await user.type(screen.getByLabelText("ID"), "new-server");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+  it("offers Undo this apply after an edit and undoes that run", async () => {
+    const { user, transport } = renderWithProviders(
+      <McpPage onOpenPending={vi.fn()} onOpenInstall={vi.fn()} onOpenImport={vi.fn()} />,
+      {
+        commands: {
+          listServers: async () => ok(LIST),
+          getServer: async () => ok({ draft: FILES_DRAFT, invalid: null, toml: 'id = "files"\n' }),
+        },
+      },
+    );
+    const files = await screen.findByRole("article", { name: "files" });
+    await user.click(within(files).getByRole("button", { name: t("mcp.card.edit", { name: "files" }) }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
 
     const undo = await screen.findByRole("button", { name: "Undo this apply" });
-    expect(screen.getByText("Saved new-server.")).toBeInTheDocument();
+    expect(screen.getByText("Saved files.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.click(undo);
     await waitFor(() => expect(transport.calls).toContain("undoApply"));
@@ -152,19 +175,63 @@ describe("McpPage", () => {
     expect(call?.args.slice(0, 2)).toEqual([MOCK_APPLY_RUN.applyId, false]);
   });
 
-  it("opens the dialog on the paste box from Paste config", async () => {
-    const { user } = renderPage();
+  it("has one Add server entry: the split button and its menu, no Paste config or Install button (UX review 1, 4)", async () => {
+    const { user, onOpenInstall } = renderPage();
     await screen.findByRole("article", { name: "Issue Tracker" });
-    await user.click(within(screen.getByTestId("header-toolbar")).getByRole("button", { name: "Paste config" }));
-    expect(screen.getByLabelText("Paste a config snippet")).toHaveFocus();
+    const toolbar = screen.getByTestId("header-toolbar");
+    expect(within(toolbar).queryByRole("button", { name: "Paste config" })).toBeNull();
+    expect(within(toolbar).queryByRole("button", { name: t("toolbar.goInstall") })).toBeNull();
+
+    await user.click(within(toolbar).getByRole("button", { name: t("mcp.addMenu.aria") }));
+    const menu = screen.getByRole("menu", { name: t("mcp.addMenu.aria") });
+    expect(within(menu).getAllByRole("menuitem")[0]).toHaveFocus();
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(within(menu).getByRole("menuitem", { name: t("mcp.addMenu.source") })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onOpenInstall).toHaveBeenCalledWith({ category: "mcp", mcpTab: "source", source: undefined });
+
+    await user.click(within(toolbar).getByRole("button", { name: t("mcp.addMenu.aria") }));
+    await user.click(screen.getByRole("menuitem", { name: t("mcp.addMenu.browse") }));
+    expect(onOpenInstall).toHaveBeenLastCalledWith({ category: "browse", browseFilter: "server" });
+
+    await user.click(within(toolbar).getByRole("button", { name: t("mcp.toolbar.add") }));
+    expect(await screen.findByRole("dialog", { name: t("mcp.add.title") })).toBeInTheDocument();
+    expect(screen.getByLabelText(t("mcp.add.input.label"))).toHaveFocus();
   });
 
-  it("shows the empty state with Add and Paste config", async () => {
-    renderWithProviders(<McpPage onOpenPending={vi.fn()} onOpenInstall={vi.fn()} onOpenImport={vi.fn()} />);
+  it("opens Add server with Ctrl+N, and with Ctrl+V outside a text field prefilled (#47)", async () => {
+    const { user } = renderPage();
+    await screen.findByRole("article", { name: "Issue Tracker" });
+    await user.keyboard("{Control>}n{/Control}");
+    expect(await screen.findByRole("dialog", { name: t("mcp.add.title") })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // A paste into the search field stays there.
+    const search = screen.getByRole("searchbox", { name: "Search MCP" });
+    await user.click(search);
+    await user.paste("tracker");
+    expect(search).toHaveValue("tracker");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(event, "clipboardData", { value: { getData: () => "https://mcp.example.test/mcp" } });
+    act(() => {
+      document.body.dispatchEvent(event);
+    });
+    expect(await screen.findByRole("dialog", { name: t("mcp.add.title") })).toBeInTheDocument();
+    expect(screen.getByLabelText(t("mcp.add.input.label"))).toHaveValue("https://mcp.example.test/mcp");
+    expect(await screen.findByText(t("mcp.add.detected", { what: "Remote server (Streamable HTTP)" }))).toBeInTheDocument();
+  });
+
+  it("shows the empty state with the inline field and Import (UX review 4)", async () => {
+    const { user } = renderWithProviders(<McpPage onOpenPending={vi.fn()} onOpenInstall={vi.fn()} onOpenImport={vi.fn()} />);
     expect(await screen.findByText("No MCP servers yet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add server" })).toBeInTheDocument();
-    const toolbar = screen.getByTestId("header-toolbar");
-    expect(screen.getAllByRole("button", { name: "Paste config" }).some((button) => !toolbar.contains(button))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Paste config" })).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: t("mcp.add.input.label") }), "npx -y @acme/weather-mcp");
+    await user.click(screen.getByRole("button", { name: t("mcp.add.continue") }));
+    const dialog = await screen.findByRole("dialog", { name: t("mcp.add.title") });
+    expect(within(dialog).getByLabelText(t("mcp.add.input.label"))).toHaveValue("npx -y @acme/weather-mcp");
   });
 
   it("moves focus into the edit dialog and back to Edit (#11)", async () => {

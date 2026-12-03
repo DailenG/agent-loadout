@@ -13,13 +13,15 @@ import {
   type MockTransportOptions,
 } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
+import { t } from "@/i18n/en";
 import { expectNoExternalToken } from "@/test/noExternal";
 import { InstallPage } from "./InstallPage";
 
 function renderPage(commands: MockTransportOptions["commands"] = {}) {
   const onOpenSkills = vi.fn();
-  const view = renderWithProviders(<InstallPage onOpenSkills={onOpenSkills} />, { commands });
-  return { onOpenSkills, ...view };
+  const onOpenPage = vi.fn();
+  const view = renderWithProviders(<InstallPage onOpenSkills={onOpenSkills} />, { commands, onOpenPage });
+  return { onOpenSkills, onOpenPage, ...view };
 }
 
 const DANGEROUS: ScanResult = {
@@ -59,8 +61,8 @@ describe("InstallPage", () => {
     expect(screen.getAllByRole("tab", { name: /Git|Local/ }).map((tab) => tab.textContent)).toEqual(["Git", "Local"]);
     expect(screen.queryByText(/Marketplace|Plugin/)).toBeNull();
     await user.click(within(toolbar).getByRole("tab", { name: "MCP" }));
-    expect(screen.getAllByRole("tab", { name: /Form|From Git/ }).map((tab) => tab.textContent)).toEqual([
-      "Form or paste",
+    expect(screen.getAllByRole("tab", { name: /URL|From Git/ }).map((tab) => tab.textContent)).toEqual([
+      "URL, snippet or command",
       "From Git or folder",
     ]);
   });
@@ -73,7 +75,7 @@ describe("InstallPage", () => {
   });
 
   it("reviews a git URL with the optional folder and ref, then installs exactly that review", async () => {
-    const { user, transport, onOpenSkills } = renderPage();
+    const { user, transport, onOpenPage } = renderPage();
     const submit = screen.getByRole("button", { name: "Review and install" });
     expect(submit).toBeDisabled();
     await user.type(screen.getByRole("textbox", { name: "Git repository URL" }), " https://github.com/acme/skills ");
@@ -90,8 +92,9 @@ describe("InstallPage", () => {
     await user.click(within(review).getByRole("button", { name: "Install" }));
     await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", null, false, false, null, null]]));
     expect(await screen.findByText("Installed repo-notes as repo-notes.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "View in Skills" }));
-    expect(onOpenSkills).toHaveBeenCalled();
+    // View opens Skills on the installed skill (1.2.0).
+    await user.click(screen.getByRole("button", { name: "View" }));
+    expect(onOpenPage).toHaveBeenCalledWith("skill");
     expect(screen.getByRole("textbox", { name: "Git repository URL" })).toHaveValue("");
   });
 
@@ -226,11 +229,32 @@ describe("InstallPage", () => {
     expectNoExternalToken();
   });
 
-  it("opens the MCP form and the paste box", async () => {
-    const { user } = renderPage();
+  it("opens Add server from the URL, snippet or command field and hands a repository to From Git or folder", async () => {
+    const { user, transport } = renderPage();
     await user.click(within(screen.getByTestId("header-toolbar")).getByRole("tab", { name: "MCP" }));
-    await user.click(screen.getByRole("button", { name: /Paste config/ }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Paste config|Manual form/ })).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: t("mcp.add.input.label") }), "https://github.com/acme/weather-mcp");
+    await user.click(screen.getByRole("button", { name: t("mcp.add.continue") }));
+    const dialog = await screen.findByRole("dialog", { name: t("mcp.add.title") });
+    await waitFor(() => expect(within(dialog).getByRole("status")).toHaveTextContent("Git repository"));
+    await user.click(within(dialog).getByRole("button", { name: t("mcp.add.continue") }));
+
+    // The Git or folder tab opens on the repository and finds its servers at once.
+    expect(await screen.findByRole("tab", { name: "From Git or folder" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() =>
+      expect(transport.invocations).toContainEqual({
+        command: "reviewMcpGitSource",
+        args: ["https://github.com/acme/weather-mcp", null, null],
+      }),
+    );
+    expect(await screen.findByRole("region", { name: "Proposed servers" })).toBeInTheDocument();
+  });
+
+  it("opens Browse on MCP servers only when the Add dialog hands off to it", async () => {
+    renderWithProviders(<InstallPage onOpenSkills={vi.fn()} target={{ category: "browse", browseFilter: "server" }} />, {
+      catalogs: { online: true, decided: true },
+    });
+    expect(await screen.findByRole("radio", { name: t("catalog.filter.servers") })).toBeChecked();
   });
 
   it("asks about a redirect target separately and sends both answers in their places", async () => {

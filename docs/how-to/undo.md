@@ -28,10 +28,12 @@ client file before writing it. That gives three ways back:
 
 ### Undo the change you just made
 
-Right after a save or import, the notification has **Undo this apply**.
-Choose it, and the change is rolled back and applied.
+Right after you edit or delete something, the notification has
+**Undo this apply**. Choose it, and the change is rolled back and applied.
+After adding a server or installing a skill, the notification offers
+**View** instead; undo those from History (below).
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../media/undo-notification.dark.webp"><img src="../media/undo-notification.light.webp" alt="The notification after a save: Saved Acme Docs, with an Undo this apply button." width="488" height="78"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../media/undo-notification.dark.webp"><img src="../media/undo-notification.light.webp" alt="The notification after a save: Saved Context7, with an Undo this apply button." width="488" height="78"></picture>
 
 ### Undo an apply from History
 

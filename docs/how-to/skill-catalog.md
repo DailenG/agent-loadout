@@ -28,6 +28,9 @@ enabled for the clients you choose.
    Anthropic skills, skills.sh and the taps you added. A result shows its
    kind, an **Official** mark for Anthropic's own skills, and how it is
    pinned ("Pinned to a1b2c3d", "Follows branch main", "Not pinned").
+   Under the search box, **Everything** or **MCP servers only** narrows
+   the results (Add server's **Browse catalogs** opens it with MCP servers
+   only).
 
    <picture><source media="(prefers-color-scheme: dark)" srcset="../media/skill-catalog-browse.dark.webp"><img src="../media/skill-catalog-browse.light.webp" alt="Install, Browse with the search pdf: the Anthropic skills catalog lists pdf, marked Skill and Official, with its Details button highlighted." width="1280" height="800"></picture>
 
@@ -82,8 +85,8 @@ in a terminal; in a script, pass `--trust-source` (once) or
 
 ## Check that it worked
 
-- A notification says "Installed pdf as pdf." and the skill is listed on
-  the **Skills** page.
+- A notification says "Installed pdf as pdf." with **View**, which opens
+  the **Skills** page with the skill's card expanded.
 - `surject skills ls` lists it; after you enable it, the client's skill
   folder has a `pdf` folder (or link).
 - **Settings > Sources** lists the source if you chose to always trust it.

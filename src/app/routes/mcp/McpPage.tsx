@@ -18,7 +18,8 @@ import { useVirtualList, VirtualSlot } from "@/app/components/useVirtualSlots";
 import type { ImportTarget } from "@/app/routes/import/model";
 import { useScopeUnmanaged, UnmanagedSection } from "@/app/routes/import/UnmanagedSection";
 import { useActiveScope } from "@/app/scope/ActiveScope";
-import { ToolbarGoInstallButton } from "@/app/components/ToolbarGoInstallButton";
+import { focusRevealed, REVEAL_HIGHLIGHT_MS, useRevealRequest } from "@/app/navigation";
+import type { InstallTarget } from "@/app/routes/install/target";
 import { errorMessage, t } from "@/i18n/en";
 import type { ClientInfo, ServerRow, TransportKind } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
@@ -30,24 +31,40 @@ import {
   visiblePills,
   type VisiblePill,
 } from "./ClientPill";
-import { AddIcon, DeleteIcon, EditIcon, McpServerMonogram, PasteIcon, PowerToggleIcon } from "./icons";
+import { AddServerDialog, type AddHandOff } from "./AddServerDialog";
+import { AddServerField, AddServerMenu } from "./AddServerEntry";
+import { AddIcon, DeleteIcon, EditIcon, McpServerMonogram, PowerToggleIcon } from "./icons";
 import { ProjectServersView, useProjectServers, writableLayers } from "./ProjectServers";
 import type { ProjectDialogState } from "./ProjectServerDialog";
 import { ServerEditDialog, type EditTab } from "./ServerEditDialog";
 import { McpSourceUpdate } from "./McpSourceUpdate";
+import { SignInSection } from "./SignInSection";
 
 export type McpPageProps = {
   /** Opens the Pending changes drawer (drift is resolved there). */
   onOpenPending: () => void;
-  /** Opens the Install page. */
-  onOpenInstall: () => void;
+  /** Opens the Install page where the Add server menu or dialog hands off (Git or folder, Browse). */
+  onOpenInstall: (target: InstallTarget) => void;
   /** Opens the Import page with an entry picked ("Import…" on a not-managed entry). */
   onOpenImport: (target?: ImportTarget) => void;
 };
 
 type DialogState =
-  | { mode: "create"; focusPaste: boolean }
+  | { mode: "add"; text: string; start: "input" | "command" }
   | { mode: "edit"; serverId: string; tab: EditTab };
+
+/** Whether a keyboard shortcut of the page may act: no dialog is open over it. */
+function pageHasFocus(): boolean {
+  return document.querySelector("[data-modal-inert]") === null;
+}
+
+/** Whether `target` takes text itself (a paste there is not the page's). */
+function isTextTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")
+  );
+}
 
 /** Heights of a list card and a grid card never rendered yet (#17), in pixels. */
 const LIST_CARD_ESTIMATE = 68;
@@ -143,6 +160,8 @@ type McpServerCardProps = {
   clients: ClientInfo[];
   isGrid: boolean;
   isExpanded: boolean;
+  /** Just revealed by a toast's View: highlighted for a moment. */
+  isRevealed: boolean;
   isBulk: boolean;
   isDeleteConfirming: boolean;
   isDeleting: boolean;
@@ -164,6 +183,7 @@ const McpServerCard = memo(function McpServerCard({
   clients,
   isGrid,
   isExpanded,
+  isRevealed,
   isBulk,
   isDeleteConfirming,
   isDeleting,
@@ -250,14 +270,16 @@ const McpServerCard = memo(function McpServerCard({
 
   return (
     <article
-      className={`mcp-server-card${isGrid ? " mcp-server-card--grid" : ""}${isExpanded ? " is-expanded" : ""}${row.invalid ? " is-invalid" : ""}`}
+      className={`mcp-server-card${isGrid ? " mcp-server-card--grid" : ""}${isExpanded ? " is-expanded" : ""}${row.invalid ? " is-invalid" : ""}${isRevealed ? " is-revealed" : ""}`}
       aria-label={name}
+      data-reveal-id={row.id}
     >
       <div className="mcp-server-card__header">
         <div
           className="mcp-server-card__summary-button"
           role={row.invalid ? undefined : "button"}
-          tabIndex={row.invalid ? undefined : 0}
+          tabIndex={row.invalid ? -1 : 0}
+          data-reveal-focus
           onClick={() => {
             if (!row.invalid) {
               onExpandedChange(isExpanded ? "" : row.id);
@@ -385,6 +407,7 @@ const McpServerCard = memo(function McpServerCard({
             </dl>
           </section>
           {row.origin?.startsWith("source:") ? <McpSourceUpdate serverId={row.id} name={name} /> : null}
+          {row.transport === "http" || row.transport === "sse" ? <SignInSection serverId={row.id} name={name} /> : null}
           <section>
             <div className="skill-card__section-header">
               <h4>{t("mcp.card.enableApps")}</h4>
@@ -453,6 +476,8 @@ export function McpPage({ onOpenPending, onOpenInstall, onOpenImport }: McpPageP
   const [deletingId, setDeletingId] = useState("");
   const [bulkId, setBulkId] = useState("");
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [revealedId, setRevealedId] = useState("");
+  const listRef = useRef<HTMLElement | null>(null);
   // The sidebar's scope (SPEC 13.1); a switch closes the open card and any dialog.
   const { scope } = useActiveScope();
   const projectId = scope.kind === "project" ? scope.id : "";
@@ -559,6 +584,79 @@ export function McpPage({ onOpenPending, onOpenInstall, onOpenImport }: McpPageP
     [],
   );
 
+  // A toast's View (1.2.0): show the server even when the search hides it or the list has not rendered
+  // its card (the open card always renders), then scroll to it, focus its header and highlight it.
+  useRevealRequest(
+    "server",
+    (id) => Boolean(list?.servers.some((row) => row.id === id)),
+    (id) => {
+      const row = list?.servers.find((candidate) => candidate.id === id);
+      const needle = query.trim().toLowerCase();
+      if (
+        row &&
+        needle &&
+        ![row.id, row.displayName ?? "", row.launch].some((field) => field.toLowerCase().includes(needle))
+      ) {
+        setQuery("");
+      }
+      setExpandedId(id);
+      setRevealedId(id);
+    },
+  );
+  useEffect(() => {
+    if (!revealedId) {
+      return;
+    }
+    // After the render that expanded the card (and, in grid view, opened its details).
+    const cancel = focusRevealed(() => listRef.current, revealedId, viewMode === "grid");
+    const timer = window.setTimeout(() => setRevealedId(""), REVEAL_HIGHLIGHT_MS);
+    return () => {
+      cancel();
+      window.clearTimeout(timer);
+    };
+    // Only a new reveal moves the focus; a view switch meanwhile does not.
+  }, [revealedId]);
+
+  const takenIds = useMemo(() => (list?.servers ?? []).map((row) => row.id), [list]);
+  const openAdd = useCallback((text = "", start: "input" | "command" = "input") => setDialog({ mode: "add", text, start }), []);
+
+  function handOff(next: AddHandOff) {
+    setDialog(null);
+    if (next.kind === "source") {
+      onOpenInstall({ category: "mcp", mcpTab: "source", source: next.source.kind === "git" && !next.source.url ? undefined : next.source });
+    } else if (next.kind === "browse") {
+      onOpenInstall({ category: "browse", browseFilter: "server" });
+    } else {
+      onOpenImport(next.target);
+    }
+  }
+
+  // Ctrl+N opens Add server; Ctrl+V outside a text field opens it with what was pasted (#47 "paste anywhere").
+  useEffect(() => {
+    if (inProject) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n" && pageHasFocus()) {
+        event.preventDefault();
+        openAdd();
+      }
+    }
+    function handlePaste(event: ClipboardEvent) {
+      const pasted = event.clipboardData?.getData("text/plain") ?? "";
+      if (pasted.trim() && !isTextTarget(event.target) && pageHasFocus()) {
+        event.preventDefault();
+        openAdd(pasted);
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("paste", handlePaste);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("paste", handlePaste);
+    };
+  }, [inProject, openAdd]);
+
   const toolbar = (
     <section className="mcp-toolbar skills-header-bar__tools" aria-label={t("mcp.toolbar.aria")}>
       <label className="search-field search-field--header mcp-toolbar__search">
@@ -578,42 +676,37 @@ export function McpPage({ onOpenPending, onOpenInstall, onOpenImport }: McpPageP
       </label>
       {inProject ? null : <ListGridViewToggle value={viewMode} onChange={setViewMode} />}
       <RefreshButton label={t("mcp.toolbar.refresh")} />
-      {inProject ? null : (
+      {inProject ? (
         <button
           className="secondary-button secondary-button--compact skills-toolbar-button"
           type="button"
-          onClick={() => setDialog({ mode: "create", focusPaste: true })}
-          {...collapsibleAction(t("mcp.toolbar.paste"), "late")}
-        >
-          <span aria-hidden="true" className="skills-toolbar-button__icon">
-            <PasteIcon />
-          </span>
-          <span className={HEADER_ACTION_LABEL}>{t("mcp.toolbar.paste")}</span>
-        </button>
-      )}
-      <button
-        className="secondary-button secondary-button--compact skills-toolbar-button"
-        type="button"
-        onClick={() =>
-          inProject ? setProjectDialog({ mode: "create" }) : setDialog({ mode: "create", focusPaste: false })}
-        // An untrusted or changed project is read only until it is trusted;
-        // a running edit or refetch may make the shown hash stale; a project
-        // whose manifests are read only for this account (M38) has nowhere
-        // to write the new entry (the project view says why).
-        disabled={
-          inProject
-          && (projectServers.data?.project.trust !== "trusted"
+          onClick={() => setProjectDialog({ mode: "create" })}
+          // An untrusted or changed project is read only until it is trusted;
+          // a running edit or refetch may make the shown hash stale; a project
+          // whose manifests are read only for this account (M38) has nowhere
+          // to write the new entry (the project view says why).
+          disabled={
+            projectServers.data?.project.trust !== "trusted"
             || writableLayers(projectServers.data.project).length === 0
             || projectServers.isFetching
-            || projectBusy)
-        }
-      >
-        <span aria-hidden="true" className="skills-toolbar-button__icon">
-          <AddIcon />
-        </span>
-        <span>{t("mcp.toolbar.add")}</span>
-      </button>
-      <ToolbarGoInstallButton onClick={onOpenInstall} />
+            || projectBusy
+          }
+        >
+          <span aria-hidden="true" className="skills-toolbar-button__icon">
+            <AddIcon />
+          </span>
+          <span>{t("mcp.toolbar.addProject")}</span>
+        </button>
+      ) : (
+        <AddServerMenu
+          onAdd={() => openAdd()}
+          onLocalCommand={() => openAdd("", "command")}
+          onSource={() => handOff({ kind: "source", source: { kind: "git", url: "" } })}
+          onBrowse={() => handOff({ kind: "browse" })}
+          onImport={() => handOff({ kind: "import" })}
+          importCount={unmanaged.data?.total}
+        />
+      )}
     </section>
   );
 
@@ -655,7 +748,7 @@ export function McpPage({ onOpenPending, onOpenInstall, onOpenImport }: McpPageP
       ))}
       {servers.isPending ? <p className="mcp-page-loading">{t("mcp.loading")}</p> : null}
 
-      <section className={`mcp-server-list card-list${viewMode === "grid" ? " tool-card-grid" : ""}`}>
+      <section ref={listRef} className={`mcp-server-list card-list${viewMode === "grid" ? " tool-card-grid" : ""}`}>
         {filtered.map((row, index) => (
           <VirtualSlot
             key={row.id}
@@ -672,6 +765,7 @@ export function McpPage({ onOpenPending, onOpenInstall, onOpenImport }: McpPageP
                 clients={clients}
                 isGrid={viewMode === "grid"}
                 isExpanded={expandedId === row.id && !row.invalid}
+                isRevealed={revealedId === row.id}
                 isBulk={bulkId === row.id}
                 isDeleteConfirming={deleteConfirmingId === row.id}
                 isDeleting={deletingId === row.id}
@@ -692,22 +786,14 @@ export function McpPage({ onOpenPending, onOpenInstall, onOpenImport }: McpPageP
               <>
                 <h3>{t("mcp.empty.title")}</h3>
                 <p>{t("mcp.empty.description")}</p>
-                <div className="empty-state__actions">
-                  <button
-                    className="primary-button"
-                    type="button"
-                    onClick={() => setDialog({ mode: "create", focusPaste: false })}
-                  >
-                    {t("mcp.empty.add")}
-                  </button>
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => setDialog({ mode: "create", focusPaste: true })}
-                  >
-                    {t("mcp.empty.paste")}
-                  </button>
-                </div>
+                <AddServerField onContinue={(text) => openAdd(text)} />
+                {unmanaged.data && unmanaged.data.total > 0 ? (
+                  <div className="empty-state__actions">
+                    <button className="secondary-button" type="button" onClick={() => onOpenImport()}>
+                      {t("mcp.empty.import", { count: unmanaged.data.total })}
+                    </button>
+                  </div>
+                ) : null}
               </>
             ) : (
               <>
@@ -720,13 +806,22 @@ export function McpPage({ onOpenPending, onOpenInstall, onOpenImport }: McpPageP
       </section>
       {unmanagedSection}
 
-      {dialog ? (
+      {dialog?.mode === "edit" ? (
         <ServerEditDialog
-          mode={dialog.mode}
-          serverId={dialog.mode === "edit" ? dialog.serverId : undefined}
-          initialTab={dialog.mode === "edit" ? dialog.tab : "form"}
-          focusPaste={dialog.mode === "create" && dialog.focusPaste}
+          serverId={dialog.serverId}
+          initialTab={dialog.tab}
           clients={clients}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.mode === "add" ? (
+        <AddServerDialog
+          clients={clients}
+          takenIds={takenIds}
+          initialText={dialog.text}
+          start={dialog.start}
+          importCount={unmanaged.data?.total}
+          onHandOff={handOff}
           onClose={() => setDialog(null)}
         />
       ) : null}

@@ -84,6 +84,8 @@ pub struct McpSpec {
     pub replaced_by: &'static [McpExtension],
     pub mapper: &'static dyn EntryMapper,
     pub caps: Caps,
+    /// How the client signs in to a remote server that uses OAuth (#47).
+    pub sign_in: crate::adapters::sign_in::SignIn,
 }
 
 /// Named profiles of a client (omp `~/.omp/profiles/<name>/agent/mcp.json`).

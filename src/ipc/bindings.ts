@@ -37,6 +37,31 @@ export const commands = {
 	 */
 	discardPaste: (token: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("discard_paste", { token }, options)),
 	listSecretAliases: (options?: InvokeOptions) => typedError<string[], IpcError>(__TAURI_INVOKE("list_secret_aliases", undefined, options)),
+	/**
+	 *  What the Add dialog's text is (#47): a remote address (with a draft),
+	 *  a snippet (converted, as `convert_snippet`), a command (with a draft),
+	 *  a repository or a folder (to hand off), or nothing recognized.
+	 */
+	analyzeServerInput: (text: string, options?: InvokeOptions) => typedError<AnalyzedInput, IpcError>(__TAURI_INVOKE("analyze_server_input", { text }, options)),
+	/**
+	 *  A server id for a name, an address or a command, free in the store
+	 *  (the same rule as `surject server add`).
+	 */
+	suggestServerId: (nameOrUrlOrCommand: string, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("suggest_server_id", { nameOrUrlOrCommand }, options)),
+	/**  The detected clients that can run `transport` (a new server's default). */
+	defaultClientsFor: (transport: TransportKind, options?: InvokeOptions) => typedError<string[], IpcError>(__TAURI_INVOKE("default_clients_for", { transport }, options)),
+	/**  "Check this address" (#47). */
+	checkServerAddress: (url: string, options?: InvokeOptions) => typedError<AddressCheck, IpcError>(__TAURI_INVOKE("check_server_address", { url }, options)),
+	/**  Records the answer for `host` (machine-local). */
+	answerAddressCheckHost: (host: string, allow: boolean, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("answer_address_check_host", { host, allow }, options)),
+	/**  The answered hosts (Settings). */
+	addressCheckHosts: (options?: InvokeOptions) => typedError<AddressCheckHost[], IpcError>(__TAURI_INVOKE("address_check_hosts", undefined, options)),
+	/**  Forgets the answer for `host`: the next check asks again. */
+	clearAddressCheckHost: (host: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("clear_address_check_host", { host }, options)),
+	/**  Each client's sign-in for a remote server (its details). */
+	clientSignIn: (serverId: string, options?: InvokeOptions) => typedError<ClientSignIn[], IpcError>(__TAURI_INVOKE("client_sign_in", { serverId }, options)),
+	/**  Runs a client's login command for a remote server, without waiting. */
+	runClientSignIn: (serverId: string, client: string, options?: InvokeOptions) => typedError<RunSignIn, IpcError>(__TAURI_INVOKE("run_client_sign_in", { serverId, client }, options)),
 	reviewMcpGitSource: (url: string, path: string | null, gitRef: string | null, options?: InvokeOptions) => typedError<McpSourceReview, IpcError>(__TAURI_INVOKE("review_mcp_git_source", { url, path, gitRef }, options)),
 	/**
 	 *  Reads the folder picked under `token` (`pick_skill_source` with
@@ -385,6 +410,40 @@ export type AddedRemote = {
 	warnings: IpcError[],
 };
 
+export type AddressCheck = {
+	outcome: AddressOutcome,
+	/**  The host the check contacts (for `answer_address_check_host`). */
+	host: string,
+	status: number | null,
+	oauth: AddressOAuth | null,
+	detail: string,
+};
+
+/**  A host answered for address checks (Settings). */
+export type AddressCheckHost = {
+	host: string,
+	allowed: boolean,
+};
+
+/**  The OAuth side of an `oauth` outcome. */
+export type AddressOAuth = {
+	authorizationServer: string,
+	/**  Clients can register themselves (either way below). */
+	registrationSupported: boolean,
+	/**  Dynamic client registration (RFC 7591). */
+	dynamicRegistration: boolean,
+	/**  Client ID Metadata Documents. */
+	clientIdMetadataDocument: boolean,
+	/**
+	 *  The authorization server's metadata was read; otherwise the three
+	 *  flags above are `false` for "not known".
+	 */
+	registrationKnown: boolean,
+};
+
+/**  What "Check this address" found. */
+export type AddressOutcome = "oauth" | "token" | "open" | "unreachable" | "unexpected" | "host_waiting";
+
 /**  One client with a skill folder. */
 export type AgentSkillClient = {
 	id: string,
@@ -477,6 +536,33 @@ export type AliasEntry = {
 	envName: string,
 	servers: string[],
 };
+
+/**  The Add dialog's detection result. */
+export type AnalyzedInput = {
+	kind: AnalyzedKind,
+	/**
+	 *  `url` and `command`: the Form, with a suggested id free in the store
+	 *  and the default clients selected.
+	 */
+	draft: ServerDraft | null,
+	/**
+	 *  `snippet`: the converted servers, as `convert_snippet` gives them
+	 *  (pasted secrets kept under their token).
+	 */
+	snippet: ConvertedServer[] | null,
+	repository: RepositoryInput | null,
+	folder: FolderInput | null,
+	/**
+	 *  `url` and `command`: client entries that already run it (offer
+	 *  Import instead).
+	 */
+	existing: ExistingEntry[],
+	/**  The detection result in English. */
+	message: string,
+};
+
+/**  What the pasted or typed text is. */
+export type AnalyzedKind = "url" | "snippet" | "command" | "repository" | "folder" | "unknown";
 
 export type AppInfo = {
 	/**  The app crate's version (`CARGO_PKG_VERSION`). */
@@ -808,6 +894,19 @@ export type ClientPreview = {
 	/**  Why the client cannot get this server. */
 	problem: IpcError | null,
 	warnings: IpcError[],
+};
+
+/**  One client's sign-in for a remote server. */
+export type ClientSignIn = {
+	client: string,
+	clientName: string,
+	kind: SignInKind,
+	/**  The login command as typed in a terminal (`codex mcp login n8n`). */
+	command: string | null,
+	steps: string,
+	docsUrl: string | null,
+	/**  The command and steps come from the client's documentation. */
+	verified: boolean,
 };
 
 /**  One commit with its diff against its first parent. */
@@ -1567,7 +1666,24 @@ export type ErrorCode =
  *  install or update carries no external report (its scan has not
  *  run): run the scan, then try again. Nothing was changed.
  */
-"external_scan_required";
+"external_scan_required" | 
+/**
+ *  "Check this address" (#47) would contact a host the user has not
+ *  allowed (never asked, or answered no): nothing was contacted. The
+ *  user answers the host prompt (the app, a terminal) or passes
+ *  `--allow-host`.
+ */
+"host_waiting";
+
+/**  A client entry, not managed by Surjection, that runs the same server. */
+export type ExistingEntry = {
+	client: string,
+	clientName: string,
+	/**  The entry's name in the client file. */
+	entryName: string,
+	/**  `user`, `project` or `project-local`. */
+	scope: string,
+};
 
 /**  Why the content was not scanned; never blocks. */
 export type ExternalNotScanned = "not_available" | "not_prepared" | "timeout" | "canceled" | "failed";
@@ -1679,6 +1795,15 @@ export type FirstRunState = {
 	showWelcome: boolean,
 	/**  SkillDock data is on this machine: the welcome offers the migration. */
 	skilldockFound: boolean,
+};
+
+/**
+ *  A folder to hand to `review_mcp_local_source`: the token it is kept
+ *  under (the path never crosses IPC) and its placeholder form.
+ */
+export type FolderInput = {
+	token: string,
+	placeholder: string,
 };
 
 export type FolderModeDto = "repo_per_machine" | "mirror" | "archive";
@@ -2945,6 +3070,11 @@ export type RemovedRemote = {
 	tokenDeleted: boolean,
 };
 
+/**  A repository to hand to Install > MCP > Git (`review_mcp_git_source`). */
+export type RepositoryInput = {
+	url: string,
+};
+
 /**  A resolver action (SPEC 8.2 default actions, 13.4 buttons). */
 export type ResolveAction = 
 /**  Write the desired entry over the file's (adopting a collision). */
@@ -3076,6 +3206,11 @@ export type ReviewedFile = {
 	content: string | null,
 	/**  Unified diff from the trusted content (masked), for a changed file. */
 	diff: string | null,
+};
+
+export type RunSignIn = {
+	started: boolean,
+	detail: string,
 };
 
 /**  One thing a rule matched. */
@@ -3233,6 +3368,9 @@ export type ServerRow = {
 	 */
 	invalid: IpcError | null,
 };
+
+/**  How a client signs in. */
+export type SignInKind = "command" | "in_client" | "connector" | "unsupported";
 
 /**  What to do with the folders of one name. */
 export type SkillAdoptAction = 

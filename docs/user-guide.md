@@ -368,10 +368,16 @@ always starts at User. The pages:
 - **MCP**: your servers with their per-client state (enabled, disabled,
   pending, drift, blocked, not supported). At project scope it lists that
   project's manifest servers (see [Projects and trust](#projects-and-trust)).
-  Toolbar: search, Refresh, **Paste config** (paste a server entry from any
-  client's JSON or TOML) and **Add**. The edit dialog has Form, TOML and
-  Preview tabs; Preview shows the entry each client gets, with secrets
-  masked. Below the list, **Not managed by Surjection** shows the entries
+  Toolbar: search, Refresh and **Add server**, whose menu also has **Local
+  command...**, **From Git or folder...**, **Browse catalogs...** and
+  **Import from your clients (N found)...** (see
+  [Adding a server in the app](#adding-a-server-in-the-app)). With no
+  servers yet, the page shows the same paste field and an Import button.
+  The edit dialog has Form, TOML and Preview tabs; Preview shows the
+  entry each client gets, with secrets masked. A remote server's details
+  have a **Sign-in** section (see
+  [Checking an address and signing in](#checking-an-address-and-signing-in)).
+  Below the list, **Not managed by Surjection** shows the entries
   the client files of the scope hold that Surjection leaves alone, per client
   and file, with **Import...** on each; the line above the list counts
   both ("7 managed, 3 not managed by Surjection"). A server added from a Git
@@ -394,15 +400,19 @@ always starts at User. The pages:
   page**; an untrusted or changed project is read only until **Review &
   trust**). Each card counts the client's entries not managed by Surjection,
   and **Manage** lists them with **Import...**.
-- **Install**: Skill (Git or Local folder or `.zip`/`.skill` archive),
-  MCP (**Form or paste**, or **From Git or folder**) and **Browse** (search
-  the online catalogs; see [Catalogs](#catalogs)). Skills are fetched and
-  scanned first and shown in a review (files, source, trust state and the
-  built-in scan's findings) before **Install**; see
+- **Install**: add new skills and MCP servers from catalogs, Git
+  repositories, folders, or a URL or snippet you paste. Skill (Git or
+  Local folder or `.zip`/`.skill` archive), MCP (**URL, snippet or
+  command**, which opens Add server filled in, or **From Git or folder**)
+  and **Browse** (search the online catalogs; see [Catalogs](#catalogs)).
+  Skills are fetched and scanned first and shown in a review (files,
+  source, trust state and the built-in scan's findings) before
+  **Install**; see
   [Servers from a Git repository or folder in the app](#servers-from-a-git-repository-or-folder-in-the-app)
   for MCP.
-- **Import**: bring in what your clients already have: MCP servers,
-  skill folders, project folders, and the SkillDock migration (see
+- **Import**: take over the MCP servers, skills and projects your clients
+  already have, with their settings and secrets: MCP servers, skill
+  folders, project folders, and the SkillDock migration (see
   [Importing in the app](#importing-in-the-app)).
 - **History**: every store commit, filtered by All, User or Projects
   (History covers every scope and does not follow the switcher), with Show
@@ -413,7 +423,9 @@ always starts at User. The pages:
 - **Settings**: App Preferences (Appearance, the not-managed notice),
   Versioning & Backup (remotes), Migration (a link to the Import page),
   Secrets, Sources (see [Source trust](#source-trust)), Catalogs (see
-  [Catalogs](#catalogs)), Agent integration
+  [Catalogs](#catalogs)), Address checks (see
+  [Checking an address and signing in](#checking-an-address-and-signing-in)),
+  Agent integration
   (see [The Surjection skill for agents](#the-surjection-skill-for-agents)),
   Updates (see [Updates](#updates)) and, last and set apart with a red
   border, Stop managing (see [Stop managing](#stop-managing)).
@@ -599,17 +611,33 @@ when a secret is missing, 78 for a configuration error.
 A server is one file, `store/servers/<id>.toml`. Ids are 1 to 64
 characters from `a-z`, `0-9`, `.`, `_` and `-`.
 
-Add a stdio server and enable it for two clients:
+Add a remote server from its address. The ID is made from the address,
+the transport is http (sse when the path ends in `/sse`), and the server
+is enabled for the detected clients that can run it:
+
+```
+surject server add https://mcp.linear.app/mcp
+```
+
+Add a stdio server from its command; the ID comes from the package or
+command:
+
+```
+surject server add -- npx -y @modelcontextprotocol/server-github
+```
+
+Name the ID yourself and pick the clients:
 
 ```
 surject server add github --client claude-code --client codex --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_PAT}' -- npx -y @modelcontextprotocol/server-github
-```
-
-Add a remote server for every detected client:
-
-```
 surject server add linear --url https://mcp.linear.app/mcp --header 'Authorization=Bearer ${secret:LINEAR_TOKEN}' --all-detected
 ```
+
+Which clients get a new server: without `--client`, `--all-detected` or
+`--no-clients`, the detected clients that can run the server's transport
+(before 1.2.0, a new server was enabled nowhere). `--client` (repeatable)
+names them, `--all-detected` follows every detected client, and
+`--no-clients` only defines the server.
 
 Use single quotes around values holding `${...}` so your shell does not
 expand them. Other options: `--transport stdio|http|sse`, `--cwd`,
@@ -617,14 +645,16 @@ expand them. Other options: `--transport stdio|http|sse`, `--cwd`,
 
 `surject server ls` lists servers, `surject server show <ID>` prints one,
 and `surject server rm <ID>...` removes servers (and the client entries
-Surjection wrote for them) in one commit.
+Surjection wrote for them) in one commit. `surject server check <ID|URL>`
+finds out what a remote server asks for (see
+[Checking an address and signing in](#checking-an-address-and-signing-in)).
 
-In the app, the MCP page's **Add** and **Paste config** buttons, and the
-Install page's MCP tab, do the same; the edit dialog also sets the
-environment, headers, enabled clients, secret delivery and allowed or
-denied tools. The TOML tab edits the file directly; the format is in SPEC
-section 5.2. Values in `env`, `headers`, `args`, `url` and `command` may
-hold references:
+In the app, **Add server** on the MCP page and **Install > MCP** do the
+same (see [Adding a server in the app](#adding-a-server-in-the-app)); the
+edit dialog also sets the environment, headers, enabled clients, secret
+delivery and allowed or denied tools. The TOML tab edits the file
+directly; the format is in SPEC section 5.2. Values in `env`, `headers`,
+`args`, `url` and `command` may hold references:
 
 | Reference | Meaning |
 |---|---|
@@ -636,7 +666,7 @@ hold references:
 When a pasted snippet holds a value that may be a secret (an
 `Authorization` header, a token in `env`, an `--api-key` argument, a key
 in the URL), the form gets a `${secret:ALIAS}` reference in its place, for
-example `Bearer ${secret:N8N_MCP_AUTHORIZATION}`, and the paste box lists
+example `Bearer ${secret:N8N_MCP_AUTHORIZATION}`, and the dialog lists
 each such field with the same choices as Import: **OS keyring** (the
 default: the value goes to the keyring when you save and is never shown
 again), **1Password reference**, **Environment variable**, or **Leave
@@ -649,6 +679,118 @@ alias left empty.
 On Windows, clients that start servers without a shell (Claude Desktop)
 get `npx` and other `.cmd` launchers wrapped as `cmd /c npx ...`
 automatically; the store keeps the portable `npx`.
+
+### Adding a server in the app
+
+On the **MCP** page, **Add server** (Ctrl+N) opens one dialog with two
+steps. Its menu (the arrow next to it) goes straight to **Local
+command...**, **From Git or folder...**, **Browse catalogs...** (with the
+**MCP servers only** filter on) or **Import from your clients (N
+found)...**. **Install > MCP > URL, snippet or command** opens the same
+dialog.
+
+1. **Paste.** Paste a server URL, a config snippet from any client (JSON
+   or TOML), or a command such as `npx -y @scope/server` into **Paste a
+   server URL, a config snippet, or a command**. Surjection detects what
+   it is as you type and says so ("Detected: Remote server (Streamable
+   HTTP)", "Detected: Config snippet", "Detected: Local command (stdio)").
+   A Git repository or folder goes on to **From Git or folder**, which
+   starts finding servers in it. When a client already has a server with
+   this URL or command, the dialog offers **Import instead**, which keeps
+   that client's settings and secrets. Links under the field lead to the
+   other ways in. **Continue** (Enter) moves on.
+2. **Review.** **Name** and **ID** (the ID follows the name until you
+   edit it, and is checked when you leave the field; a taken ID offers
+   **Use** *id* with a free one), **Connection** (transport, then the URL,
+   or the command and arguments), for a remote server **Sign-in**
+   (**Signs in with OAuth**, **Needs a token** with the headers, or **No
+   sign-in**) with **Check this address**, the secrets found in a pasted
+   snippet, and **Enable in clients**. The installed clients that can run
+   the transport are already on; clients that are not installed or have
+   no MCP config here are behind **Show N more**, and a server enabled for
+   no client gets a warning. **More options** holds the description,
+   working directory, environment or headers, secret delivery, the tool
+   filters and **Preview client entries**. **Back** returns to the paste
+   step; **Paste another** starts over from a new paste.
+
+   <picture><source media="(prefers-color-scheme: dark)" srcset="media/oauth-url-form.dark.webp"><img src="media/oauth-url-form.light.webp" alt="The review step of Add MCP server for a remote server: Name, ID, Connection with Streamable HTTP and the URL, and Sign-in with the result of Check this address." width="808" height="800"></picture>
+
+**Add server** (Ctrl+Enter) saves. Before saving, the dialog checks the
+ID rule, a taken ID, a missing command or address, and an address that is
+not `http(s)://`. Each problem shows under its field, a summary next to
+the button names them ("1 problem: ID", each name a link to its field),
+and focus moves to the first one. An error from the save itself is placed
+the same way, with its details.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/add-server-errors.dark.webp"><img src="media/add-server-errors.light.webp" alt="Add MCP server with an empty command: the error under the field and the summary next to the Add server button." width="808" height="800"></picture>
+
+After saving, the notification says where the server is enabled ("Added
+Linear. Enabled in omp, Claude Code." or "Added Linear. Not enabled in
+any client yet."). Its one action is **View**: it opens the server's card
+(clearing a search that hides it), expands it, scrolls to it and
+outlines it briefly. In review mode the action is **Review changes**, and
+when the apply left work, **Open Pending changes**. To undo an add, use
+**History**. Notifications with an action stay while the pointer or focus
+is on them.
+
+Keyboard shortcuts in the dialog and on the MCP page:
+
+| Keys | Where | Does |
+|---|---|---|
+| Ctrl+N | MCP page | Opens Add server |
+| Ctrl+V | MCP page, outside a text field | Opens Add server with the clipboard pasted |
+| Enter | Paste step | Continue |
+| Ctrl+Enter | Review step | Add server |
+| Esc | Add server | Closes; asks first (**Discard** or **Keep editing**) when something was typed |
+
+### Checking an address and signing in
+
+**Check this address**, in the review step of a remote server, finds out
+what the server asks for before you add it. It sends one MCP request to
+the address without credentials and, if the server uses OAuth, reads the
+public metadata the MCP authorization specification defines (the
+server's protected resource metadata and its sign-in server's metadata;
+the sign-in server may be another host).
+The first time for a host, Surjection asks ("Contact *host*?") and
+remembers the answer for that host on this computer; nothing is sent
+until you allow it. The result is one of: signs in with OAuth (with the
+sign-in server, and whether clients can register themselves with it, or
+"not known" when its metadata could not be read), asks for a token (add
+it as a header), answered without credentials, could
+not be reached, or an unexpected answer. It also sets the **Sign-in**
+choice. See [Security, Address check and client sign-in](security.md#address-check-and-client-sign-in-network-use) for the
+limits.
+
+**Settings > Address checks** lists each host you answered for (Allowed
+or Not allowed), with **Forget** to be asked again. The CLI uses the same
+answers:
+
+```
+surject server check linear                       # a saved server's address
+surject server check https://mcp.example.com/mcp  # any address
+```
+
+On a terminal it asks before contacting a new host; in a script,
+`--allow-host` allows it (and remembers that). Without either it contacts
+nothing and fails with `host_waiting` (exit code 4). It exits 0 when the
+server answered (OAuth, token or open) and 1 when it could not be reached
+or answered unexpectedly; `--json` prints the result.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/address-checks.dark.webp"><img src="media/address-checks.light.webp" alt="Settings, Address checks: mcp.linear.app Allowed and intranet.example.test Not allowed, each with Forget." width="1062" height="256"></picture>
+
+A remote server's details on the MCP page have a **Sign-in** section: for
+each client the server is enabled in, how that client signs in (**Sign-in
+command**, **Signs in inside the client**, **Add as a connector** or **No
+OAuth sign-in**), its steps and the documentation they come from; steps
+not confirmed against that documentation are marked **Not verified**.
+For Codex, Claude Code and OpenCode, **Sign in with *client*** runs the
+client's own login command (`codex mcp login <id>`, `claude mcp login
+<id>`, `opencode mcp auth <id>`) after a confirmation that shows the
+exact command. It runs in the background without a console window, gets
+no token or password from Surjection, and opens the client's sign-in in
+your browser. Surjection never holds the OAuth tokens: each client keeps
+its own. A walkthrough is in
+[Add a remote MCP server that signs in with OAuth](how-to/oauth-url.md).
 
 Change a server with `surject server edit <ID>`. The options of `add`
 replace what the file has (`-- <command> [args]`, `--url`, `--transport`,

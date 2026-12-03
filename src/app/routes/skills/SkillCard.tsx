@@ -57,6 +57,8 @@ export type SkillCardProps = {
    * under way, and `false` after: the list keeps such a card rendered (#17). Stable, like `onExpandedChange`.
    */
   onActiveChange?: (skillId: string, active: boolean) => void;
+  /** Just revealed by a toast's View: highlighted for a moment. */
+  revealed?: boolean;
 };
 
 // Memoized: a refetch or a search keystroke re-renders only the cards whose props changed.
@@ -407,8 +409,9 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
   return (
     <>
       <article
-        className={`skill-card skill-card--${layout}${expanded ? " is-expanded" : ""}`}
+        className={`skill-card skill-card--${layout}${expanded ? " is-expanded" : ""}${props.revealed ? " is-revealed" : ""}`}
         aria-label={skill.name}
+        data-reveal-id={skill.id}
       >
         <div className="skill-card__header">
           <div
@@ -416,6 +419,7 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
             role="button"
             tabIndex={0}
             aria-expanded={expanded}
+            data-reveal-focus
             onClick={() => onExpandedChange(!expanded)}
             onKeyDown={handleSummaryKeyDown}
           >

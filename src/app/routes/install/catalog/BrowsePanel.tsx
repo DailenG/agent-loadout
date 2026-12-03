@@ -27,12 +27,16 @@ import {
   type StatusLine,
 } from "./catalogText";
 import { CatalogOrigin, EntryDetail } from "./EntryDetail";
+import type { BrowseFilter } from "../target";
 
 export type BrowsePanelProps = {
   /** "View in Skills" on the success toast of a skill install. */
   onOpenSkills: () => void;
   /** Opens Settings, where Catalogs lives. */
   onOpenSettings?: () => void;
+  /** Every entry, or only MCP servers (the Add server menu's Browse catalogs, 1.2.0). */
+  filter?: BrowseFilter;
+  onFilterChange?: (filter: BrowseFilter) => void;
 };
 
 type Selected = { catalog: CatalogInfo; entry: CatalogEntry };
@@ -67,7 +71,7 @@ export function useCatalogsOverview() {
   return { overview, setOnline, answerHosts };
 }
 
-export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) {
+export function BrowsePanel({ onOpenSkills, onOpenSettings, filter = "all", onFilterChange }: BrowsePanelProps) {
   const { overview, setOnline, answerHosts } = useCatalogsOverview();
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
@@ -142,7 +146,10 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
       />
     );
   } else {
-    const searchable = data.catalogs.filter((catalog) => catalog.enabled);
+    // skills.sh lists skills only: an MCP-only search leaves it out.
+    const searchable = data.catalogs.filter(
+      (catalog) => catalog.enabled && !(filter === "server" && catalog.kind === "skills_sh"),
+    );
     const skillsSh = searchable.filter((catalog) => catalog.kind === "skills_sh");
     body = (
       <>
@@ -187,6 +194,21 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
             </button>
           </div>
           <p className="repo-form__hint-title">{t("catalog.search.hint")}</p>
+          {onFilterChange ? (
+            <div className="catalog-filter" role="radiogroup" aria-label={t("catalog.filter.aria")}>
+              {(["all", "server"] as const).map((value) => (
+                <label key={value} className={`catalog-filter__option${filter === value ? " is-selected" : ""}`}>
+                  <input
+                    type="radio"
+                    name={`${searchId}-filter`}
+                    checked={filter === value}
+                    onChange={() => onFilterChange(value)}
+                  />
+                  <span>{t(value === "all" ? "catalog.filter.all" : "catalog.filter.servers")}</span>
+                </label>
+              ))}
+            </div>
+          ) : null}
         </form>
         {searchable.length === 0 ? (
           <p className="catalog-muted">{t("catalog.noneEnabled")}</p>
@@ -201,6 +223,7 @@ export function BrowsePanel({ onOpenSkills, onOpenSettings }: BrowsePanelProps) 
               catalog={catalog}
               query={query}
               online={data.online}
+              serversOnly={filter === "server"}
               onOpen={openEntry}
             />
           ),
@@ -303,11 +326,13 @@ type SectionProps = {
   catalog: CatalogInfo;
   query: string;
   online: boolean;
+  /** Only MCP server entries are listed. */
+  serversOnly: boolean;
   onOpen: (catalog: CatalogInfo, entry: CatalogEntry) => void;
 };
 
 /** One catalog's results and status; searched on its own. Memoized: the search field's text is not its query. */
-const CatalogSection = memo(function CatalogSection({ catalog, query, online, onOpen }: SectionProps) {
+const CatalogSection = memo(function CatalogSection({ catalog, query, online, serversOnly, onOpen }: SectionProps) {
   const { commands } = useTransport();
   const queryClient = useQueryClient();
   const headingId = useId();
@@ -348,7 +373,7 @@ const CatalogSection = memo(function CatalogSection({ catalog, query, online, on
 
   const pages = search.data?.pages ?? [];
   const first = pages[0];
-  const entries = pages.flatMap((page) => page.entries);
+  const entries = pages.flatMap((page) => page.entries).filter((entry) => !serversOnly || entry.kind === "server");
   // Names shown more than once (skills.sh lists "pdf" from several repositories): their buttons name the publisher.
   const repeated = new Set(entries.map((entry) => entry.name).filter((name, i, all) => all.indexOf(name) !== i));
   const attribution = first?.attribution ?? catalog.attribution;

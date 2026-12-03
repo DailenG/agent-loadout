@@ -4,6 +4,7 @@
 // a fixed default; a test overrides the commands it cares about through
 // `commands`.
 
+import type { AnalyzedInput, ServerDraft } from "@/ipc/bindings";
 import type {
   AgentSkillStatus,
   AppInfo,
@@ -106,6 +107,122 @@ export const MOCK_CLIENTS: ClientInfo[] = [
 ];
 
 export const MOCK_SERVER_LIST: ServerList = { servers: [], clients: MOCK_CLIENTS, warnings: [] };
+
+/**
+ * The mock of core's `suggest_id` (1.2.0): a URL names the server after its host (without `www.`, `mcp.` and the
+ * top-level domain), a command after its package (scope and version dropped), anything else after its words;
+ * lowercase `a-z0-9._-`, 1 to 64, starting with a letter or digit. `taken` ids get `-2`, `-3`.
+ */
+export function mockSuggestId(text: string, taken: readonly string[] = []): string {
+  const trimmed = text.trim();
+  let base = trimmed;
+  const url = /^https?:\/\/([^/?#]+)/i.exec(trimmed);
+  if (url) {
+    const labels = url[1].toLowerCase().replace(/:\d+$/, "").split(".");
+    while (labels.length > 1 && (labels[0] === "www" || labels[0] === "mcp")) {
+      labels.shift();
+    }
+    base = (labels.length > 1 ? labels.slice(0, -1) : labels).join("-");
+  } else if (/^(npx|uvx|bunx|node|python3?|docker|pnpm|deno)\b/.test(trimmed)) {
+    const words = trimmed.split(/\s+/).slice(1).filter((word) => !word.startsWith("-"));
+    const pkg = words.find((word) => word !== "dlx" && word !== "run") ?? trimmed.split(/\s+/)[0];
+    base = pkg.replace(/^@/, "").replace(/@[^/]*$/, "").replace(/\//g, "-");
+  }
+  const slug = base
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[^a-z0-9]+/, "")
+    .replace(/[-._]+$/, "")
+    .slice(0, 64) || "server";
+  if (!taken.includes(slug)) {
+    return slug;
+  }
+  let n = 2;
+  while (taken.includes(`${slug}-${n}`)) {
+    n += 1;
+  }
+  return `${slug}-${n}`;
+}
+
+/** Detected clients that have an MCP config here: the mock's `default_clients_for` (every transport fits). */
+export function mockDefaultClients(clients: readonly ClientInfo[]): string[] {
+  return clients.filter((client) => client.detected && client.supported).map((client) => client.id);
+}
+
+function draftOf(fields: Partial<ServerDraft> & Pick<ServerDraft, "id" | "transport">): ServerDraft {
+  return {
+    displayName: null,
+    description: null,
+    command: null,
+    args: [],
+    url: null,
+    cwd: null,
+    env: [],
+    headers: [],
+    clients: { allDetected: false, clients: [] },
+    delivery: null,
+    toolsAllow: [],
+    toolsDeny: [],
+    ...fields,
+  };
+}
+
+const NO_ANALYSIS = { draft: null, snippet: null, repository: null, folder: null, existing: [] };
+
+/**
+ * The mock of `analyze_server_input` (1.2.0), the detection rules of the review: a repository URL, a remote URL
+ * (SSE when the path ends in `/sse`), a snippet (through `convert`, so a test's `convertSnippet` answers), a
+ * command line, or nothing usable. `existing` lists client entries already pointing at the same thing.
+ */
+export async function mockAnalyzeInput(
+  text: string,
+  convert: Commands["convertSnippet"],
+  clients: readonly ClientInfo[],
+  existing: (draft: ServerDraft) => AnalyzedInput["existing"] = () => [],
+): Promise<CommandResult<AnalyzedInput>> {
+  const trimmed = text.trim();
+  const defaults = mockDefaultClients(clients);
+  if (/^(https?:\/\/)?(www\.)?(github\.com|gitlab\.com)\/[^/\s]+\/[^/\s]+/i.test(trimmed) || /\.git$/i.test(trimmed)) {
+    const url = trimmed.startsWith("http") ? trimmed : `https://${trimmed}`;
+    return ok({ ...NO_ANALYSIS, kind: "repository", repository: { url }, message: "Git repository" });
+  }
+  if (/^https?:\/\/\S+$/i.test(trimmed)) {
+    const transport = /\/sse\/?$/i.test(trimmed) ? "sse" : "http";
+    const draft = draftOf({
+      id: mockSuggestId(trimmed),
+      transport,
+      url: trimmed,
+      clients: { allDetected: false, clients: defaults },
+    });
+    return ok({
+      ...NO_ANALYSIS,
+      kind: "url",
+      draft,
+      existing: existing(draft),
+      message: transport === "sse" ? "Remote server (SSE)" : "Remote server (Streamable HTTP)",
+    });
+  }
+  if (/^[[{]/.test(trimmed) || /^\[mcp_servers/.test(trimmed) || /^mcpServers\s*:/m.test(trimmed)) {
+    const converted = await convert(trimmed);
+    if (converted.status === "error") {
+      return converted;
+    }
+    return ok({ ...NO_ANALYSIS, kind: "snippet", snippet: converted.data, message: "Config snippet" });
+  }
+  if (/^(npx|uvx|bunx|node|python3?|docker|pnpm|deno)\s+\S/.test(trimmed) || /^([.~]|[A-Za-z]:)?[\\/]\S/.test(trimmed)) {
+    const [command, ...args] = trimmed.split(/\s+/);
+    const draft = draftOf({
+      id: mockSuggestId(trimmed),
+      transport: "stdio",
+      command,
+      args,
+      clients: { allDetected: false, clients: defaults },
+    });
+    return ok({ ...NO_ANALYSIS, kind: "command", draft, existing: existing(draft), message: "Local command (stdio)" });
+  }
+  return ok({ ...NO_ANALYSIS, kind: "unknown", message: "Not recognized" });
+}
 
 export const MOCK_APPLY_RUN: ApplyRun = {
   applyId: "01MOCKAPPLY0000000000000000",
@@ -531,6 +648,11 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
   const mcpCheckouts = new Map<string, MockGate>();
   const catalogState: CatalogMockState = { ...defaultCatalogState(), ...options.catalogs };
   const scannerState: ScannerMockState = { ...defaultScannerState(), ...options.scanner };
+  /** The clients `listServers` answers (an override's too), for the add-flow defaults. */
+  const listedClients = async (): Promise<ClientInfo[]> => {
+    const list = await merged.listServers();
+    return list.status === "ok" ? list.data.clients : MOCK_CLIENTS;
+  };
 
   const defaults: Commands = {
     ...catalogCommands(catalogState, { mcp: MOCK_MCP_REVIEW, skill: MOCK_SKILL_REVIEW }),
@@ -551,6 +673,18 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     convertSnippet: async () => ok([]),
     savePastedServer: async () => ok(MOCK_CHANGE),
     discardPaste: async () => ok(null),
+    analyzeServerInput: async (text) => mockAnalyzeInput(text, merged.convertSnippet, await listedClients()),
+    suggestServerId: async (text) => ok(mockSuggestId(text)),
+    defaultClientsFor: async () => ok(mockDefaultClients(await listedClients())),
+    checkServerAddress: async (url) => {
+      const host = new URL(url).host;
+      return ok({ outcome: "open", host, status: 200, oauth: null, detail: `${host} answered as an MCP server without credentials.` });
+    },
+    answerAddressCheckHost: async () => ok(null),
+    addressCheckHosts: async () => ok([]),
+    clearAddressCheckHost: async () => ok(null),
+    clientSignIn: async () => ok([]),
+    runClientSignIn: async () => ok({ started: true, detail: "" }),
     listSecretAliases: async () => ok([]),
     pendingPlan: async () => ok(MOCK_PENDING_PLAN),
     runApply: async () => ok(MOCK_CHANGE),

@@ -44,31 +44,38 @@ export const PASTED_SNIPPET = `{
   }
 }`;
 
-const openPaste = [
+const ADD_INPUT = "label=Paste a server URL, a config snippet, or a command";
+
+/** MCP, Add server: the dialog's input state. */
+const openAdd = [
   { click: "text=MCP" },
-  { waitFor: "text=Paste config" },
-  { click: "text=Paste config" },
-  { waitFor: "label=Paste a config snippet" },
-  { fill: "label=Paste a config snippet", text: PASTED_SNIPPET },
-  { click: "text=Convert" },
-  { waitText: "Filled the form from n8n-mcp" },
-  { scrollTop: "[role=dialog] textarea", to: 0 },
+  { waitFor: "text=Add server" },
+  { click: "text=Add server" },
+  { waitFor: ADD_INPUT },
 ];
 
+const pasteSnippet = [...openAdd, { fill: ADD_INPUT, text: PASTED_SNIPPET }, { waitText: "Detected: Config snippet" }];
+
+const openPaste = [
+  ...pasteSnippet,
+  { click: "[role=dialog] >>> text=Continue" },
+  { waitText: "Filled in from n8n-mcp" },
+];
+
+/** A hosted server from its address; the demo allowed mcp.linear.app already, so the check runs at once. */
+const REMOTE_URL = "https://mcp.linear.app/mcp";
+
+const pasteRemote = [...openAdd, { fill: ADD_INPUT, text: REMOTE_URL }, { waitText: "Detected: Remote server (Streamable HTTP)" }];
+
 const addRemoteServer = [
-  { click: "text=MCP" },
-  { waitFor: "text=Paste config" },
-  { click: "text=Add" },
-  { waitFor: "label=Transport" },
-  { click: "label=Transport" },
-  { click: "text=Streamable HTTP" },
-  { fill: "label=ID", text: "acme-docs" },
-  { fill: "label=Display name", text: "Acme Docs" },
-  { fill: "label=URL", text: "https://mcp.example.com/mcp" },
-  { click: "label=omp" },
-  { click: "label=Claude Code" },
-  { click: "label=Codex" },
-  { scroll: "label=Transport" },
+  ...pasteRemote,
+  { click: "[role=dialog] >>> text=Continue" },
+  { waitFor: "text=Check this address" },
+  { click: "text=Check this address" },
+  { waitText: "Signs in with OAuth (sign-in server" },
+  // The demo has a server "linear" already: a name of its own keeps the ID free.
+  { fill: "label=Name", text: "Linear Docs" },
+  { scroll: "label=Name" },
 ];
 
 const openCatalogs = [
@@ -146,9 +153,17 @@ export const SHOTS = [
     id: "mcp-page",
     query: INSTANT,
     steps: [{ click: "text=MCP" }, { waitText: "Issues, pull requests and code search" }],
-    highlight: ["text=Paste config", "text=Add"],
+    highlight: "text=Add server",
   },
   // Paste a snippet with a token (how-to/paste-token.md).
+  {
+    id: "add-server-input",
+    query: INSTANT,
+    steps: pasteSnippet,
+    crop: DIALOG,
+    pad: 24,
+    highlight: "[role=dialog] >>> text=Continue",
+  },
   {
     id: "paste-token-convert",
     query: INSTANT,
@@ -159,18 +174,83 @@ export const SHOTS = [
   {
     id: "paste-token-clients",
     query: INSTANT,
-    steps: [...openPaste, { click: "label=omp" }, { click: "label=Claude Code" }, { click: "label=Codex" }, { scroll: "label=URL" }],
+    steps: [...openPaste, { scroll: "[role=dialog] .mcp-form-apps" }],
     crop: DIALOG,
     pad: 24,
-    highlight: "[role=dialog] >>> text=Save",
+    highlight: "[role=dialog] >>> text=Add server",
+  },
+  // The error summary next to the main button (user-guide.md, Adding a server).
+  {
+    id: "add-server-errors",
+    query: INSTANT,
+    steps: [
+      ...openAdd,
+      { click: "[role=dialog] >>> text=Local command" },
+      { waitFor: "label=Name" },
+      { click: "[role=dialog] >>> text=Add server" },
+      { waitText: "problem" },
+    ],
+    crop: DIALOG,
+    pad: 24,
+    highlight: "[role=dialog] >>> .error-summary",
   },
   // A remote server with only a URL (how-to/oauth-url.md).
+  {
+    id: "oauth-url-detect",
+    query: INSTANT,
+    steps: pasteRemote,
+    crop: DIALOG,
+    pad: 24,
+  },
+  {
+    id: "oauth-url-consent",
+    query: INSTANT,
+    steps: [
+      ...openAdd,
+      { fill: ADD_INPUT, text: "https://mcp.example.com/mcp" },
+      { waitText: "Detected: Remote server" },
+      { click: "[role=dialog] >>> text=Continue" },
+      { waitFor: "text=Check this address" },
+      { click: "text=Check this address" },
+      { waitText: "Contact mcp.example.com?" },
+    ],
+    crop: "[role=alertdialog]",
+    pad: 24,
+  },
   {
     id: "oauth-url-form",
     query: INSTANT,
     steps: addRemoteServer,
     crop: DIALOG,
     pad: 24,
+  },
+  {
+    id: "add-server-toast",
+    query: INSTANT,
+    steps: [...addRemoteServer, { click: "[role=dialog] >>> text=Add server" }, { waitFor: ".app-notification" }],
+    crop: ".app-notification",
+    pad: 14,
+  },
+  {
+    id: "oauth-url-sign-in",
+    query: INSTANT,
+    steps: [
+      { click: "text=MCP" },
+      { waitFor: "[aria-label='Expand Context7']" },
+      { click: "[aria-label='Expand Context7']" },
+      { waitText: "Sign in with Codex" },
+      { scroll: "closest=section|Sign in with Codex" },
+    ],
+    crop: "closest=section|Sign in with Codex",
+    pad: 16,
+    highlight: "text=Sign in with Codex",
+  },
+  // Settings > Address checks (user-guide.md, security.md).
+  {
+    id: "address-checks",
+    query: INSTANT,
+    steps: openSettingsSection("Address checks"),
+    crop: "closest=section.settings-group|Address checks",
   },
   // Catalogs and the review (how-to/skill-catalog.md, getting-started.md, user-guide.md).
   {
@@ -220,7 +300,15 @@ export const SHOTS = [
   {
     id: "undo-notification",
     query: INSTANT,
-    steps: [...addRemoteServer, { click: "[role=dialog] >>> text=Save" }, { waitFor: ".app-notification" }],
+    steps: [
+      { click: "text=MCP" },
+      { waitFor: "[aria-label='Edit Context7']" },
+      { click: "[aria-label='Edit Context7']" },
+      { waitFor: "label=Description" },
+      { fill: "label=Description", text: "Library documentation for prompts." },
+      { click: "[role=dialog] >>> text=Save" },
+      { waitFor: ".app-notification" },
+    ],
     crop: ".app-notification",
     pad: 14,
   },
@@ -277,17 +365,18 @@ export const CLIPS = [
   {
     id: "paste-token",
     query: INSTANT,
-    setup: [{ click: "text=MCP" }, { waitFor: "text=Paste config" }],
+    setup: [{ click: "text=MCP" }, { waitFor: "text=Add server" }],
     steps: [
-      { click: "text=Paste config", pause: 700 },
-      { fill: "label=Paste a config snippet", text: PASTED_SNIPPET, pause: 600 },
-      { click: "text=Convert", pause: 1_300 },
-      { waitText: "Filled the form from n8n-mcp" },
-      { scrollTop: "[role=dialog] textarea", to: 0, pause: 300 },
-      { click: "label=omp", pause: 250 },
-      { click: "label=Claude Code", pause: 250 },
-      { click: "label=Codex", pause: 600 },
-      { click: "[role=dialog] >>> text=Save", pause: 1_200 },
+      { click: "text=Add server", pause: 700 },
+      { fill: ADD_INPUT, text: PASTED_SNIPPET, pause: 900 },
+      { waitText: "Detected: Config snippet" },
+      { click: "[role=dialog] >>> text=Continue", pause: 1_300 },
+      { waitText: "Filled in from n8n-mcp" },
+      { scroll: "[role=dialog] .mcp-form-apps", pause: 900 },
+      { click: "[role=dialog] >>> text=Add server", pause: 1_000 },
+      { waitFor: ".app-notification" },
+      // The demo does not list a saved server, so the clip ends on the notification instead of following View.
+      { hover: ".app-notification >>> text=View", pause: 1_800 },
     ],
   },
   {
@@ -327,6 +416,13 @@ export const CLIPS = [
  * their buttons on screen (the bottom of `target` within the window).
  */
 export const LAYOUT_CHECKS = [
+  {
+    id: "add-server-review",
+    query: INSTANT,
+    viewport: VIEWPORT,
+    steps: [...addRemoteServer],
+    target: "[role=dialog] >>> .mcp-edit-dialog__footer",
+  },
   {
     id: "welcome-import",
     query: "?firstrun=1&apply=instant",

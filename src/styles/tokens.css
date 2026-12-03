@@ -20807,3 +20807,460 @@ button.settings-form-item:disabled {
   color: var(--surface);
 }
 /* end M60 */
+
+/* 1.2.0: Add server (one entry, one two-state dialog), errors at the field, View, address check, sign-in */
+.field-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.field-error__icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.mcp-form-field input[aria-invalid="true"],
+.mcp-json-editor[aria-invalid="true"],
+:root[data-theme="dark"] .mcp-form-field input[aria-invalid="true"],
+:root[data-theme="dark"] .mcp-json-editor[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.link-button:hover {
+  text-decoration-thickness: 2px;
+}
+
+.link-button:focus-visible,
+.split-button__item:focus-visible,
+.more-options__toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.field-error__fix {
+  font-size: 0.875rem;
+}
+
+.mcp-edit-dialog__footer .error-summary {
+  margin-right: auto;
+  min-width: 0;
+}
+
+.error-summary {
+  display: grid;
+  gap: 2px;
+}
+
+.error-summary__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.error-summary__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--danger-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.more-options {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+.more-options__toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--heading);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-options__chevron {
+  display: inline-block;
+  width: 12px;
+  color: var(--muted);
+}
+
+.more-options__summary {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.mcp-form-apps__more {
+  margin-top: 2px;
+}
+
+.mcp-form-apps__none {
+  font-size: 0.82rem;
+}
+
+.split-button {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.split-button__main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  gap: 6px;
+}
+
+.split-button__toggle {
+  min-width: 28px;
+  padding: 0 8px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.split-button__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  min-width: 260px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.16);
+}
+
+.split-button__item {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--heading);
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.split-button__item:hover,
+.split-button__item:focus {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+:root[data-theme="dark"] .split-button__menu {
+  border-color: #414141;
+  background: #292929;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.add-server-field {
+  display: grid;
+  gap: 6px;
+  width: min(560px, 100%);
+  margin: 6px auto 0;
+  text-align: left;
+}
+
+.add-server-field__row {
+  display: flex;
+  gap: 8px;
+}
+
+.add-server-field__row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--line-control);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--heading);
+}
+
+/* The Add server dialog wraps header, body and footer in one frame (for its
+   keyboard handler), so the frame takes the dialog's rows: the body scrolls
+   and the footer stays in view. */
+.add-server-dialog > .add-server__frame {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.add-server__input.mcp-json-editor {
+  min-height: 96px;
+}
+
+.add-server__detected {
+  min-height: 1.3em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.add-server__others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.add-server__back {
+  font-size: 0.84rem;
+}
+
+.add-server__back::before {
+  content: "\2039\00a0";
+}
+
+.add-server__group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.add-server__group > legend {
+  padding: 0 4px;
+  color: var(--heading);
+  font-size: 0.86rem;
+  font-weight: 550;
+}
+
+.add-server__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.add-server__choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--heading);
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.add-server__choice input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.add-server__existing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.add-server__existing p {
+  margin: 0;
+}
+
+.add-server__keys {
+  margin-right: auto;
+}
+
+.mcp-paste-box__filled .link-button {
+  font-size: inherit;
+}
+
+.address-check {
+  display: grid;
+  gap: 6px;
+}
+
+.address-check__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.address-check__outcome {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--heading);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.address-check__outcome.tone-success {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.address-check__outcome.tone-info {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.address-check__outcome.tone-warning {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.address-check__outcome.tone-danger {
+  color: var(--danger-text);
+}
+
+.mcp-sign-in {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-sign-in__client {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.mcp-sign-in__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--heading);
+}
+
+.mcp-sign-in__run {
+  margin-left: auto;
+}
+
+.mcp-sign-in__steps {
+  margin: 0;
+  color: var(--heading);
+  font-size: 0.84rem;
+}
+
+.mcp-sign-in__command {
+  display: block;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--heading);
+  font-family: "SF Mono", "JetBrains Mono", monospace;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mcp-sign-in__docs {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* ConfirmDialog has no icon: its copy takes the whole width of the batch-delete grid. */
+.confirm-dialog > .batch-delete-dialog__copy {
+  grid-column: 1 / -1;
+}
+
+.confirm-dialog__body {
+  display: grid;
+  gap: 8px;
+}
+
+.confirm-dialog__body p {
+  margin: 0;
+}
+
+.catalog-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 6px;
+}
+
+.catalog-filter__option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--heading);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+/* View: the revealed card is outlined for a moment. */
+.mcp-server-card.is-revealed,
+.skill-card.is-revealed {
+  animation: reveal-highlight 2s var(--ease-standard);
+}
+
+@keyframes reveal-highlight {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcp-server-card.is-revealed,
+  .skill-card.is-revealed {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+}
+/* end 1.2.0 */

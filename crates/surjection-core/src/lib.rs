@@ -7,6 +7,7 @@
 
 pub mod access;
 pub mod adapters;
+pub mod address_check;
 pub mod agent;
 pub mod apply;
 pub mod brand;
@@ -27,6 +28,7 @@ pub mod process;
 pub mod remote;
 pub mod scan;
 pub mod secrets;
+pub mod server_input;
 pub mod skills;
 pub mod sources;
 pub mod store;

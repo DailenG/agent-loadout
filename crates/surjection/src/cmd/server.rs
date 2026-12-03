@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 use clap::builder::PossibleValuesParser;
 use clap::{ArgGroup, Args, Subcommand, ValueEnum};
 use serde_json::{Value, json};
+use std::io::IsTerminal as _;
+use surjection_core::address_check::{self, AddressCheck, HostConsent, Outcome};
 use surjection_core::apply::import::unrelease_clients;
 use surjection_core::apply::render::{DesiredState, Detected};
 use surjection_core::apply::{ApplyReport, Touched};
@@ -32,6 +34,7 @@ use surjection_core::model::project::ProjectServer;
 use surjection_core::model::server::{Enable, Meta, Server, ServerSource, Transport};
 use surjection_core::remote::git::{IDLE_TIMEOUT, SystemRunner};
 use surjection_core::scan::ScanReport;
+use surjection_core::server_input::{self, suggest};
 use surjection_core::skills::install::{Decisions, FileChange, Source, UpdateStatus};
 use surjection_core::skills::{LinkKind, SkillsEnv};
 use surjection_core::sources::SourceRef;
@@ -84,6 +87,11 @@ enum ServerCommand {
         #[arg(required = true)]
         ids: Vec<String>,
     },
+    /// Check what a remote server asks for before it answers: OAuth
+    /// sign-in, a token, or nothing. Sends one unauthenticated MCP request
+    /// to its host (and, for OAuth, reads the public metadata the MCP
+    /// authorization specification defines), only for a host you allowed.
+    Check(CheckArgs),
     /// Update servers added with --from (all, or ID) to what their source
     /// gives now; --check only reports.
     Update {
@@ -128,14 +136,17 @@ enum ServerCommand {
 
 #[derive(Debug, Args)]
 struct AddArgs {
-    /// Server id: 1 to 64 characters from a-z, 0-9, '.', '_', '-'. With
-    /// --from: the id of the one draft saved [default: from its name].
-    #[arg(required_unless_present = "from")]
+    /// Server id: 1 to 64 characters from a-z, 0-9, '.', '_', '-'. Or the
+    /// address of a remote server (https://...): its id is then made from
+    /// the address, as without an id for --url or a command after `--`.
+    /// With --from: the id of the one draft saved [default: from its name].
+    #[arg(required_unless_present_any = ["from", "url", "command"], value_name = "ID|URL")]
     id: Option<String>,
     /// Endpoint of an http or sse server.
     #[arg(long)]
     url: Option<String>,
-    /// Transport [default: stdio, or http with --url].
+    /// Transport [default: stdio; for an address, sse when its path ends in
+    /// /sse, else http].
     #[arg(long, value_enum)]
     transport: Option<TransportArg>,
     /// Environment variable of a stdio server; the value may be a reference
@@ -155,7 +166,8 @@ struct AddArgs {
     /// Tag (repeatable).
     #[arg(long = "tag", value_name = "TAG")]
     tags: Vec<String>,
-    /// Enable at system scope for this client (repeatable).
+    /// Enable at system scope for this client (repeatable) [default: the
+    /// detected clients that can run the server's transport].
     #[arg(
         long = "client",
         value_name = "CLIENT",
@@ -165,6 +177,9 @@ struct AddArgs {
     /// Enable at system scope for every detected client.
     #[arg(long)]
     all_detected: bool,
+    /// Enable for no client (the server is only defined).
+    #[arg(long, conflicts_with_all = ["clients", "all_detected"])]
+    no_clients: bool,
     /// Command and arguments of a stdio server, after `--`.
     #[arg(last = true, value_name = "COMMAND")]
     command: Vec<String>,
@@ -310,6 +325,17 @@ struct SwitchArgs {
     shared: bool,
 }
 
+#[derive(Debug, Args)]
+struct CheckArgs {
+    /// A server id (its address is checked) or an address (https://...).
+    #[arg(value_name = "ID|URL")]
+    target: String,
+    /// Allow the address's host for address checks on this machine
+    /// without asking (for scripts); the answer is remembered.
+    #[arg(long)]
+    allow_host: bool,
+}
+
 /// `--client` values: the known client ids.
 fn client_ids() -> PossibleValuesParser {
     PossibleValuesParser::new(KNOWN_CLIENTS.iter().map(|client| client.id))
@@ -337,6 +363,7 @@ pub fn run(ctx: &Context, args: &ServerArgs) -> Result<u8, CoreError> {
         ServerCommand::Enable(args) => switch(ctx, args, true),
         ServerCommand::Disable(args) => switch(ctx, args, false),
         ServerCommand::Rm { ids } => remove(ctx, ids),
+        ServerCommand::Check(args) => check(ctx, args),
         ServerCommand::Update {
             id,
             check,
@@ -499,8 +526,30 @@ fn show(ctx: &Context, id: &str) -> Result<(), CoreError> {
 }
 
 fn add(ctx: &Context, args: &AddArgs) -> Result<u8, CoreError> {
-    let id = args.id.clone().unwrap_or_default();
-    let server = build_server(&id, args);
+    let (given_id, url) = id_and_url(args)?;
+    // An address's path names its transport (`/sse`), as in the app.
+    let transport = match (args.transport, &url) {
+        (Some(transport), _) => Transport::from(transport),
+        (None, Some(url)) => server_input::transport_from_url(url),
+        (None, None) => Transport::Stdio,
+    };
+    let ax = ctx.apply_env();
+    let (id, selection) = {
+        let store = ctx.open_store()?;
+        let id = match given_id {
+            Some(id) => id,
+            None => inferred_id(store.as_ref(), url.as_deref(), &args.command)?,
+        };
+        let selection = match clients(args) {
+            ClientsArg::Given(selection) => selection,
+            ClientsArg::Default => {
+                let ids = server_input::default_clients(store.as_ref(), &ax, transport)?;
+                (!ids.is_empty()).then_some(ClientSelection::List(ids))
+            }
+        };
+        (id, selection)
+    };
+    let server = build_server(&id, url.as_deref(), transport, args, selection.clone());
     // Checked before the store is opened, so a bad definition creates nothing.
     let diagnostics = server.validate(Some(&id));
     if let Some(err) = diagnostics.first_error(None) {
@@ -511,7 +560,6 @@ fn add(ctx: &Context, args: &AddArgs) -> Result<u8, CoreError> {
     let store = ctx.open_store_for_change()?;
     let operation =
         Operation::new("server.add", format!("server: add {id}")).entity(format!("server/{id}"));
-    let ax = ctx.apply_env();
     let committed = store.transaction(operation, |tx| {
         tx.add_server(server)?;
         instant_apply(tx, &ax, &Touched::Servers(vec![id.clone()]))
@@ -522,6 +570,7 @@ fn add(ctx: &Context, args: &AddArgs) -> Result<u8, CoreError> {
         print_json(&json!({
             "schema": JSON_SCHEMA,
             "server": id,
+            "clients": selection_json(selection.as_ref()),
             "commit": commit,
             "apply": report.as_ref().map(|r| report_json(r, committed.commit.as_ref())),
         }));
@@ -530,6 +579,14 @@ fn add(ctx: &Context, args: &AddArgs) -> Result<u8, CoreError> {
             "Added server {id} (commit {}).",
             committed.commit.as_ref().map_or("none", |c| c.short())
         );
+        match &selection {
+            Some(ClientSelection::List(ids)) => println!("Enabled for: {}.", ids.join(", ")),
+            Some(ClientSelection::AllDetected) => println!("Enabled for every detected client."),
+            None => println!(
+                "Not enabled for any client yet; run `{} server enable {id} --client <CLIENT>`.",
+                surjection_core::brand::BIN_NAME
+            ),
+        }
         if let Some(report) = &report {
             print_report(report, committed.commit.as_ref());
         }
@@ -537,12 +594,13 @@ fn add(ctx: &Context, args: &AddArgs) -> Result<u8, CoreError> {
     Ok(report.as_ref().map_or(0, apply_exit_code))
 }
 
-fn build_server(id: &str, args: &AddArgs) -> Server {
-    let transport = match (args.transport, &args.url) {
-        (Some(TransportArg::Stdio), _) | (None, None) => Transport::Stdio,
-        (Some(TransportArg::Http), _) | (None, Some(_)) => Transport::Http,
-        (Some(TransportArg::Sse), _) => Transport::Sse,
-    };
+fn build_server(
+    id: &str,
+    url: Option<&str>,
+    transport: Transport,
+    args: &AddArgs,
+    clients: Option<ClientSelection>,
+) -> Server {
     let map = |pairs: &[(String, String)]| {
         (!pairs.is_empty()).then(|| pairs.iter().cloned().collect::<BTreeMap<_, _>>())
     };
@@ -551,7 +609,7 @@ fn build_server(id: &str, args: &AddArgs) -> Server {
     body.transport = Some(transport);
     body.command = args.command.first().cloned();
     body.args = (args.command.len() > 1).then(|| args.command[1..].to_vec());
-    body.url = args.url.clone();
+    body.url = url.map(str::to_owned);
     body.cwd = args.cwd.clone();
     body.env = map(&args.env);
     body.headers = map(&args.headers);
@@ -562,20 +620,83 @@ fn build_server(id: &str, args: &AddArgs) -> Server {
         origin: Some("manual".to_owned()),
         ..Meta::default()
     });
-    server.enable = clients(args).map(|clients| Enable {
+    server.enable = clients.map(|clients| Enable {
         clients: Some(clients),
         ..Enable::default()
     });
     server
 }
 
-/// The `--client`/`--all-detected` choice.
-fn clients(args: &AddArgs) -> Option<ClientSelection> {
-    if args.all_detected {
-        Some(ClientSelection::AllDetected)
+/// Which clients `add` enables the server for.
+enum ClientsArg {
+    /// `--client`, `--all-detected` or `--no-clients` (`None`).
+    Given(Option<ClientSelection>),
+    /// Nothing given: the detected clients that can run the transport.
+    Default,
+}
+
+/// The `--client`/`--all-detected`/`--no-clients` choice.
+fn clients(args: &AddArgs) -> ClientsArg {
+    if args.no_clients {
+        ClientsArg::Given(None)
+    } else if args.all_detected {
+        ClientsArg::Given(Some(ClientSelection::AllDetected))
+    } else if !args.clients.is_empty() {
+        ClientsArg::Given(Some(ClientSelection::List(args.clients.clone())))
     } else {
-        (!args.clients.is_empty()).then(|| ClientSelection::List(args.clients.clone()))
+        ClientsArg::Default
     }
+}
+
+/// Whether `text` is an `http(s)://` address (a positional address).
+fn is_address(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://")
+}
+
+/// The id and the address `add` was given: a positional address is the
+/// URL (its id is inferred), else the positional is the id.
+fn id_and_url(args: &AddArgs) -> Result<(Option<String>, Option<String>), CoreError> {
+    match (&args.id, &args.url) {
+        (Some(text), _) if server_input::repository_url(text).is_some() => Err(CoreError::new(
+            ErrorCode::InvalidValue,
+            format!("{text} looks like a repository; use --from {text}"),
+        )),
+        (None, Some(url)) if server_input::repository_url(url).is_some() => Err(CoreError::new(
+            ErrorCode::InvalidValue,
+            format!("{url} looks like a repository; use --from {url}"),
+        )),
+        (Some(text), None) if is_address(text) => Ok((None, Some(text.clone()))),
+        (Some(text), Some(_)) if is_address(text) => Err(CoreError::new(
+            ErrorCode::InvalidValue,
+            "the address is given twice (as the first argument and as --url); give it once",
+        )),
+        (id, url) => Ok((id.clone(), url.clone())),
+    }
+}
+
+/// The id an address or command suggests, made unique among the store's
+/// servers (`-2`, `-3`, ...), as the app's Add dialog does.
+fn inferred_id(
+    store: Option<&Store<'_>>,
+    url: Option<&str>,
+    command: &[String],
+) -> Result<String, CoreError> {
+    let base = match url {
+        Some(url) => suggest::from_url(url),
+        None => suggest::from_command(command),
+    }
+    .ok_or_else(|| {
+        CoreError::new(
+            ErrorCode::InvalidValue,
+            "no server id given, and none can be made from the address or command; give one",
+        )
+    })?;
+    let taken: Vec<String> = match store {
+        Some(store) => store.servers()?.into_iter().map(|entry| entry.id).collect(),
+        None => Vec::new(),
+    };
+    Ok(suggest::unique(&base, |id| taken.iter().any(|t| t == id)))
 }
 
 fn remove(ctx: &Context, ids: &[String]) -> Result<u8, CoreError> {
@@ -1111,6 +1232,149 @@ fn unchanged(ctx: &Context, message: &str, mut out: Value) -> u8 {
     0
 }
 
+/// `surject server check <ID|URL>`: the address check (#47) for a remote
+/// server's address, after the host consent: recorded, `--allow-host`,
+/// or asked on a terminal. Without consent and without a terminal it
+/// refuses (`host_waiting`) and contacts nothing. Exits 0 for `oauth`,
+/// `token` and `open`, 1 when the server could not be checked.
+fn check(ctx: &Context, args: &CheckArgs) -> Result<u8, CoreError> {
+    let url = if is_address(&args.target) {
+        args.target.clone()
+    } else {
+        ids::check(IdKind::Server, &args.target)?;
+        let store = ctx.open_store()?.ok_or_else(|| not_found(&args.target))?;
+        let doc = store
+            .server(&args.target)?
+            .ok_or_else(|| not_found(&args.target))?;
+        doc.value().body.url.clone().ok_or_else(|| {
+            CoreError::new(
+                ErrorCode::InvalidValue,
+                format!(
+                    "server {:?} has no address (it is a local command server)",
+                    args.target
+                ),
+            )
+        })?
+    };
+    let parsed = address_check::checked_url(&url)?;
+    let host = address_check::host_key(&parsed);
+    let state = ctx.home.state_dir();
+    if address_check::consent(ctx.fs(), &state, &host)? != HostConsent::Allowed {
+        let allow = if args.allow_host {
+            true
+        } else if !ctx.json && std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
+            let stdin = std::io::stdin();
+            host_prompt(&host, &mut stdin.lock(), &mut std::io::stderr())?
+        } else {
+            return Err(CoreError::new(
+                ErrorCode::HostWaiting,
+                format!(
+                    "the check would contact {host}, which is not allowed on this machine; run it \
+                     in a terminal to answer, or pass --allow-host"
+                ),
+            ));
+        };
+        address_check::answer_host(ctx.fs(), &state, &host, allow)?;
+        if !allow {
+            return Err(CoreError::new(
+                ErrorCode::HostWaiting,
+                format!("not checked: {host} is not allowed"),
+            ));
+        }
+    }
+    let result = address_check::check(&ctx.env, ctx.fs(), &state, &url)?;
+    if ctx.json {
+        print_json(&json!({
+            "schema": JSON_SCHEMA,
+            "check": check_json(&url, &result),
+        }));
+    } else {
+        print_address_check(&url, &result);
+    }
+    Ok(match result.outcome {
+        Outcome::OAuth | Outcome::Token | Outcome::Open => 0,
+        Outcome::Unreachable | Outcome::Unexpected | Outcome::HostWaiting => 1,
+    })
+}
+
+/// Asks whether `host` may be contacted; anything but yes is no.
+fn host_prompt(
+    host: &str,
+    input: &mut dyn std::io::BufRead,
+    out: &mut dyn std::io::Write,
+) -> Result<bool, CoreError> {
+    let io = |err: std::io::Error| {
+        CoreError::new(
+            ErrorCode::IoError,
+            format!("cannot write the prompt: {err}"),
+        )
+    };
+    writeln!(
+        out,
+        "Checking sends one MCP request to {host} without credentials and, if it uses OAuth, \
+         reads public metadata from its sign-in server, which may be another host."
+    )
+    .map_err(io)?;
+    write!(
+        out,
+        "Allow {host} for address checks on this machine? [y/N] "
+    )
+    .map_err(io)?;
+    out.flush().map_err(io)?;
+    let mut line = String::new();
+    input
+        .read_line(&mut line)
+        .map_err(|err| CoreError::new(ErrorCode::IoError, format!("cannot read stdin: {err}")))?;
+    Ok(matches!(
+        line.trim().to_ascii_lowercase().as_str(),
+        "y" | "yes"
+    ))
+}
+
+fn check_json(url: &str, check: &AddressCheck) -> Value {
+    json!({
+        "url": url,
+        "host": check.host,
+        "outcome": check.outcome.as_str(),
+        "status": check.status,
+        "oauth": check.oauth.as_ref().map(|oauth| json!({
+            "authorization_server": oauth.authorization_server,
+            "registration_supported": oauth.registration_supported(),
+            "dynamic_registration": oauth.dynamic_registration,
+            "client_id_metadata_document": oauth.client_id_metadata_document,
+            "registration_known": oauth.registration_known,
+        })),
+        "detail": check.detail,
+    })
+}
+
+fn print_address_check(url: &str, check: &AddressCheck) {
+    let what = match check.outcome {
+        Outcome::OAuth => "signs in with OAuth",
+        Outcome::Token => "needs a token",
+        Outcome::Open => "answered without credentials",
+        Outcome::Unreachable => "could not be reached",
+        Outcome::Unexpected => "unexpected answer",
+        Outcome::HostWaiting => "not checked",
+    };
+    println!("{url}: {what}");
+    if let Some(status) = check.status {
+        println!("  HTTP status: {status}");
+    }
+    if let Some(oauth) = &check.oauth {
+        println!("  Authorization server: {}", oauth.authorization_server);
+        let registers = if !oauth.registration_known {
+            "not known"
+        } else if oauth.registration_supported() {
+            "yes"
+        } else {
+            "no"
+        };
+        println!("  Clients register themselves: {registers}");
+    }
+    println!("  {}", check.detail);
+}
+
 fn not_found(id: &str) -> CoreError {
     CoreError::new(ErrorCode::NotFound, format!("server {id:?} does not exist"))
 }
@@ -1532,7 +1796,20 @@ fn add_from(ctx: &Context, args: &AddArgs) -> Result<u8, CoreError> {
             "an id names one draft; pick one with --pick",
         ));
     }
-    let selection = clients(args);
+    // Per draft: what was given, else the detected clients that can run
+    // its transport.
+    let ax = ctx.apply_env();
+    let selections: Vec<Option<ClientSelection>> = match clients(args) {
+        ClientsArg::Given(selection) => vec![selection; drafts.len()],
+        ClientsArg::Default => drafts
+            .iter()
+            .map(|draft| {
+                let transport = draft.server.body.transport.unwrap_or(Transport::Stdio);
+                server_input::default_clients(Some(&store), &ax, transport)
+                    .map(|ids| (!ids.is_empty()).then_some(ClientSelection::List(ids)))
+            })
+            .collect::<Result<_, _>>()?,
+    };
     // A registry entry's drafts run from their own sources (a package, a
     // remote host): each picked one is asked about.
     let mut own_answer = None;
@@ -1550,7 +1827,8 @@ fn add_from(ctx: &Context, args: &AddArgs) -> Result<u8, CoreError> {
     let picks: Vec<Pick> = drafts
         .iter()
         .zip(grants)
-        .map(|(draft, trust)| {
+        .zip(selections)
+        .map(|((draft, trust), selection)| {
             let mut server = draft.server.clone();
             if let Some(id) = &args.id {
                 server.id.clone_from(id);
@@ -1565,7 +1843,7 @@ fn add_from(ctx: &Context, args: &AddArgs) -> Result<u8, CoreError> {
             if !args.tags.is_empty() {
                 body.tags = Some(args.tags.clone());
             }
-            server.enable = selection.clone().map(|clients| Enable {
+            server.enable = selection.map(|clients| Enable {
                 clients: Some(clients),
                 ..Enable::default()
             });

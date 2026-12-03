@@ -278,7 +278,7 @@ describe("App shell", () => {
   it("renders page toolbars in the header slot", async () => {
     const { user } = renderApp();
 
-    await user.click(within(primaryNav()).getByRole("button", { name: "MCP" }));
+    // Skills (the first page) puts its Install button there.
     const install = await within(header()).findByRole("button", { name: t("toolbar.goInstall") });
 
     await user.click(install);

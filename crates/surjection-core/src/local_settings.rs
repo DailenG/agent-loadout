@@ -98,6 +98,9 @@ pub struct LocalSettings {
     /// version that ran it): the automatic run at start is not repeated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loadout_migration: Option<String>,
+    /// "Check this address" answers per host (#47). Absent: none yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address_check_hosts: Option<AddressCheckHosts>,
     /// Every other key, kept as it is (`[snyk_agent_scan]` of 0.7.0 among
     /// them: `scan::external::snyk_leftover` removes it).
     #[serde(flatten)]
@@ -116,6 +119,17 @@ pub struct SkillSpectorSettings {
     pub timeout_secs: Option<u64>,
 }
 
+/// `[address_check_hosts]`: the hosts the user answered for "Check this
+/// address" (#47). A host in neither list was never asked about; the
+/// check contacts only `allowed` hosts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddressCheckHosts {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub denied: Vec<String>,
+}
+
 impl Default for LocalSettings {
     fn default() -> Self {
         Self {
@@ -129,6 +143,7 @@ impl Default for LocalSettings {
             online_catalog_hosts_not_now: None,
             skillspector: None,
             loadout_migration: None,
+            address_check_hosts: None,
             extra: toml::Table::new(),
         }
     }

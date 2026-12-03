@@ -26,6 +26,7 @@ pub mod resolve;
 pub mod scan;
 pub mod scanner;
 pub mod secrets;
+pub mod server_add;
 pub mod servers;
 pub mod skills;
 pub mod sources;
@@ -55,6 +56,8 @@ mod tests_read_only;
 mod tests_scan;
 #[cfg(test)]
 mod tests_scanner;
+#[cfg(test)]
+mod tests_server_add;
 #[cfg(test)]
 mod tests_skills;
 #[cfg(test)]
@@ -179,6 +182,9 @@ fn sibling_launcher() -> Option<PathBuf> {
     candidate.is_file().then_some(candidate)
 }
 
+/// Folders the Add dialog detected while typing that keep a token.
+const TYPED_FOLDERS: usize = 8;
+
 /// Process-wide state the commands read. The core is built once at
 /// startup; a failure is kept and reported by every command that needs it.
 pub struct AppState {
@@ -273,7 +279,36 @@ impl AppState {
     /// Keeps a picked folder and returns its token.
     fn remember_folder(&self, folder: PathBuf) -> String {
         let mut picked = self.picked.lock().unwrap_or_else(|err| err.into_inner());
-        let token = format!("folder-{}", picked.len() + 1);
+        // Picked folders are never forgotten, so their count names a new one.
+        let count = picked
+            .keys()
+            .filter(|key| key.starts_with("folder-"))
+            .count();
+        let token = format!("folder-{}", count + 1);
+        picked.insert(token.clone(), folder);
+        token
+    }
+
+    /// Keeps a folder the Add dialog detected while the user typed: the
+    /// same folder gets its token again, and only the most recent
+    /// [`TYPED_FOLDERS`] are kept (older ones are forgotten).
+    fn remember_typed_folder(&self, folder: PathBuf) -> String {
+        const PREFIX: &str = "typed-folder-";
+        let mut picked = self.picked.lock().unwrap_or_else(|err| err.into_inner());
+        let mut typed: Vec<(u64, String)> = picked
+            .keys()
+            .filter_map(|key| Some((key.strip_prefix(PREFIX)?.parse().ok()?, key.clone())))
+            .collect();
+        typed.sort();
+        if let Some((_, token)) = typed.iter().find(|(_, token)| picked[token] == folder) {
+            return token.clone();
+        }
+        let next = typed.last().map_or(1, |(seq, _)| seq + 1);
+        let over = (typed.len() + 1).saturating_sub(TYPED_FOLDERS);
+        for (_, token) in typed.iter().take(over) {
+            picked.remove(token);
+        }
+        let token = format!("{PREFIX}{next}");
         picked.insert(token.clone(), folder);
         token
     }

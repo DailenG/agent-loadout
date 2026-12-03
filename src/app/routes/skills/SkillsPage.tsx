@@ -6,10 +6,11 @@
 // the skills enabled in that project); update checks run on request (SPEC 12.4).
 
 import { useIsFetching, useQuery } from "@tanstack/react-query";
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { storeQueryKeys, useInvalidateStore } from "@/app/apply/changeNotice";
 import { useRecheckTargets } from "@/app/apply/driftTriggers";
 import { useActiveScope } from "@/app/scope/ActiveScope";
+import { focusRevealed, REVEAL_HIGHLIGHT_MS, useRevealRequest } from "@/app/navigation";
 import { collapsibleAction, HEADER_ACTION_LABEL, HeaderToolbar } from "@/app/components/HeaderSlots";
 import { useVirtualList, VirtualSlot } from "@/app/components/useVirtualSlots";
 import { useNotifications } from "@/app/components/notifications";
@@ -221,6 +222,40 @@ export function SkillsPage({ onOpenInstall }: SkillsPageProps) {
     setExpandedId(skillId);
   }
 
+  // A toast's View (1.2.0): the store tab, the search cleared when it hides the skill, its group opened,
+  // the card expanded (the open card always renders), then scrolled to, focused and highlighted.
+  const [revealedId, setRevealedId] = useState("");
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  useRevealRequest(
+    "skill",
+    (id) => skills.some((skill) => skill.id === id),
+    (id) => {
+      setSource(STORE_SOURCE);
+      if (!filtered.some((skill) => skill.id === id)) {
+        setQuery("");
+      }
+      const skill = skills.find((entry) => entry.id === id);
+      const group = skill ? groupBySource([skill])[0]?.id : undefined;
+      if (group) {
+        setCollapsedGroups((current) => ({ ...current, [group]: false }));
+      }
+      setExpandedId(id);
+      setRevealedId(id);
+    },
+  );
+  useEffect(() => {
+    if (!revealedId) {
+      return;
+    }
+    const cancel = focusRevealed(() => bodyRef.current, revealedId, viewMode === "grid");
+    const timer = window.setTimeout(() => setRevealedId(""), REVEAL_HIGHLIGHT_MS);
+    return () => {
+      cancel();
+      window.clearTimeout(timer);
+    };
+    // Only a new reveal moves the focus.
+  }, [revealedId]);
+
   const handleExpandedChange = useCallback((skillId: string, open: boolean) => setExpandedId(open ? skillId : ""), []);
   const handleActiveChange = useCallback(
     (skillId: string, active: boolean) =>
@@ -248,6 +283,7 @@ export function SkillsPage({ onOpenInstall }: SkillsPageProps) {
         project={project}
         layout={layout}
         expanded={expandedId === skill.id}
+        revealed={revealedId === skill.id}
         onExpandedChange={handleExpandedChange}
         update={updates[skill.id]}
         onUpdated={handleUpdated}
@@ -486,7 +522,7 @@ export function SkillsPage({ onOpenInstall }: SkillsPageProps) {
       ) : null}
       <SkillSourceSwitcher active={activeSource} storeCount={skills.length} tools={toolTabs} onChange={setSource} />
       {activeSource === STORE_SOURCE ? (
-        <div className={`card-list${viewMode === "grid" ? " skill-card-grid" : ""}`}>{body}</div>
+        <div ref={bodyRef} className={`card-list${viewMode === "grid" ? " skill-card-grid" : ""}`}>{body}</div>
       ) : (
         body
       )}

@@ -61,8 +61,22 @@ import type {
   McpSourceReview,
   McpUpdateCheck,
   ScanResult,
+  /* 1.2.0 */
+  AddressCheck,
+  AnalyzedInput,
+  ClientSignIn,
 } from "@/ipc/bindings";
-import { MOCK_CHANGE, MOCK_EJECT_PLAN, mockAdoptResult, mockIpcError, ok, type MockTransportOptions } from "@/test/mockTransport";
+import {
+  MOCK_CHANGE,
+  MOCK_EJECT_PLAN,
+  mockAdoptResult,
+  mockAnalyzeInput,
+  mockDefaultClients,
+  mockIpcError,
+  mockSuggestId,
+  ok,
+  type MockTransportOptions,
+} from "@/test/mockTransport";
 import { DEMO_USER_CATALOGS, MOCK_CATALOGS } from "@/test/catalogData";
 
 const problem = (code: IpcError["code"], message: string): IpcError => ({ code, message });
@@ -250,6 +264,184 @@ const SERVER_DETAILS: Record<string, ServerDetail> = {
     toml: 'id = "postgres-local"\ntransport = "stdio"\ncommand = "npx"\nargs [\n',
   },
 };
+
+// --- Add server, Check this address and sign-in (1.2.0) ------------------------
+
+/** What "Check this address" finds per host: an OAuth remote, a token remote, open remotes; any other host is unreachable. */
+const ADDRESS_OUTCOMES: Record<string, Omit<AddressCheck, "host">> = {
+  "mcp.linear.app": {
+    outcome: "oauth",
+    status: 401,
+    oauth: {
+      authorizationServer: "https://mcp.linear.app",
+      registrationKnown: true,
+      registrationSupported: true,
+      dynamicRegistration: true,
+      clientIdMetadataDocument: false,
+    },
+    detail: "The server asked for OAuth sign-in and publishes its sign-in server.",
+  },
+  "n8n.example.test": {
+    outcome: "oauth",
+    status: 401,
+    oauth: {
+      authorizationServer: "https://n8n.example.test",
+      registrationKnown: true,
+      registrationSupported: false,
+      dynamicRegistration: false,
+      clientIdMetadataDocument: false,
+    },
+    detail: "The server asked for OAuth sign-in; its sign-in server does not register clients.",
+  },
+  "mcp.notion.com": {
+    outcome: "oauth",
+    status: 401,
+    oauth: {
+      authorizationServer: "https://auth.notion.test",
+      registrationKnown: false,
+      registrationSupported: false,
+      dynamicRegistration: false,
+      clientIdMetadataDocument: false,
+    },
+    detail: "The server asked for OAuth sign-in; its sign-in server's metadata could not be read.",
+  },
+  "mcp.sentry.dev": {
+    outcome: "token",
+    status: 401,
+    oauth: null,
+    detail: "The server answered 401 without OAuth metadata.",
+  },
+  "mcp.context7.com": { outcome: "open", status: 200, oauth: null, detail: "mcp.context7.com answered as an MCP server without credentials." },
+  "mcp.weather.example.test": {
+    outcome: "open",
+    status: 200,
+    oauth: null,
+    detail: "mcp.weather.example.test answered as an MCP server without credentials.",
+  },
+};
+
+/** The hosts the user answered for (machine-local in the app); the demo starts with one of each. */
+const addressHosts = new Map<string, boolean>([
+  ["mcp.linear.app", true],
+  ["intranet.example.test", false],
+]);
+
+function checkAddress(url: string): AddressCheck {
+  const host = new URL(url).host;
+  const answer = addressHosts.get(host);
+  if (answer !== true) {
+    return {
+      outcome: "host_waiting",
+      host,
+      status: null,
+      oauth: null,
+      detail: answer === false ? "You chose not to contact this host." : "Surjection has not asked about this host yet.",
+    };
+  }
+  return {
+    host,
+    ...(ADDRESS_OUTCOMES[host] ?? {
+      outcome: "unreachable",
+      status: null,
+      oauth: null,
+      detail: `could not resolve host ${host}`,
+    }),
+  };
+}
+
+/** How each client signs in to a remote server (the backend's `adapters/sign_in.rs` table). */
+function signInFor(serverId: string, client: ClientInfo): ClientSignIn {
+  const base = { client: client.id, clientName: client.name };
+  switch (client.id) {
+    case "codex":
+      return {
+        ...base,
+        kind: "command",
+        command: `codex mcp login ${serverId}`,
+        steps: `Run \`codex mcp login ${serverId}\` in a terminal. It opens your browser to sign in.`,
+        docsUrl: "https://developers.openai.com/codex/mcp",
+        verified: true,
+      };
+    case "claude-code":
+      return {
+        ...base,
+        kind: "command",
+        command: `claude mcp login ${serverId}`,
+        steps: `Run \`claude mcp login ${serverId}\` in a terminal, or type /mcp in a Claude Code session, pick ${serverId} and choose Authenticate. It opens your browser to sign in.`,
+        docsUrl: "https://code.claude.com/docs/en/mcp",
+        verified: true,
+      };
+    case "opencode":
+      return {
+        ...base,
+        kind: "command",
+        command: `opencode mcp auth ${serverId}`,
+        steps: `Run \`opencode mcp auth ${serverId}\` in a terminal, or open /mcps in OpenCode and authenticate ${serverId}. It opens your browser to sign in.`,
+        docsUrl: "https://opencode.ai/docs/mcp-servers/",
+        verified: true,
+      };
+    case "gemini":
+      return {
+        ...base,
+        kind: "in_client",
+        command: null,
+        steps: `In a Gemini CLI session, run \`/mcp auth ${serverId}\`. It opens your browser to sign in.`,
+        docsUrl: "https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md",
+        verified: true,
+      };
+    case "claude-desktop":
+      return {
+        ...base,
+        kind: "connector",
+        command: null,
+        steps:
+          "Claude Desktop does not read remote servers from its config file. Add the address as a custom connector in its settings (Connectors), then connect to sign in.",
+        docsUrl: null,
+        verified: false,
+      };
+    default:
+      return {
+        ...base,
+        kind: "in_client",
+        command: null,
+        steps: `If ${client.name} supports OAuth for remote servers, it asks you to sign in when it first connects to ${serverId}. See its documentation.`,
+        docsUrl: null,
+        verified: false,
+      };
+  }
+}
+
+function clientSignIn(serverId: string): ClientSignIn[] {
+  const row = SERVERS.find((candidate) => candidate.id === serverId);
+  if (!row || row.transport === "stdio") {
+    return [];
+  }
+  return row.pills
+    .filter((pill) => pill.selected)
+    .flatMap((pill) => {
+      const client = CLIENTS.find((candidate) => candidate.id === pill.client);
+      return client ? [signInFor(serverId, client)] : [];
+    });
+}
+
+/** A client entry that already points at what was pasted (the Add dialog offers Import). */
+function existingEntries(draft: ServerDraft): AnalyzedInput["existing"] {
+  return IMPORT_CANDIDATES.flatMap((candidate) =>
+    candidate.variants
+      .filter(({ draft: known }) =>
+        known !== null &&
+        ((draft.url !== null && known.url === draft.url) ||
+          (draft.command !== null && known.command === draft.command && known.args.join(" ") === draft.args.join(" "))),
+      )
+      .flatMap((variant) => variant.sources.filter((source) => source.scope === "user"))
+      .map((source) => ({
+        client: source.client,
+        clientName: CLIENTS.find((client) => client.id === source.client)?.name ?? source.client,
+        entryName: candidate.name,
+        scope: "user",
+      })),
+  );
+}
 
 // --- Projects ----------------------------------------------------------------
 
@@ -1848,6 +2040,25 @@ export function buildDemoDataset(): MockTransportOptions {
     },
     commands: {
       listServers: async () => ok({ servers: SERVERS, clients: CLIENTS, warnings: [] }),
+      /* 1.2.0: Add server detection, ID suggestions, Check this address and sign-in */
+      analyzeServerInput: async (text) => {
+        const convert = async () => buildDemoDataset().commands?.convertSnippet?.(text) ?? ok([]);
+        return mockAnalyzeInput(text, convert, CLIENTS, existingEntries);
+      },
+      suggestServerId: async (text) => ok(mockSuggestId(text, SERVERS.map((row) => row.id))),
+      defaultClientsFor: async () => ok(mockDefaultClients(CLIENTS)),
+      checkServerAddress: async (url) => ok(checkAddress(url)),
+      answerAddressCheckHost: async (host, allow) => {
+        addressHosts.set(host, allow);
+        return ok(null);
+      },
+      addressCheckHosts: async () => ok([...addressHosts].map(([host, allowed]) => ({ host, allowed }))),
+      clearAddressCheckHost: async (host) => {
+        addressHosts.delete(host);
+        return ok(null);
+      },
+      clientSignIn: async (id) => ok(clientSignIn(id)),
+      runClientSignIn: async () => ok({ started: true, detail: "" }),
       getServer: async (id) => {
         const stored = SERVER_DETAILS[id];
         if (stored) {
