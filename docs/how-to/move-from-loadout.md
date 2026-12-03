@@ -37,7 +37,6 @@ nothing checks the signature.
 
 ### Step by step
 
-
 1. Download it from https://surject.dev/move-from-loadout.ps1. That link
    gives the copy attached to the latest release, signed with the same
    certificate as the installer (Richard Dailen Gunter). To check before
