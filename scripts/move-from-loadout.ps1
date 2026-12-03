@@ -197,9 +197,22 @@ if (-not $SkipCargo) {
             $cargoVersion = [version]$Matches[1]
             if ($cargoVersion -lt [version]'1.1.0') {
                 Step "cargo: agent-loadout $cargoVersion installs the old loadout command"
-                Note 'The final agent-loadout (1.1.0) only forwards loadout to surject.'
-                if (Confirm-Change 'cargo install agent-loadout --force') {
-                    & cargo install agent-loadout --force
+                # Only the 1.1.0 release forwards to surject; never reinstall an older one.
+                $published = $null
+                try {
+                    $crate = Invoke-RestMethod -UseBasicParsing -Uri 'https://crates.io/api/v1/crates/agent-loadout' -Headers @{ 'User-Agent' = 'move-from-loadout (github.com/DailenG/surjection)' }
+                    $published = [version]$crate.crate.max_stable_version
+                } catch {
+                    Warn "Could not read crates.io: $($_.Exception.Message)"
+                }
+                if ($published -and $published -ge [version]'1.1.0') {
+                    Note 'The final agent-loadout (1.1.0) only forwards loadout to surject.'
+                    if (Confirm-Change "cargo install agent-loadout --version $published --force") {
+                        & cargo install agent-loadout --version "$published" --force
+                    }
+                } else {
+                    Warn 'The forwarding agent-loadout release is not on crates.io yet; left as it is.'
+                    Note 'Surjection installs its own loadout command; `cargo uninstall agent-loadout` removes the old one.'
                 }
             }
         }
