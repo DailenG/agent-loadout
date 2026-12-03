@@ -9,10 +9,12 @@ is tracked in [issues](https://github.com/DailenG/surjection/issues).
 Surjection was called Loadout up to 1.0.1 (repository
 `DailenG/agent-loadout`, command `loadout`). The entries for those versions
 below keep the old name. What changed for existing users is under
-[Unreleased]; in short, everything moves over on its own and the `loadout`
+[1.1.0]; in short, everything moves over on its own and the `loadout`
 command keeps working.
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-03
 
 ### Changed
 
@@ -879,7 +881,8 @@ Tagged but never published: both release runs failed before publishing
 anything (0.1.1 at the Linux `.deb` check). The tags are protected, so the
 first published release is 0.1.2.
 
-[Unreleased]: https://github.com/DailenG/surjection/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/DailenG/surjection/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/DailenG/surjection/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/DailenG/surjection/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/DailenG/surjection/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/DailenG/surjection/compare/v0.8.0...v0.9.0

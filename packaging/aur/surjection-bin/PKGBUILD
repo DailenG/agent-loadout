@@ -40,7 +40,7 @@ conflicts=("$_pkgname" 'agent-loadout' 'agent-loadout-bin')
 replaces=('agent-loadout-bin')
 options=('!strip' '!debug')
 source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-$CARCH-linux.tar.gz")
-sha256sums_x86_64=('SKIP')
+sha256sums_x86_64=('161798ed293289e02006335bd4ab232098b0c55903a5f719187ef40e8d079afa')
 
 package() {
   cd "$_pkgname-$pkgver-$CARCH-linux"
