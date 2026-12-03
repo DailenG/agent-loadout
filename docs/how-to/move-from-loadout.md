@@ -18,24 +18,34 @@ deleted.
 `move-from-loadout.ps1` checks what the machine has and does only what is
 missing. It works in Windows PowerShell 5.1 and PowerShell 7.
 
-1. Download it from https://surject.dev/move-from-loadout.ps1 (the same
-   file as
+1. Download it from https://surject.dev/move-from-loadout.ps1. That link
+   gives the copy attached to the latest release, signed with the same
+   certificate as the installer (Richard Dailen Gunter). To check before
+   running it:
+
+   ```
+   Get-AuthenticodeSignature .\move-from-loadout.ps1 | Format-List Status, SignerCertificate
+   ```
+
+   `Status` should be `Valid`. The unsigned source is
    [scripts/move-from-loadout.ps1](https://github.com/DailenG/surjection/blob/main/scripts/move-from-loadout.ps1)
-   in the repository).
+   in the repository.
 2. In the folder you saved it to, see what it would do. This changes
    nothing:
 
    ```
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\move-from-loadout.ps1 -DryRun
+   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\move-from-loadout.ps1 -DryRun
    ```
 
-   It lists the Loadout program it found, whether Surjection is installed
-   and which version, any Loadout data still to move, and the latest
-   release.
+   `RemoteSigned` runs a downloaded script only when it carries a valid
+   signature. The first time, Windows asks whether to run software from
+   this publisher: answer `R` (run once) or `A` (always run). It then lists
+   the Loadout program it found, whether Surjection is installed and which
+   version, any Loadout data still to move, and the latest release.
 3. Run it:
 
    ```
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\move-from-loadout.ps1
+   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\move-from-loadout.ps1
    ```
 
    It asks before each change (`-Yes` skips the questions):

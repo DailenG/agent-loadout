@@ -6,5 +6,5 @@
 # Links to the old GitHub Pages path (daileng.github.io/agent-loadout/...).
 /agent-loadout / 301
 /agent-loadout/* /:splat 301
-# The Windows move-from-Loadout script, from the main branch.
-/move-from-loadout.ps1 https://raw.githubusercontent.com/DailenG/surjection/main/scripts/move-from-loadout.ps1 302
+# The signed Windows move-from-Loadout script attached to the latest release.
+/move-from-loadout.ps1 https://github.com/DailenG/surjection/releases/latest/download/move-from-loadout.ps1 302

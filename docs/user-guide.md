@@ -310,19 +310,22 @@ damaging it: its client hooks (`exec`, `secret get`, `secret-header`),
 `${loadout_home}`, and `store/loadout.toml` and `store/.loadout-allow` keep
 their names, so remotes shared with machines still on 1.0.x keep working.
 
-On Windows, `scripts/move-from-loadout.ps1` does all of this in one go
-(also at https://surject.dev/move-from-loadout.ps1). It installs the
-latest Surjection when it is missing or older (checking the download
-against the release's `SHA256SUMS` and its code signature), runs
+On Windows, `move-from-loadout.ps1` does all of this in one go. Download
+it from https://surject.dev/move-from-loadout.ps1: the copy attached to the
+latest release, signed with the same certificate as the installer (the
+source is `scripts/move-from-loadout.ps1`). It installs the latest
+Surjection when it is missing or older (checking the download against the
+release's `SHA256SUMS` and its code signature), runs
 `surject migrate loadout` when something is left to move, replaces a
 `cargo install agent-loadout` with the final `agent-loadout`, which
 forwards to `surject`, and prints the result. `-DryRun` only shows what it
 would do; running it again changes nothing. It works in Windows PowerShell
-5.1 and PowerShell 7:
+5.1 and PowerShell 7, under the `RemoteSigned` policy (Windows asks once
+whether to run software from this publisher):
 
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File .\move-from-loadout.ps1 -DryRun
-powershell -NoProfile -ExecutionPolicy Bypass -File .\move-from-loadout.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\move-from-loadout.ps1 -DryRun
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\move-from-loadout.ps1
 ```
 
 Step by step: [Move from Loadout to Surjection](how-to/move-from-loadout.md).

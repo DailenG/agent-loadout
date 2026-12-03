@@ -74,9 +74,10 @@ Surjection was called Loadout up to version 1.0.x (repository
 - Packages are now winget `DailenG.Surjection`, Chocolatey `surjection`,
   and AUR, `.deb` and `.rpm` `surjection`.
 
-On Windows, [`scripts/move-from-loadout.ps1`](scripts/move-from-loadout.ps1)
-(also at https://surject.dev/move-from-loadout.ps1) does the whole move:
-it installs Surjection when needed, checking the download's hash and
+On Windows, `move-from-loadout.ps1` does the whole move. Download the
+signed copy from https://surject.dev/move-from-loadout.ps1 (source:
+[`scripts/move-from-loadout.ps1`](scripts/move-from-loadout.ps1)); it
+installs Surjection when needed, checking the download's hash and
 signature, runs the migration and prints the result. `-DryRun` shows what
 it would do first. Walk-through:
 [Move from Loadout to Surjection](docs/how-to/move-from-loadout.md); every

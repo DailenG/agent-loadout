@@ -35,9 +35,13 @@
   Leave a cargo-installed `loadout` alone.
 
 .EXAMPLE
-  pwsh -NoProfile -File .\move-from-loadout.ps1 -DryRun
-  pwsh -NoProfile -File .\move-from-loadout.ps1
-  powershell -NoProfile -ExecutionPolicy Bypass -File .\move-from-loadout.ps1 -Yes
+  powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\move-from-loadout.ps1 -DryRun
+  powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\move-from-loadout.ps1
+  pwsh -NoProfile -File .\move-from-loadout.ps1 -Yes
+
+  Download the signed copy from https://surject.dev/move-from-loadout.ps1
+  (the latest release's asset); RemoteSigned asks once whether to run
+  software from this publisher.
 #>
 [CmdletBinding()]
 param(

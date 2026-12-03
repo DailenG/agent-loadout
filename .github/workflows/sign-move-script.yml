@@ -1,0 +1,88 @@
+# Signs scripts/move-from-loadout.ps1 from a branch and attaches it to an
+# existing release as move-from-loadout.ps1, updating that release's
+# SHA256SUMS. New releases get the signed script from release.yml; this is
+# for releases made before that, or a script fix between releases.
+# surject.dev/move-from-loadout.ps1 redirects to the latest release's copy.
+name: Sign move script
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the signed script to (for example v1.1.0)
+        required: true
+      ref:
+        description: Branch or commit to take the script from
+        required: true
+        default: main
+
+permissions: {}
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Code-signing kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: DailenG/code-signing-kit
+          ssh-key: ${{ secrets.CODE_SIGNING_KIT_SSH_KEY }}
+          path: code-signing-kit
+          persist-credentials: false
+      - name: Signing tools
+        shell: pwsh
+        run: |
+          Import-Module (Join-Path $env:GITHUB_WORKSPACE 'code-signing-kit\module\TrustedSigning\TrustedSigning.psd1')
+          Install-TrustedSigningTool
+
+      - name: Sign
+        shell: pwsh
+        env:
+          SURJECTION_SIGN_KIT: ${{ format('{0}\code-signing-kit', github.workspace) }}
+          SURJECTION_SIGN_ACCOUNT: ${{ vars.SURJECTION_SIGN_ACCOUNT }}
+          SURJECTION_SIGN_ENDPOINT: ${{ vars.SURJECTION_SIGN_ENDPOINT }}
+          SURJECTION_SIGN_PROFILE: ${{ vars.SURJECTION_SIGN_PROFILE }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'move-script'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $script = Join-Path $dir 'move-from-loadout.ps1'
+          Copy-Item -LiteralPath scripts/move-from-loadout.ps1 -Destination $script
+          & ./scripts/sign-windows.ps1 $script
+          if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
+          $sig = Get-AuthenticodeSignature -LiteralPath $script
+          if ($sig.Status -ne 'Valid') { throw "signature: $($sig.Status) $($sig.StatusMessage)" }
+          Write-Output "signed by $($sig.SignerCertificate.Subject)"
+
+      - name: Attach to the release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'move-script'
+          $script = Join-Path $dir 'move-from-loadout.ps1'
+          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY --json tagName | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "no release $env:TAG" }
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern SHA256SUMS --dir $dir --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'download SHA256SUMS failed' }
+          $sums = Join-Path $dir 'SHA256SUMS'
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $script).Hash.ToLowerInvariant()
+          $lines = @(Get-Content -LiteralPath $sums | Where-Object { $_ -and $_ -notmatch '\smove-from-loadout\.ps1$' })
+          $lines += "$hash  move-from-loadout.ps1"
+          # sha256sum format, LF line endings, sorted like the release job writes it.
+          [IO.File]::WriteAllText($sums, ((($lines | Sort-Object { ($_ -split '\s+', 2)[1] }) -join "`n") + "`n"))
+          Get-Content -LiteralPath $sums
+          gh release upload $env:TAG $script $sums --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'upload failed' }
