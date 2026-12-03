@@ -359,10 +359,12 @@ fn restore_files_brings_back_client_bytes() {
 #[test]
 fn restore_files_works_past_max_path() {
     let outer = TempHome::new();
+    // The store's own git paths must stay under libgit2's limit, so these
+    // names leave room for the `surjection-test-` temp prefix twice.
     let deep = outer
         .root()
-        .join("a-deep-folder-that-stands-in-for-a-long-profile")
-        .join("and-another-one-so-the-backup-name-gets-long");
+        .join("a-deep-folder-standing-in-for-a-profile")
+        .join("and-another-so-backup-names-get-long");
     std::fs::create_dir_all(&deep).unwrap();
     let cli = Cli::with(TempHome::new_in(&deep));
     let before = "{\n  \"theme\": \"dark\"\n}\n";
