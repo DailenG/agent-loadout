@@ -1,7 +1,10 @@
-# Builds the product site from site/ and deploys it to GitHub Pages.
-# site/tools/build.mjs copies site/ without design/, tools/ and previews/,
-# fills in the site URL from site/data/site.json and renders the package
-# channels from site/data/channels.json.
+# Builds the product site from site/ and the docs website from docs/, and
+# deploys both to GitHub Pages. site/tools/build.mjs copies site/ without
+# design/, tools/, previews/ and book/, fills in the site URL from
+# site/data/site.json, renders the package channels from
+# site/data/channels.json and builds docs/ with the pinned mdBook
+# (site/book/book.toml) into /docs/, failing on a broken link. CI runs the
+# same build on every pull request.
 name: Pages
 
 on:
@@ -9,6 +12,8 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "docs/**"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions: {}

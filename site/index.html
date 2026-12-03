@@ -49,7 +49,7 @@
         <li><a href="#clients">Clients</a></li>
         <li><a href="#safety">Safety</a></li>
         <li><a href="#install">Install</a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/tree/main/docs">Docs</a></li>
+        <li><a href="docs/">Docs</a></li>
         <li><a class="nav__gh" href="https://github.com/DailenG/agent-loadout">GitHub</a></li>
       </ul>
     </nav>
@@ -196,7 +196,7 @@ $ loadout rollback last</code></pre>
         <li class="mod"><h3>Paste any config</h3><p>Paste a server snippet from a README or a service's setup page, in any client's JSON, TOML or YAML shape. A token in it goes to the OS keyring, 1Password or an environment variable before anything is saved, and never comes back to the window; a placeholder like <code>&lt;YOUR_TOKEN&gt;</code> becomes a secret to fill in later.</p></li>
         <li class="mod"><h3>Coming from SkillDock?</h3><p>The migration brings in SkillDock's servers, skills, tags, settings and backup repository in one commit, with each plaintext secret sent to a reference. <code>~/.skilldock</code> is only read, so you can go back. <code>loadout migrate skilldock</code></p></li>
       </ul>
-      <p class="aside"><b>Not managed by Loadout</b> lists each client's other entries on the MCP page and in Tools, with <b>Import…</b> on each, and a one-line sidebar notice (“7 not managed”) says when new ones appear. An import that moved secrets out of a file offers to remove the backups that still hold the old values. Details: <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/user-guide.md#importing-in-the-app">user guide, Importing in the app</a>.</p>
+      <p class="aside"><b>Not managed by Loadout</b> lists each client's other entries on the MCP page and in Tools, with <b>Import…</b> on each, and a one-line sidebar notice (“7 not managed”) says when new ones appear. An import that moved secrets out of a file offers to remove the backups that still hold the old values. Details: <a href="docs/user-guide.html#importing-in-the-app">user guide, Importing in the app</a>.</p>
     </section>
 
     <section class="sec sources" id="sources" aria-labelledby="sources-title">
@@ -211,7 +211,7 @@ $ loadout rollback last</code></pre>
         <li class="mod"><h3>Built-in offline scan</h3><p>Every skill and server draft is scanned on your machine before it is saved: download-and-run commands, credential theft, hidden text and prompt overrides, native binaries, unpinned commands. Dangerous findings block until you choose <b>Install anyway</b>; trusting a source never skips the scan.</p></li>
         <li class="mod"><h3>A second opinion, on your machine</h3><p>Optionally add NVIDIA SkillSpector: <b>Set up SkillSpector</b> in Settings &gt; Security gets it in one step. Without uv on your PATH, Loadout downloads a hash-pinned uv into its own data folder, then the pinned 2.13.7 and Python 3.13; nothing outside that folder changes, and <b>Remove</b> undoes it. Your own uv or <code>skillspector</code> works too. Scans are static, local and bounded (a skill with scripts takes a minute or more; the review shows the time so far), with AI provider keys kept out of its environment; only a skill's dependency names and versions go to OSV.dev. It is off until you turn it on; a dangerous verdict needs the same <b>Install anyway</b>, and "not scanned" never blocks. <code>loadout scanner setup</code></p></li>
       </ul>
-      <p class="aside">Trust is never implicit: <code>--yes</code> never grants it, and a run without a terminal needs an explicit <code>--trust-source</code>. Details: <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/user-guide.md#source-trust">user guide, Source trust</a> and <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/security.md">docs/security.md</a>.</p>
+      <p class="aside">Trust is never implicit: <code>--yes</code> never grants it, and a run without a terminal needs an explicit <code>--trust-source</code>. Details: <a href="docs/user-guide.html#source-trust">user guide, Source trust</a> and <a href="docs/security.html">Security model</a>.</p>
     </section>
 
     <section class="sec catalogs" id="catalogs" aria-labelledby="catalogs-title">
@@ -225,7 +225,7 @@ $ loadout rollback last</code></pre>
         <li class="mod"><h3>Online only when you say so</h3><p>Online catalogs stay off until you turn them on, and Loadout asks before it contacts each new catalog host. It contacts a catalog only when you open Browse, search, open an entry or install, never in the background, and keeps results for a day so they still show offline, labeled with their age. Installing a skill from a Git tap is a Git install and contacts that host like any other.</p></li>
         <li class="mod"><h3>A Loadout skill for agents</h3><p>Settings &gt; Agent integration adds a read-only skill to omp and your other clients. It teaches the agent Loadout's status, diff, scan and dry-run commands, and hands every change back to you as a command to run or a place in the app. <code>loadout agent install</code></p></li>
       </ul>
-      <p class="aside">Registry trust is keyed on what actually runs (the package or the server's host), never on the repository a publisher claims, which is shown as unverified. Data from the Official MCP Registry is shown as published there, with no endorsement implied, and the Official mark is kept for Anthropic's own skills and plugins. Details: <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/user-guide.md#catalogs">user guide, Catalogs</a> and <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/user-guide.md#the-loadout-skill-for-agents">The Loadout skill for agents</a>.</p>
+      <p class="aside">Registry trust is keyed on what actually runs (the package or the server's host), never on the repository a publisher claims, which is shown as unverified. Data from the Official MCP Registry is shown as published there, with no endorsement implied, and the Official mark is kept for Anthropic's own skills and plugins. Details: <a href="docs/user-guide.html#catalogs">user guide, Catalogs</a> and <a href="docs/user-guide.html#the-loadout-skill-for-agents">The Loadout skill for agents</a>.</p>
     </section>
 
     <section class="sec dialects" id="dialects" aria-labelledby="dialects-title">
@@ -313,7 +313,7 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
           </ul>
         </section>
       </div>
-      <p class="aside">omp is listed first because Loadout is built and tested with omp first. Tiers C and D are built from each client's documentation and covered by automated tests; their checks against the real clients are still open. Every file path, format and capability: <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/adapters.md">docs/adapters.md</a>.</p>
+      <p class="aside">omp is listed first because Loadout is built and tested with omp first. Tiers C and D are built from each client's documentation and covered by automated tests; their checks against the real clients are still open. Every file path, format and capability: <a href="docs/adapters.html">Supported clients</a>.</p>
     </section>
 
     <section class="sec safety" id="safety" aria-labelledby="safety-title">
@@ -332,7 +332,7 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
         <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Safe upgrades</h3><p>The data folder is versioned. A newer Loadout upgrades older data in place; an older one refuses data written by a newer version instead of damaging it.</p></li>
         <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Bug reports without leaks</h3><p>A local, redacted log and <b>Copy diagnostic report</b> (<code>loadout doctor --report</code>): versions, counts and recent events, with no secrets, file contents or full paths. Nothing is sent anywhere.</p></li>
       </ul>
-      <p class="aside">Threat model and design: <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/security.md">docs/security.md</a>. Report a vulnerability: <a href="https://github.com/DailenG/agent-loadout/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+      <p class="aside">Threat model and design: <a href="docs/security.html">Security model</a>. Report a vulnerability: <a href="https://github.com/DailenG/agent-loadout/blob/main/SECURITY.md">SECURITY.md</a>.</p>
     </section>
 
     <section class="sec readonly" id="read-only" aria-labelledby="readonly-title">
@@ -502,10 +502,10 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
             </li>
             <!-- /channels -->
           </ul>
-          <p class="note">Check the install with <code>loadout --version</code>. Then follow <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/getting-started.md">Getting started</a>.</p>
+          <p class="note">Check the install with <code>loadout --version</code>. Then follow <a href="docs/getting-started.html">Getting started</a>.</p>
         </section>
       </div>
-      <p class="aside">Per-OS details, checksums, updates and uninstalling: <a href="https://github.com/DailenG/agent-loadout/blob/main/docs/user-guide.md#install">user guide, Install</a>.</p>
+      <p class="aside">Per-OS details, checksums, updates and uninstalling: <a href="docs/user-guide.html#install">user guide, Install</a>.</p>
     </section>
 
     <section class="sec source" id="source" aria-labelledby="source-title">
@@ -516,11 +516,11 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
       </header>
       <ul class="links" role="list">
         <li><a href="https://github.com/DailenG/agent-loadout"><b>GitHub</b><span>Source, issues and pull requests</span></a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/blob/main/docs/getting-started.md"><b>Getting started</b><span>From install to your first apply and back</span></a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/blob/main/docs/concepts.md"><b>Concepts</b><span>Store, plan, ownership, secrets, trust</span></a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/blob/main/docs/user-guide.md"><b>User guide</b><span>Every task in the app and the CLI</span></a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/blob/main/docs/cli.md"><b>CLI reference</b><span>Every <code>loadout</code> command and option</span></a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/blob/main/docs/adapters.md"><b>Client adapters</b><span>Files, formats and checks per client</span></a></li>
+        <li><a href="docs/getting-started.html"><b>Getting started</b><span>From install to your first apply and back</span></a></li>
+        <li><a href="docs/how-to/index.html"><b>How-to guides</b><span>Step-by-step guides for common tasks</span></a></li>
+        <li><a href="docs/user-guide.html"><b>User guide</b><span>Every task in the app and the CLI</span></a></li>
+        <li><a href="docs/cli.html"><b>CLI reference</b><span>Every <code>loadout</code> command and option</span></a></li>
+        <li><a href="docs/adapters.html"><b>Client adapters</b><span>Files, formats and checks per client</span></a></li>
         <li><a href="https://deepwiki.com/DailenG/agent-loadout"><b>DeepWiki</b><span>Ask questions about the code</span></a></li>
         <li><a href="https://github.com/DailenG/agent-loadout/releases"><b>Releases</b><span>Downloads, checksums and notes</span></a></li>
       </ul>
@@ -532,7 +532,7 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
     <nav aria-label="Footer">
       <ul class="foot__links">
         <li><a href="https://github.com/DailenG/agent-loadout">GitHub</a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/tree/main/docs">Documentation</a></li>
+        <li><a href="docs/">Documentation</a></li>
         <li><a href="https://github.com/DailenG/agent-loadout/blob/main/CHANGELOG.md">Changelog</a></li>
         <li><a href="https://github.com/DailenG/agent-loadout/blob/main/SECURITY.md">Security policy</a></li>
         <li><a href="https://github.com/DailenG/agent-loadout/blob/main/LICENSE">MIT License</a></li>

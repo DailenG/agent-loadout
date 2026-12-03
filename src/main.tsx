@@ -23,13 +23,14 @@ async function selectTransport(): Promise<Transport> {
       const { buildPerfDataset } = await import("@/test/perfData");
       return createMockTransport({ appInfo, ...buildPerfDataset() });
     }
-    const { buildDemoDataset, withFirstRun } = await import("@/test/demoData");
+    const { buildDemoDataset, withApplyMode, withFirstRun } = await import("@/test/demoData");
     const { demoScannerState } = await import("@/test/scannerData");
     // `?scanner=` picks SkillSpector's demo state (M51, M52 `setup`/`private`; `demoScannerState` lists them).
     // `?firstrun=1` (or `empty`) shows the first-run welcome over the demo data (M58).
+    // `?apply=instant` turns the demo's review mode into the default instant mode, nothing pending.
     return createMockTransport({
       appInfo,
-      ...withFirstRun(buildDemoDataset(), params.get("firstrun")),
+      ...withFirstRun(withApplyMode(buildDemoDataset(), params.get("apply")), params.get("firstrun")),
       scanner: demoScannerState(params.get("scanner")),
     });
   }

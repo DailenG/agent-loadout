@@ -67,6 +67,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2.1.3
 
+  # The website and the docs website (site/, docs/): color contrast, and a
+  # full build with the pinned mdBook, which fails on an mdBook warning or a
+  # broken link, image or anchor. pages.yml deploys the same build from main.
+  site:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node site/tools/contrast.mjs
+      - run: node site/tools/build.mjs --out "$RUNNER_TEMP/site"
+
   # Frontend (M14): Vitest against the mock transport, and the type check.
   frontend:
     runs-on: ubuntu-22.04

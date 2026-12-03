@@ -36,8 +36,10 @@ steps. **Skip**, or the close button on any step, ends it, and it is not
 shown again on this machine. If you already use Loadout elsewhere, step 1
 also offers **Restore from remote...**.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/first-run-welcome.dark.webp"><img src="media/first-run-welcome.light.webp" alt="Step 1 of 3 of the welcome: Loadout found 6 MCP servers in 4 clients and 3 skills on this machine, with Migrate from SkillDock, Restore from remote, Skip and Next." width="908" height="382"></picture>
+
 1. **Welcome** says what Loadout found on this machine, for example "6 MCP
-   servers in 3 clients and 4 skills". Finding them only reads your
+   servers in 4 clients and 3 skills". Finding them only reads your
    clients' files. If nothing is found, choose **Add a server**, **Browse
    catalogs** or **Finish**. If SkillDock data is on this machine, the step
    also offers **Migrate from SkillDock...**.
@@ -77,6 +79,8 @@ counts its client's.
 
 **In the app**, open **Import** (in the sidebar, after Install). Scanning
 only reads; nothing changes until you confirm.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/import-page.dark.webp"><img src="media/import-page.light.webp" alt="The Import page: Open guided import, then the MCP servers section with the notion server found identical in two files and its token going to the OS keyring, and Review import at the bottom." width="1280" height="800"></picture>
 
 - **MCP servers**: the entries of your user files and of every project
   this machine knows. An entry that is the same in several files is one
@@ -124,6 +128,8 @@ In the app: **MCP**, **Add** (or **Paste config** with an entry copied from
 any client), fill in the form, turn on the clients you want, and save. In
 the default instant mode the change is applied at once and a notification
 shows the result.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/mcp-page.dark.webp"><img src="media/mcp-page.light.webp" alt="The MCP page with its server cards and their per-client state; Paste config and Add are highlighted in the toolbar." width="1280" height="800"></picture>
 
 On the command line:
 
@@ -240,6 +246,8 @@ sites, so **online catalogs are off until you turn them on**.
   loadout skills add catalog:anthropic-skills/pdf
   ```
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/skill-catalog-browse.dark.webp"><img src="media/skill-catalog-browse.light.webp" alt="Install, Browse after searching pdf: Anthropic skills lists pdf marked Official, skills.sh lists three results, each with Details." width="1280" height="800"></picture>
+
 Nothing is contacted in the background, only your search words are sent,
 and results are kept for 24 hours. **Official** marks only Anthropic's own
 skills and plugins; the registry checks that a publisher owns its
@@ -274,6 +282,8 @@ agents](user-guide.md#the-loadout-skill-for-agents).
 - App: the notification's undo, or **History**, pick the apply, **Undo this
   apply**.
 - CLI: `loadout rollback last` (or an apply id from `loadout history`).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/undo-history.dark.webp"><img src="media/undo-history.light.webp" alt="History with an apply selected and Undo this apply highlighted among its actions." width="1280" height="800"></picture>
 
 Rollback restores the store to before that run and applies the result;
 entries you edited by hand since are not overwritten without asking. To put

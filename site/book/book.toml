@@ -1,0 +1,53 @@
+# mdBook configuration for the docs website, published at <site url>/docs/.
+# The pages are the Markdown files in docs/ (the source of truth, also read on
+# GitHub); the navigation is docs/SUMMARY.md.
+#
+#   node site/tools/build.mjs --out <dir>        builds the whole website,
+#                                                docs included, and checks links
+#   node site/tools/mdbook.mjs serve site/book   live preview of the docs alone
+#
+# site/tools/mdbook.mjs downloads the pinned mdBook. build.mjs sets site-url
+# from site/data/site.json; the repository URL below must match its "repo".
+
+[book]
+title = "Loadout documentation"
+description = "How to install and use Loadout, one store for the MCP servers, skills and secret references of your AI coding clients."
+language = "en"
+src = "../../docs"
+
+[build]
+# Preview output for `mdbook serve`; build.mjs writes into <dir>/docs instead.
+build-dir = "../../target/docs-book"
+create-missing = false
+
+# Rewrites links that leave the website to GitHub, turns clips into videos and
+# drops GitHub-only notes. See the header of site/tools/docs-preprocess.mjs.
+[preprocessor.loadout]
+command = "node ../tools/docs-preprocess.mjs"
+after = ["index", "links"]
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+smart-punctuation = false
+no-section-label = true
+git-repository-url = "https://github.com/DailenG/agent-loadout"
+# mdBook fills {path} with the src folder included (../../docs/<page>); the
+# browser resolves the dot segments to edit/main/docs/<page>.
+edit-url-template = "https://github.com/DailenG/agent-loadout/edit/main/site/book/{path}"
+site-url = "/agent-loadout/docs/"
+additional-css = ["theme/loadout.css"]
+additional-js = ["theme/loadout.js"]
+
+# Off: mdBook rewrites img src on the print page but not srcset, poster or
+# <source src>, so screenshots and clips would break there.
+[output.html.print]
+enable = false
+
+[output.html.fold]
+enable = false
+
+[output.html.search]
+limit-results = 30
+boost-title = 2
+boost-hierarchy = 2

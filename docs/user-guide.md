@@ -333,6 +333,8 @@ review or an apply left something blocked or undecided; it opens the
 Discard pending (review mode) and Resolve... for entries that need a
 decision.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/apply-drawer.dark.webp"><img src="media/apply-drawer.light.webp" alt="The Pending changes drawer in review mode: per-file diffs, two read-only files blocked, recent applies with Undo this apply, and Apply all." width="1280" height="800"></picture>
+
 **Paths.** The app shows file and folder paths from a known starting
 place: `~` for your home folder, `<P>` for the project folder, and
 `%APPDATA%`, `%LOCALAPPDATA%`, `$XDG_CONFIG_HOME` or a client's own
@@ -352,6 +354,8 @@ steps again (see [First run](#first-run)): the MCP servers of your clients'
 files (user and known projects) and your user skill folders that Loadout
 does not manage, imported together with **Import selected**. The sections
 below do the same one kind at a time, with more options.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/import-page.dark.webp"><img src="media/import-page.light.webp" alt="The Import page: Open guided import, then MCP servers found in your clients' files, a token going to the OS keyring, and Review import." width="1280" height="800"></picture>
 
 The **Import** page's **MCP servers** section reads the MCP entries of
 your user files and of every project this machine knows (trusted or not;
@@ -944,6 +948,8 @@ In the app: Settings, **Secrets** (providers, aliases, **Check all**, the
 Secrets checklist, **Map a 1Password Environment...**, and the 1Password
 service account token).
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/secrets-providers.dark.webp"><img src="media/secrets-providers.light.webp" alt="Settings, Secrets: the three providers marked Available, the 1Password service account and account, and the aliases with their references." width="1062" height="734"></picture>
+
 **How a secret reaches the server** (the server's delivery mode, `auto` by
 default, SPEC 11.4):
 
@@ -1017,6 +1023,8 @@ secrets references, skills and each apply run.
 In the app, the **History** page does all of this (Show diff, Undo this
 apply, Restore this version, Restore entity..., Tag, Download zip, Client
 file backups).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/undo-history.dark.webp"><img src="media/undo-history.light.webp" alt="The History page with an apply selected and its actions: Show diff, Undo this apply, Restore this version, Restore entity, Tag and Download zip; tags and Applied or Partly applied marks on the rows." width="1280" height="800"></picture>
 
 **Remotes** are optional and none is set up by default. Two kinds:
 
@@ -1466,6 +1474,8 @@ it was last updated, and a **Deprecated** or **Can't be installed** mark.
 Catalog text is shown as plain text, and Loadout never loads a catalog's
 icons or images.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/skill-catalog-browse.dark.webp"><img src="media/skill-catalog-browse.light.webp" alt="Install, Browse after searching pdf: results from Anthropic skills (marked Official) and skills.sh, each with Details, and a stale tap with Try again." width="1280" height="800"></picture>
+
 **Details** opens everything the catalog says: transports, the names of the
 secrets the server needs (never values), its packages and remote endpoints,
 the repository and website (**Open** opens them in your browser), the
@@ -1484,6 +1494,8 @@ would run on its own). Then:
   skills asks which one first.
 - A plugin from an npm package, an archive or a command can't be installed,
   and the details say so.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/skill-catalog-review-done.dark.webp"><img src="media/skill-catalog-review-done.light.webp" alt="The install review of the pdf skill from the Anthropic skills catalog: folder and commit, the built-in scan and SkillSpector both clean with 0 findings, the files, and Install." width="908" height="452"></picture>
 
 **Official** appears only on taps under `github.com/anthropics` (such as
 Anthropic skills) and on their entries whose code is Anthropic's own: skill
@@ -1715,6 +1727,8 @@ To stop using Loadout on a machine without breaking your clients, hand
 everything back: **Settings > Stop managing** in the app, or
 `loadout eject` on the command line. Every client file and skill folder
 keeps working with Loadout uninstalled.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/stop-managing.dark.webp"><img src="media/stop-managing.light.webp" alt="The Stop managing dialog: what still needs Loadout, what happens to each client's entries and skills, and the variables to set, with Stop managing." width="908" height="784"></picture>
 
 What it does:
 

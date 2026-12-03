@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "test:e2e": "vitest run --config tests/e2e/vitest.config.ts",
     "bindings": "cargo test --manifest-path src-tauri/Cargo.toml -- --ignored --exact tests::write_bindings",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "docs:capture": "node scripts/docs-capture/capture.mjs"
   },
   "dependencies": {
     "@codemirror/language": "^6.13.1",

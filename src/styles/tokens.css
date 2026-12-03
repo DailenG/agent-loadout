@@ -17526,13 +17526,21 @@ button.settings-form-item:disabled {
 }
 
 /* The ported dialog shell has a fixed height and five grid rows; these
- * dialogs size to their content. */
+ * dialogs size to their content, up to the window. Content taller than
+ * that scrolls the dialog, so its buttons can always be reached. */
 .project-dialog,
 .resolver-dialog {
   height: auto;
   max-height: calc(100vh - 64px);
   grid-template-rows: none;
   align-content: start;
+  overflow-y: auto;
+}
+
+/* SettingsDialog (header, body, actions): only the body scrolls, the
+ * header and the buttons stay in view. */
+.tool-manage-dialog.settings-dialog {
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .project-dialog {

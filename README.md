@@ -5,6 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-1f6feb)](https://deepwiki.com/DailenG/agent-loadout)
 [![Website](https://img.shields.io/badge/website-daileng.github.io-8b5cf6)](https://daileng.github.io/agent-loadout/)
+[![Docs](https://img.shields.io/badge/docs-daileng.github.io-8b5cf6)](https://daileng.github.io/agent-loadout/docs/)
 
 Loadout (`agent-loadout`) manages MCP servers, skills and secret references
 for AI coding clients from one versioned, offline store: omp (the
@@ -130,7 +131,13 @@ from SkillDock) is best effort. Files, formats and capabilities per client:
 
 ## Documentation
 
+The documentation is on the website, with search, how-to guides and light
+and dark themes: [daileng.github.io/agent-loadout/docs](https://daileng.github.io/agent-loadout/docs/).
+It is built from the Markdown in [docs/](docs/README.md), which reads the same
+on GitHub:
+
 - [Getting started](docs/getting-started.md) and [Concepts](docs/concepts.md)
+- [How-to guides](docs/how-to/README.md)
 - [User guide](docs/user-guide.md) and [CLI reference](docs/cli.md)
 - [Troubleshooting](docs/troubleshooting.md) and [FAQ](docs/faq.md)
 - [Security model](docs/security.md)

@@ -3,4 +3,7 @@
   <url>
     <loc>%SITE_URL%</loc>
   </url>
+  <url>
+    <loc>%SITE_URL%docs/</loc>
+  </url>
 </urlset>

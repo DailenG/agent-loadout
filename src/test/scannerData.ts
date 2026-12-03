@@ -241,6 +241,7 @@ export const SCANNER_NEEDS_PREPARE: Partial<ScannerMockState> = { availability: 
  * (ready through the uv Loadout installed, Remove shown), `leftover`
  * (nothing found, leftover files of Loadout's uv: Remove shown), `path` (an
  * untested SkillSpector on PATH, on),
+ * `clean` (every scan finds nothing, after about 3 s so the running scan can be seen),
  * `incomplete` (every scan not fully scanned), `garbled` (output not
  * understood), `failed` (the scanner failed), `timeout` and `slow` (scans
  * run until canceled).
@@ -275,6 +276,8 @@ export function demoScannerState(name: string | null): Partial<ScannerMockState>
       return { ...on, results: every(EXTERNAL_FAILED) };
     case "timeout":
       return { ...on, results: every(externalNotScanned("timeout")) };
+    case "clean":
+      return { ...on, results: every(EXTERNAL_CLEAN), scanMs: 3_000 };
     case "slow":
       return { ...on, scanMs: 10 * 60_000 };
     default:

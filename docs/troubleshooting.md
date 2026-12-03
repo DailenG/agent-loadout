@@ -592,7 +592,7 @@ downloads it when uv has none.
 - **Download failed** (`scanner_download_failed`): "uv or SkillSpector
   could not be downloaded. Nothing was turned on; check the connection
   (and any proxy) and try Set up again." The CLI names the host ("the
-  file could not be downloaded from <host>: ..."). The uv download goes
+  file could not be downloaded from `<host>`: ..."). The uv download goes
   only to `github.com` and GitHub's release asset hosts
   (`objects.githubusercontent.com`, `release-assets.githubusercontent.com`)
   over https; a firewall that blocks them stops Set up. When the uv

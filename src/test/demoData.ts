@@ -8,8 +8,11 @@
 // their placeholder roots and no secret value appears anywhere.
 
 import type {
+  AliasCheck,
   AliasEntry,
   AppliedRun,
+  FileRestoreEntry,
+  ProviderEntry,
   BackupRunEntry,
   ClientInfo,
   ClientPill,
@@ -1043,25 +1046,26 @@ function entry(n: number, fields: Partial<HistoryEntry> & Pick<HistoryEntry, "ti
   };
 }
 
+// Summaries in the formats the core writes (apply/exec.rs, skills/install.rs, the server and project commands).
 const HISTORY: HistoryEntry[] = [
-  entry(12, { time: "2026-11-21T16:42:10Z", summary: "Enable context7 for omp and Codex", op: "set-clients", entities: ["server/context7"] }),
+  entry(12, { time: "2026-11-21T16:42:10Z", summary: "server: enable context7 for clients", op: "set-clients", entities: ["server/context7"] }),
   entry(11, {
     time: "2026-11-21T09:15:33Z",
-    summary: "Apply: 3 files written",
+    summary: "apply: 3 files (omp, claude-code)",
     op: "apply",
     apply: { applyId: "01JDEMOAPPLY000000000000B", outcome: "ok", undoable: true, latest: true },
   }),
-  entry(10, { time: "2026-11-20T18:03:51Z", summary: "Add project server storybook", op: "project-server", entities: ["project/web-shop-3f9a"], scope: "project/web-shop-3f9a" }),
-  entry(9, { time: "2026-11-20T11:27:02Z", summary: "Install skill frontend-design", op: "skill-install", entities: ["skill/frontend-design"], tags: ["before-redesign"] }),
+  entry(10, { time: "2026-11-20T18:03:51Z", summary: "project: update web-shop-3f9a", op: "project-server", entities: ["project/web-shop-3f9a"], scope: "project/web-shop-3f9a" }),
+  entry(9, { time: "2026-11-20T11:27:02Z", summary: "skill: add frontend-design from https://github.com/acme/skills@9c1d2e3", op: "skill-install", entities: ["skill/frontend-design"], tags: ["before-redesign"] }),
   entry(8, {
     time: "2026-11-19T22:40:19Z",
-    summary: "Apply: 1 file written, 1 blocked",
+    summary: "apply: 1 file (claude-code)",
     op: "apply",
     apply: { applyId: "01JDEMOAPPLY000000000000A", outcome: "partial", undoable: true, latest: false },
   }),
-  entry(7, { time: "2026-11-19T08:12:44Z", summary: "Edit server github", op: "save-server", entities: ["server/github"], machine: "laptop", thisMachine: false }),
-  entry(6, { time: "2026-11-18T14:55:00Z", summary: "Trust project api-gateway", op: "trust", entities: ["project/api-gateway-81c2"], scope: "project/api-gateway-81c2" }),
-  entry(5, { time: "2026-11-17T10:00:00Z", summary: "Import 4 servers from Claude Code", op: "import", entities: ["server/github", "server/filesystem", "server/sentry", "server/playwright"], tags: ["v-baseline", "auto/pre-restore/20261117"] }),
+  entry(7, { time: "2026-11-19T08:12:44Z", summary: "server: update github", op: "save-server", entities: ["server/github"], machine: "laptop", thisMachine: false }),
+  entry(6, { time: "2026-11-18T14:55:00Z", summary: "project: trust api-gateway-81c2", op: "trust", entities: ["project/api-gateway-81c2"], scope: "project/api-gateway-81c2" }),
+  entry(5, { time: "2026-11-17T10:00:00Z", summary: "import: 4 servers (github, filesystem, sentry, playwright)", op: "import", entities: ["server/github", "server/filesystem", "server/sentry", "server/playwright"], tags: ["v-baseline", "auto/pre-restore/20261117"] }),
 ];
 
 const TAGS: TagEntry[] = [
@@ -1122,6 +1126,13 @@ const BACKUPS: BackupRunEntry[] = [
   },
 ];
 
+function restoredFiles(run: string, file: string | null): FileRestoreEntry[] {
+  const files = BACKUPS.find((backup) => backup.run === run)?.files ?? [];
+  return files
+    .filter((candidate) => file === null || candidate === file)
+    .map((candidate) => ({ file: candidate, outcome: "restored", error: null }));
+}
+
 // --- Settings -----------------------------------------------------------------
 
 const REMOTES: RemotesOverview = {
@@ -1171,6 +1182,54 @@ const ALIASES: AliasEntry[] = [
   { alias: "SENTRY_TOKEN", reference: "op://Work/Sentry/token", source: "store", storeReference: null, description: null, envName: "SENTRY_TOKEN", servers: ["sentry"] },
   { alias: "GATEWAY_KEY", reference: "env:GATEWAY_KEY", source: "machine", storeReference: "op://Work/Gateway/key", description: null, envName: "GATEWAY_KEY", servers: [] },
 ];
+
+// Settings > Secrets: the providers a Windows machine with the 1Password CLI reports.
+const DEMO_PROVIDERS: ProviderEntry[] = [
+  { kind: "env", state: "available", version: null, backend: null, features: [] },
+  { kind: "keyring", state: "available", version: null, backend: "Windows Credential Manager", features: [] },
+  {
+    kind: "onepassword",
+    state: "available",
+    version: "2.31.1",
+    backend: null,
+    features: [
+      { feature: "item_read", available: true },
+      { feature: "environments", available: true },
+      { feature: "environment_listing", available: true },
+    ],
+  },
+];
+
+/** Check all: Linear's key is missing (it blocks the apply) until a fix in the checklist saves it. */
+function aliasChecks(fixed: ReadonlySet<string>): AliasCheck[] {
+  const resolved = (alias: string, reference: string, server: string, clients: string[]): AliasCheck => ({
+    alias,
+    reference,
+    source: "store",
+    status: "resolved",
+    message: null,
+    neededBy: [{ server, clients }],
+    blocking: false,
+  });
+  return [
+    resolved("GITHUB_TOKEN", "keyring://loadout/GITHUB_TOKEN", "github", ["omp", "claude-code", "codex"]),
+    resolved("SENTRY_TOKEN", "op://Work/Sentry/token", "sentry", ["omp", "claude-code"]),
+    fixed.has("LINEAR_API_KEY")
+      ? resolved("LINEAR_API_KEY", "keyring://loadout/LINEAR_API_KEY", "linear", ["omp", "claude-code"])
+      : {
+          alias: "LINEAR_API_KEY",
+          reference: null,
+          source: null,
+          status: "missing",
+          message: "no reference is defined for this alias",
+          neededBy: [{ server: "linear", clients: ["omp", "claude-code"] }],
+          blocking: true,
+        },
+  ];
+}
+
+/** Aliases a fix in the secrets checklist saved during this session. */
+const fixedAliases = new Set<string>();
 
 // What the Migrate from SkillDock wizard finds: migrated, review and skipped
 // items, plus secrets to extract.
@@ -1873,9 +1932,20 @@ export function buildDemoDataset(): MockTransportOptions {
       },
       listTags: async () => ok(TAGS),
       listFileBackups: async () => ok(BACKUPS),
+      restoreClientFiles: async (run, file) => ok(restoredFiles(run, file)),
       remotesOverview: async () => ok(REMOTES),
       secretsOverview: async () =>
         ok({ aliases: ALIASES, undefined: ["LINEAR_API_KEY"], environment: null, opAccount: "work.1password.com", serviceAccountSet: false }),
+      secretProviders: async () => ok(DEMO_PROVIDERS),
+      checkSecrets: async () => ok(aliasChecks(fixedAliases)),
+      setSecretKeyringValue: async (alias) => {
+        fixedAliases.add(alias);
+        return ok(MOCK_CHANGE);
+      },
+      setSecretReference: async (alias) => {
+        fixedAliases.add(alias);
+        return ok(MOCK_CHANGE);
+      },
       listSkills: async (scope) => ok(skillList(scope)),
       listSkillToolDirs: async (scope) => ok(scope.kind === "project" ? PROJECT_SKILL_TOOL_DIRS : SKILL_TOOL_DIRS),
       /* M34 */
@@ -2078,6 +2148,24 @@ export function withFirstRun(dataset: MockTransportOptions, mode: string | null)
             scanUnmanagedSkills: async () => ok({ candidates: [], problems: [] }),
           }
         : {}),
+    },
+  };
+}
+
+/**
+ * `?apply=instant`: the default apply mode, with every change applied, so the header shows no pending
+ * changes (the docs screenshots). Any other value leaves the demo's review mode with its pending plan.
+ */
+export function withApplyMode(dataset: MockTransportOptions, mode: string | null): MockTransportOptions {
+  if (mode !== "instant") {
+    return dataset;
+  }
+  return {
+    ...dataset,
+    commands: {
+      ...dataset.commands,
+      pendingPlan: async () => ok({ ...PENDING_PLAN, applyMode: "instant", files: [], pending: 0, writes: 0 }),
+      pendingStoreChanges: async () => ok([]),
     },
   };
 }

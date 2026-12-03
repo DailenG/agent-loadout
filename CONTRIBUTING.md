@@ -105,6 +105,37 @@ edit them by hand:
 
 In PowerShell, set the variable first: `$env:LOADOUT_UPDATE_DOCS = "1"`.
 
+### The docs website
+
+The pages in [docs/](docs/README.md) are also published as a website at
+[daileng.github.io/agent-loadout/docs](https://daileng.github.io/agent-loadout/docs/),
+built with [mdBook](https://rust-lang.github.io/mdBook/). The navigation is
+[docs/SUMMARY.md](docs/SUMMARY.md): a page that is not listed there stays on
+GitHub only. The configuration and the theme are in `site/book/`.
+`site/tools/mdbook.mjs` downloads the pinned mdBook release, checks its
+SHA-256 and caches it outside the repository (`%LOCALAPPDATA%\agent-loadout-build`
+on Windows, `~/.cache/agent-loadout-build` elsewhere), so no Rust install is
+needed for the docs.
+
+- Preview while you write: `node site/tools/mdbook.mjs serve site/book --open`.
+  The page reloads on every save; the website's fonts are missing in this
+  preview only.
+- Build the website as it is deployed, docs included:
+  `node site/tools/build.mjs --out <temp folder>`, then open
+  `<temp folder>/docs/index.html`. The build fails on an mdBook warning, a
+  link or image to a missing file, or an anchor that no heading has; CI runs
+  it on every pull request.
+
+Write the Markdown for GitHub; the build adapts it to the website. Links to
+files outside `docs/` and into `internal/`, `milestones/`, `perf/`,
+`verify/` and `schema/` point to GitHub. A clip written as
+`![alt](../media/<id>.webp)` (an animated WebP, which GitHub plays) becomes a
+video of `<id>.mp4` on the website, with `<id>.poster.webp` as its poster;
+the animated WebP is not deployed. Screenshots in a `<picture>` get lazy
+loading and their width and height. Text between `<!-- github-only -->` and
+`<!-- /github-only -->` is left out of the website. A new color in
+`site/book/theme/loadout.css` needs a pair in `site/tools/contrast.mjs`.
+
 ### Moving SkillSpector to a new version
 
 The optional external scanner (#30) is NVIDIA SkillSpector, tested with

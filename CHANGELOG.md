@@ -8,6 +8,21 @@ is tracked in [issues](https://github.com/DailenG/agent-loadout/issues).
 
 ## [Unreleased]
 
+### Added
+
+- A documentation website at
+  [daileng.github.io/agent-loadout/docs](https://daileng.github.io/agent-loadout/docs/),
+  built from the Markdown in `docs/` with search, a sidebar with each page's
+  headings, and light and dark themes that match the website. The website's
+  Docs links now lead there. Links to files that stay on GitHub (SPEC.md,
+  CONTRIBUTING, the milestone notes) go to GitHub.
+
+### Fixed
+
+- Long dialogs (first-run welcome, Stop managing) no longer cut off their
+  buttons on smaller windows: their content scrolls and the buttons stay in
+  view.
+
 ## [1.0.1] - 2026-12-02
 
 ### Fixed

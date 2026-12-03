@@ -1,0 +1,11 @@
+/* The website's fonts (site/fonts, OFL), shared with the docs instead of
+   mdBook's defaults. The docs are served at <site>/docs/, this file at
+   <site>/docs/fonts/, so ../../fonts/ is the website's font folder. Under
+   `mdbook serve` the files are not there and the fallbacks are used. */
+@font-face {
+  font-family: "Bricolage";
+  src: url(../../fonts/bricolage-grotesque-latin-standard-normal.woff2) format("woff2-variations");
+  font-weight: 200 800; font-stretch: 75% 100%; font-display: swap;
+}
+@font-face { font-family: "Martian Mono"; src: url(../../fonts/martian-mono-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Martian Mono"; src: url(../../fonts/martian-mono-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-display: swap; }

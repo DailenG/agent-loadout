@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-// Builds the deployable site from site/ (no dependencies, Node 18+).
+// Builds the deployable site from site/ (no dependencies, Node 18+; the docs
+// need the pinned mdBook, which site/tools/mdbook.mjs downloads once).
 //
 //   node site/tools/build.mjs --out <dir>   copy site/ to <dir>, minus design/,
-//                                           tools/ and previews/, with the site URL
-//                                           and the package channels filled in
+//                                           tools/, previews/ and book/, with the
+//                                           site URL and the package channels
+//                                           filled in, and build the docs website
+//                                           from docs/ into <dir>/docs, checking
+//                                           every link (site/tools/docs.mjs)
 //   node site/tools/build.mjs --sync        render the channel blocks into
 //                                           site/index.html itself
 //
@@ -16,9 +20,10 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildDocs, checkSite } from "./docs.mjs";
 
 const SITE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const EXCLUDE = new Set(["design", "tools", "previews"]);
+const EXCLUDE = new Set(["design", "tools", "previews", "book"]);
 const TEXT = new Set([".html", ".xml", ".txt", ".webmanifest"]);
 
 const args = process.argv.slice(2);
@@ -83,19 +88,24 @@ if (out) {
   mkdirSync(out, { recursive: true });
   for (const name of readdirSync(SITE)) {
     if (EXCLUDE.has(name)) continue;
+    if (name === "docs") throw new Error("site/docs would clash with the docs website; the docs are built from docs/");
     cpSync(join(SITE, name), join(out, name), { recursive: true });
   }
+  const docs = join(out, "docs");
+  await buildDocs(out, siteUrl, config.repo);
   let files = 0;
   let bytes = 0;
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
       const path = join(dir, name);
       if (statSync(path).isDirectory()) { walk(path); continue; }
-      if (TEXT.has(extname(name))) writeFileSync(path, fill(readFileSync(path, "utf8"), relative(out, path)));
+      // The docs pages are mdBook output, not templates.
+      if (TEXT.has(extname(name)) && !path.startsWith(docs)) writeFileSync(path, fill(readFileSync(path, "utf8"), relative(out, path)));
       files++;
       bytes += statSync(path).size;
     }
   };
   walk(out);
+  checkSite(out, siteUrl, config.repo);
   console.log(`built ${files} files, ${(bytes / 1024).toFixed(1)} KiB, for ${siteUrl.href} into ${out}`);
 }
