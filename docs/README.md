@@ -11,8 +11,9 @@ Surjection is the new name of Loadout (1.0.x). The command is now
 `surject`; the old `loadout` command keeps working and forwards to it. Your
 data, app preferences, client entries and agent skill move over on their
 own the first time 1.1.0 starts, and projects with a `.loadout/` folder keep
-working as they are. What changed, in detail:
-[Coming from Loadout](user-guide.md#coming-from-loadout).
+working as they are. On Windows, one script does the whole move: see
+[Move from Loadout to Surjection](how-to/move-from-loadout.md). What
+changed, in detail: [Coming from Loadout](user-guide.md#coming-from-loadout).
 
 ## Using Surjection
 

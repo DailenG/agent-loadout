@@ -13,6 +13,7 @@ how Surjection works, read [concepts](../concepts.md); for every option, the
 | [Find and install a skill from a catalog](skill-catalog.md) | A catalog skill reviewed, scanned (optionally by SkillSpector) and installed |
 | [Keep tokens out of config files](secrets.md) | Every secret in the OS keyring, 1Password or an environment variable, none in a file |
 | [Undo a change or restore a client file](undo.md) | An apply rolled back, or a client file back byte for byte |
+| [Move from Loadout to Surjection](move-from-loadout.md) | A Loadout 1.0.x machine moved to Surjection (on Windows, with one script), the old `loadout` command still working |
 
 The screenshots come from the app's demo mode, with made-up servers,
 paths and names; your own lists will differ. They follow your light or

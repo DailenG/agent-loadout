@@ -325,6 +325,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\move-from-loadout.ps1 -Dry
 powershell -NoProfile -ExecutionPolicy Bypass -File .\move-from-loadout.ps1
 ```
 
+Step by step: [Move from Loadout to Surjection](how-to/move-from-loadout.md).
+
 What keeps working without a change:
 
 - the `loadout` command: the Windows installer and the Linux packages ship

@@ -14,6 +14,17 @@ command keeps working.
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/move-from-loadout.ps1` (also at
+  https://surject.dev/move-from-loadout.ps1) moves a Windows machine from
+  Loadout to Surjection in one go: it installs the latest Surjection when
+  needed (checking the download against `SHA256SUMS` and its signature),
+  runs `surject migrate loadout` when something is left, and prints the
+  result. `-DryRun` shows what it would do. The How-to guide
+  [Move from Loadout to Surjection](docs/how-to/move-from-loadout.md)
+  walks through it and the other platforms.
+
 ## [1.1.0] - 2026-12-03
 
 ### Changed

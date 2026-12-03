@@ -707,7 +707,9 @@ start. Close Loadout (on Windows, also check the tray and Task Manager for
 `surject migrate loadout`. `surject migrate loadout --dry-run` shows what is
 left to do. A folder you chose with `LOADOUT_HOME` is never moved: Surjection
 uses it where it is. The move is also skipped when the new folder already
-exists; `surject doctor --paths` shows which folder is in use. See
+exists; `surject doctor --paths` shows which folder is in use. On Windows,
+`move-from-loadout.ps1` checks all of this and finishes the move; see
+[Move from Loadout to Surjection](how-to/move-from-loadout.md) and
 [Coming from Loadout](user-guide.md#coming-from-loadout).
 
 ### `sync_root_detected`

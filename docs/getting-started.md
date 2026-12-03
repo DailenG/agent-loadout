@@ -20,7 +20,7 @@ Download from the [latest release](https://github.com/DailenG/surjection/release
 
 Check the CLI: `surject --version` prints `surject X.Y.Z`. Coming from
 Loadout? The `loadout` command still works and your setup moves over on the
-first start; see [Coming from Loadout](user-guide.md#coming-from-loadout).
+first start; see [Move from Loadout to Surjection](how-to/move-from-loadout.md).
 
 Full details per OS (checksums, packages, updater): [user guide, Install](user-guide.md#install).
 

@@ -10,7 +10,8 @@ Loadout is the same program under its earlier name; it became Surjection in
 1.1.0. In mathematics, a surjection maps one set onto another so that every
 element of the target is reached: one store, onto every client. Your setup
 moves over on its own and the `loadout` command keeps working; see
-[Coming from Loadout](user-guide.md#coming-from-loadout).
+[Move from Loadout to Surjection](how-to/move-from-loadout.md) (on Windows,
+one script does it) and [Coming from Loadout](user-guide.md#coming-from-loadout).
 
 **Why does Manage or the MCP page show 0 servers when my client has some?**
 Those servers were not written by Surjection, so they are *foreign* entries:

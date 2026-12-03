@@ -20,6 +20,7 @@ website; links to them, and to files outside docs/, point to GitHub. -->
   - [Find and install a skill from a catalog](how-to/skill-catalog.md)
   - [Keep tokens out of config files](how-to/secrets.md)
   - [Undo a change or restore a client file](how-to/undo.md)
+  - [Move from Loadout to Surjection](how-to/move-from-loadout.md)
 
 # Using Surjection
 
