@@ -16,7 +16,27 @@ deleted.
 ## Windows: the move script
 
 `move-from-loadout.ps1` checks what the machine has and does only what is
-missing. It works in Windows PowerShell 5.1 and PowerShell 7.
+missing, and asks before each change. It works in Windows PowerShell 5.1
+and PowerShell 7.
+
+### In one line
+
+Paste this into PowerShell. It downloads the script to your temp folder,
+shows its signature, and runs it only when the signature is valid and from
+Richard Dailen Gunter (the same certificate as the installer):
+
+```powershell
+$f="$env:TEMP\move-from-loadout.ps1"; iwr https://surject.dev/move-from-loadout.ps1 -UseBasicParsing -OutFile $f; $s=Get-AuthenticodeSignature $f; "Signature: $($s.Status), $($s.SignerCertificate.Subject)"; if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -like 'CN=Richard Dailen Gunter,*') { powershell -NoProfile -ExecutionPolicy RemoteSigned -File $f } else { Write-Warning 'Signature check failed; not running it.' }
+```
+
+Add ` -DryRun` after `-File $f` to only see what it would do. The script
+still asks before each change; what it does is described in step 3 below.
+
+Avoid `iex (iwr ...)` for this: it runs the downloaded text directly, so
+nothing checks the signature.
+
+### Step by step
+
 
 1. Download it from https://surject.dev/move-from-loadout.ps1. That link
    gives the copy attached to the latest release, signed with the same
