@@ -1465,7 +1465,10 @@ fn a_link_through_the_old_data_folder_is_made_again() {
     let relative = content.strip_prefix(&fx.home.path).unwrap();
     let through_old = old_home.join(relative);
     assert!(through_old.join("SKILL.md").is_file());
-    std::fs::remove_dir(&path).unwrap();
+    // A junction (Windows) is removed as a folder, a symlink as a file.
+    if std::fs::remove_file(&path).is_err() {
+        std::fs::remove_dir(&path).unwrap();
+    }
     dir_link(&through_old, &path);
 
     let report = link::sync(&store, &sx).unwrap();
