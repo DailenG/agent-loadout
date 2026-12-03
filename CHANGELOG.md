@@ -14,6 +14,8 @@ command keeps working.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
 ### Added
 
 - `move-from-loadout.ps1` (https://surject.dev/move-from-loadout.ps1,
@@ -949,7 +951,8 @@ Tagged but never published: both release runs failed before publishing
 anything (0.1.1 at the Linux `.deb` check). The tags are protected, so the
 first published release is 0.1.2.
 
-[Unreleased]: https://github.com/DailenG/surjection/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/DailenG/surjection/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/DailenG/surjection/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DailenG/surjection/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/DailenG/surjection/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/DailenG/surjection/compare/v0.9.0...v1.0.0
