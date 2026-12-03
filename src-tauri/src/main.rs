@@ -1,5 +1,5 @@
-//! Loadout desktop app (SPEC 4.1, 13). Commands are thin wrappers over
-//! `agent-loadout-core`; their TypeScript bindings (`src/ipc/bindings.ts`)
+//! Surjection desktop app (SPEC 4.1, 13). Commands are thin wrappers over
+//! `surjection-core`; their TypeScript bindings (`src/ipc/bindings.ts`)
 //! are generated from this crate by `tauri-specta` (`npm run bindings`).
 
 // No console window behind release builds on Windows.
@@ -7,9 +7,9 @@
 
 mod commands;
 
-use agent_loadout_core::{brand, diagnostics};
 use commands::scanner::ScannerPrepareProgress;
 use commands::watch::{DriftWatch, TargetsChanged};
+use surjection_core::{brand, diagnostics};
 use tauri::Manager;
 use tauri_specta::{Builder, ErrorHandlingMode, Event, collect_commands, collect_events};
 
@@ -145,6 +145,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::migrate::plan_skilldock_migration,
             commands::migrate::apply_skilldock_migration,
             commands::migrate::replace_skilldock_wrapper,
+            commands::migrate::legacy_migration_notice,
             commands::skills::set_project_skill,
             commands::skills::remove_skill,
             commands::skills::set_skill_tags,
@@ -204,7 +205,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
 fn main() {
     // A GUI process: the programs it starts (git, op, ...) get no console
     // window (#41). Before anything is started.
-    agent_loadout_core::process::hide_console_windows();
+    surjection_core::process::hide_console_windows();
     let builder = specta_builder();
     let context = tauri::generate_context!();
     // SPEC 16.4: the updater exists only in release builds whose config
@@ -253,7 +254,7 @@ fn main() {
         Ok(())
     })
     .build(context)
-    .expect("the Loadout window failed to start")
+    .expect("the Surjection window failed to start")
     .run(|_, event| {
         // The log's queued lines are written before the process exits.
         if let tauri::RunEvent::Exit = event {
@@ -286,7 +287,7 @@ mod tests {
 
     fn generated_bindings() -> String {
         let scratch = std::env::temp_dir().join(format!(
-            "loadout-bindings-{}-{}.ts",
+            "surjection-bindings-{}-{}.ts",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -346,7 +347,7 @@ mod tests {
         let config = read_config("tauri.conf.json");
         assert_eq!(config["productName"], brand::PRODUCT_NAME);
         assert_eq!(config["identifier"], brand::APP_ID);
-        assert_eq!(config["mainBinaryName"], "agent-loadout-app");
+        assert_eq!(config["mainBinaryName"], brand::APP_BIN_NAME);
         assert_eq!(config["app"]["windows"][0]["title"], brand::PRODUCT_NAME);
         let csp = config["app"]["security"]["csp"]
             .as_str()
@@ -355,8 +356,8 @@ mod tests {
         assert!(!csp.contains("unsafe-eval"), "{csp}");
     }
 
-    /// The Loadout skill for agents ships as a resource (#8): the folder
-    /// the core crate embeds, under `agent-skill/loadout`, with the same
+    /// The Surjection skill for agents ships as a resource (#8): the folder
+    /// the core crate embeds, under `agent-skill/surjection`, with the same
     /// files.
     #[test]
     fn the_agent_skill_is_a_bundled_resource() {
@@ -364,14 +365,14 @@ mod tests {
         let resources = config["bundle"]["resources"]
             .as_object()
             .expect("bundle.resources is a map");
-        let source = "../crates/agent-loadout-core/agent-skill/loadout/";
+        let source = "../crates/surjection-core/agent-skill/surjection/";
         assert_eq!(
             resources.get(source).and_then(serde_json::Value::as_str),
-            Some(format!("{}/", agent_loadout_core::agent::RESOURCE_DIR).as_str())
+            Some(format!("{}/", surjection_core::agent::RESOURCE_DIR).as_str())
         );
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(source);
-        assert!(agent_loadout_core::agent::is_bundled_copy(
-            &agent_loadout_core::RealFs,
+        assert!(surjection_core::agent::is_bundled_copy(
+            &surjection_core::RealFs,
             &dir
         ));
     }

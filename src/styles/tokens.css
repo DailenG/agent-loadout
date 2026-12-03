@@ -1,5 +1,5 @@
 /* Portions derived from SkillDock (https://github.com/DailenG/skilldock), MIT, Copyright (c) 2026 wanghuan */
-/* Ported verbatim from DailenG/skilldock@181b52b src/styles/tokens.css; Loadout additions are at the end. */
+/* Ported verbatim from DailenG/skilldock@181b52b src/styles/tokens.css; Surjection additions are at the end. */
 
 :root {
   color-scheme: light;
@@ -1147,7 +1147,7 @@ code {
   grid-template-columns: var(--sidebar-width-collapsed) minmax(0, 1fr);
 }
 
-/* A data folder a newer Loadout wrote (M56): the whole window, nothing else. */
+/* A data folder a newer Surjection wrote (M56): the whole window, nothing else. */
 .app-blocked {
   display: flex;
   flex-direction: column;
@@ -16694,7 +16694,7 @@ button.settings-form-item:disabled {
 }
 
 /* ------------------------------------------------------------------------
- * Loadout additions
+ * Surjection additions
  * ---------------------------------------------------------------------- */
 
 /* System dark theme before the app sets data-theme: the dark page color of
@@ -20424,7 +20424,7 @@ button.settings-form-item:disabled {
   font-size: 0.8rem;
 }
 
-/* M60 (#40): "Loadout can now also search skills.sh. Allow it?" above the search. */
+/* M60 (#40): "Surjection can now also search skills.sh. Allow it?" above the search. */
 .catalog-new-hosts > div:first-child {
   display: grid;
   flex: 1 1 320px;
@@ -20683,7 +20683,7 @@ button.settings-form-item:disabled {
   font-size: 0.8rem;
 }
 
-/* The publisher's own words (a deprecation message): quoted body text, not a Loadout warning. */
+/* The publisher's own words (a deprecation message): quoted body text, not a Surjection warning. */
 .catalog-publisher-says {
   margin: 0;
   color: var(--muted);

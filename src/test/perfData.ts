@@ -1,5 +1,5 @@
 // Large synthetic dataset for the performance baseline (#10, docs/perf):
-// ~200 MCP servers, ~300 skills, 20 projects, every client Loadout has an
+// ~200 MCP servers, ~300 skills, 20 projects, every client Surjection has an
 // adapter for, and a long history. `npm run dev:mock` serves it under
 // `?dataset=perf`; the perf measurement tests use it directly. Values are
 // generated and deterministic; nothing here reads the real machine, and
@@ -351,7 +351,7 @@ function buildMatrix(project: ProjectRow, clients: ClientInfo[], servers: Server
       cells: columns.map((c) => ({
         client: c.id,
         winner: { layer: i % 4 === 0 ? "project" : "system", file: `~/.${c.id}/mcp.json`, readOnly: null },
-        source: "loadout",
+        source: "surjection",
         loaded: true,
         shadowed: [],
         alsoVisibleTo: [],

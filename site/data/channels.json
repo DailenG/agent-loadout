@@ -6,7 +6,7 @@
       "os": "windows",
       "name": "winget",
       "prompt": "PS>",
-      "command": "winget install --id DailenG.AgentLoadout",
+      "command": "winget install --id DailenG.Surjection",
       "status": "pending",
       "pending": "Submitted to winget-pkgs (kept at the latest release) and waiting for a moderator's review. Until then, use the installer above.",
       "url": ""
@@ -16,17 +16,17 @@
       "os": "windows",
       "name": "Chocolatey",
       "prompt": "PS>",
-      "command": "choco install agent-loadout",
-      "status": "live",
+      "command": "choco install surjection",
+      "status": "pending",
       "pending": "Waiting for moderation on the Chocolatey Community Repository (a new package's first versions are reviewed by hand). It installs per user, like the installer.",
-      "url": "https://community.chocolatey.org/packages/agent-loadout"
+      "url": ""
     },
     {
       "id": "aur-bin",
       "os": "linux",
-      "name": "AUR: agent-loadout-bin",
+      "name": "AUR: surjection-bin",
       "prompt": "$",
-      "command": "yay -S agent-loadout-bin",
+      "command": "yay -S surjection-bin",
       "status": "pending",
       "pending": "Not on the AUR yet: AUR account registration is closed for now. Until then, build it from the repository (below).",
       "url": ""
@@ -34,9 +34,9 @@
     {
       "id": "aur",
       "os": "linux",
-      "name": "AUR: agent-loadout (source)",
+      "name": "AUR: surjection (source)",
       "prompt": "$",
-      "command": "yay -S agent-loadout",
+      "command": "yay -S surjection",
       "status": "pending",
       "pending": "Not on the AUR yet: AUR account registration is closed for now.",
       "url": ""
@@ -46,9 +46,9 @@
       "os": "cli",
       "name": "crates.io",
       "prompt": "$",
-      "command": "cargo install agent-loadout",
+      "command": "cargo install surjection",
       "status": "pending",
-      "pending": "Not on crates.io yet; use the git install above. The crates.io crate named loadout is an unrelated project.",
+      "pending": "Not on crates.io yet; use the git install above.",
       "url": ""
     }
   ]

@@ -1,4 +1,4 @@
-// The Import page (#3): one place to bring an existing setup under Loadout.
+// The Import page (#3): one place to bring an existing setup under Surjection.
 // MCP servers from client files (user and known projects), skill folders
 // (adopt), project folders the clients know (discover), and the SkillDock
 // migration, whose entry point moved here from Settings. Guided import opens

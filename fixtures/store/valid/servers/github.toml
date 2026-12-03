@@ -7,7 +7,7 @@ tags = ["dev"]
 transport = "stdio"                 # stdio | http | sse
 command = 'npx'
 args = ["-y", "@modelcontextprotocol/server-github"]
-# cwd = "${project}"                # template vars: ${home}, ${project}, ${loadout_home}
+# cwd = "${project}"                # template vars: ${home}, ${project}, ${surjection_home}
 x_future_field = { added_in = "1.4", flags = [1, 2] }   # unknown key, kept
 
 [env]

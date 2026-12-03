@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Loadout client preferences (store/clients.toml)",
+  "title": "Surjection client preferences (store/clients.toml)",
   "description": "`store/clients.toml`: one table per client id.",
   "type": "object",
   "properties": {

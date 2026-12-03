@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use agent_loadout_core::local_settings::LOCAL_SETTINGS_FILE;
-use agent_loadout_core::remote::config::REMOTES_FILE;
+use surjection_core::local_settings::LOCAL_SETTINGS_FILE;
+use surjection_core::remote::config::REMOTES_FILE;
 
 use super::history::{self, HistoryFilter, HistoryScope};
 use super::remotes::{self, FolderModeDto, RestoreFromKind, SourceRef};
@@ -238,10 +238,7 @@ fn undo_this_apply_from_history_is_one_click_for_the_latest() {
 
     // Undoing an older apply whose entries a later apply touched asks first.
     let err = apply::undo(&fx.core, &older.apply_id, false).unwrap_err();
-    assert_eq!(
-        err.code,
-        agent_loadout_core::ErrorCode::ConfirmationRequired
-    );
+    assert_eq!(err.code, surjection_core::ErrorCode::ConfirmationRequired);
     assert!(
         fx.read(&fx.claude()).contains("fake-mcp-changed"),
         "nothing changed"
@@ -296,10 +293,8 @@ fn client_file_backups_restore_one_file() {
     // the older what the apply wrote.
     let holds = |name: &str| {
         let dir = fx.core.home.backups_dir().join("files").join(name);
-        std::fs::read_to_string(
-            dir.join(agent_loadout_core::apply::backup::encode_path(&fx.claude())),
-        )
-        .unwrap()
+        std::fs::read_to_string(dir.join(surjection_core::apply::backup::encode_path(&fx.claude())))
+            .unwrap()
     };
     let (newer, older) = if holds(&undo[0].run) == EDITED {
         (&undo[0], &undo[1])
@@ -382,7 +377,7 @@ fn a_remote_folder_inside_the_data_folder_is_refused() {
         false,
     )
     .unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::InvalidPath);
+    assert_eq!(err.code, surjection_core::ErrorCode::InvalidPath);
     let err = remotes::add_folder(
         &fx.core,
         "relative",
@@ -391,7 +386,7 @@ fn a_remote_folder_inside_the_data_folder_is_refused() {
         false,
     )
     .unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::InvalidPath);
+    assert_eq!(err.code, surjection_core::ErrorCode::InvalidPath);
     assert!(remotes::overview(&fx.core).unwrap().remotes.is_empty());
 }
 
@@ -448,7 +443,7 @@ fn folder_remote_status_follows_pushes_and_reachability() {
     let last = status.last_error.expect("the failure is recorded");
     assert_eq!(
         last.error.code,
-        agent_loadout_core::ErrorCode::RemoteUnreachable
+        surjection_core::ErrorCode::RemoteUnreachable
     );
     // Local work goes on.
     servers::save(&fx.core, &draft("third", &["claude-code"]), true).unwrap();
@@ -466,10 +461,10 @@ fn folder_remote_status_follows_pushes_and_reachability() {
 /// Machine A with a server that needs a keyring secret, pushed to a folder
 /// remote; returns the remote folder.
 fn machine_with_secret(fx: &Fx) -> PathBuf {
-    fx.keyring.insert("loadout", "FAKE_TOKEN", SECRET_VALUE);
+    fx.keyring.insert("surjection", "FAKE_TOKEN", SECRET_VALUE);
     fx.stage(&[(
         "secrets.toml",
-        "schema = 1\n\n[secrets.FAKE_TOKEN]\nref = \"keyring://loadout/FAKE_TOKEN\"\n",
+        "schema = 1\n\n[secrets.FAKE_TOKEN]\nref = \"keyring://surjection/FAKE_TOKEN\"\n",
     )]);
     let mut server = draft("needs-secret", &["claude-code"]);
     server.env.push(servers::KeyValue {
@@ -623,7 +618,7 @@ fn restore_from_a_configured_remote_into_an_existing_store_merges() {
     );
     // A git remote holds no machine folders.
     let err = remotes::machines(&laptop.core, &SourceRef::Remote("nope".to_owned())).unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::NotFound);
+    assert_eq!(err.code, surjection_core::ErrorCode::NotFound);
 }
 
 #[test]
@@ -654,7 +649,7 @@ fn without_the_1password_cli_the_provider_is_not_found() {
         .unwrap();
     let overview = secrets::overview(&fx.core).unwrap();
     let alias = &overview.aliases[0];
-    assert_eq!(alias.reference, "keyring://loadout/FAKE_OP");
+    assert_eq!(alias.reference, "keyring://surjection/FAKE_OP");
     assert_eq!(
         alias.store_reference.as_deref(),
         Some("op://Fake/Item/credential"),
@@ -764,14 +759,14 @@ fn git_remote_urls_that_are_local_paths_show_the_home_as_tilde() {
 /// repository and the system git (skipped with a notice without git).
 #[test]
 fn git_remote_status_is_in_sync_after_a_pull_past_the_pushed_head() {
-    let Some(git) = agent_loadout_testkit::git_env::system_git_or_skip(
+    let Some(git) = surjection_testkit::git_env::system_git_or_skip(
         "git_remote_status_is_in_sync_after_a_pull_past_the_pushed_head",
     ) else {
         return;
     };
     let a = Fx::with_git("desk", &git);
     let bare = a.th.root().join("shared.git");
-    agent_loadout_testkit::git_env::init_bare(&a.th, &git, &bare);
+    surjection_testkit::git_env::init_bare(&a.th, &git, &bare);
     let url = bare.to_string_lossy().into_owned();
     let status = |fx: &Fx| {
         remotes::overview(&fx.core).unwrap().remotes[0]

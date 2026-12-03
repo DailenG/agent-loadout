@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use agent_loadout_core::ErrorCode;
-use agent_loadout_core::store::LogFilter;
+use surjection_core::ErrorCode;
+use surjection_core::store::LogFilter;
 
 use super::migrate::{self, MigrationItemStatus, MigrationOffer, MigrationSecretChoice};
 use super::tests::Fx;
@@ -199,13 +199,13 @@ fn the_migration_is_one_commit_and_leaves_skilldock_untouched() {
     assert!(!json.contains(&value));
     assert_clean(&fx, &json);
     assert_eq!(
-        fx.keyring.peek("loadout", &first).as_deref(),
+        fx.keyring.peek("surjection", &first).as_deref(),
         Some(value.as_str())
     );
     let store = fx.core.open_store().unwrap().unwrap();
     let catalog = store.read_to_string("secrets.toml").unwrap().unwrap();
     assert!(
-        catalog.contains(&format!("keyring://loadout/{first}")),
+        catalog.contains(&format!("keyring://surjection/{first}")),
         "{catalog}"
     );
     assert!(catalog.contains("env:NOTES_TOKEN"), "{catalog}");

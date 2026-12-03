@@ -55,7 +55,7 @@ jobs:
       # repositories) and an unprivileged user runs the validation.
       - name: AUR runtime dependencies
         run: |
-          pacman -S --noconfirm --needed $(sed -n 's/^\tdepends = //p' packaging/aur/agent-loadout/.SRCINFO)
+          pacman -S --noconfirm --needed $(sed -n 's/^\tdepends = //p' packaging/aur/surjection/.SRCINFO)
           useradd --create-home builder
           chown -R builder "$GITHUB_WORKSPACE"
       - name: makepkg --nobuild
@@ -69,7 +69,7 @@ jobs:
 
   # The website and the docs website (site/, docs/): color contrast, and a
   # full build with the pinned mdBook, which fails on an mdBook warning or a
-  # broken link, image or anchor. pages.yml deploys the same build from main.
+  # broken link, image or anchor. website.yml deploys the same build from main.
   site:
     runs-on: ubuntu-22.04
     steps:

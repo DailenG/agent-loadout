@@ -6,7 +6,7 @@
 //! app under its token (at most [`Reviews::MAX`]; evicted and discarded
 //! ones are dropped off the async thread, and a discarded one never comes
 //! back). No absolute path and no secret value crosses IPC: the home folder
-//! is `~`, `LOADOUT_HOME` its placeholder, a folder outside home
+//! is `~`, `SURJECTION_HOME` its placeholder, a folder outside home
 //! `<folder>`, URLs masked, and a secret literal read from a source file is
 //! replaced by a reference and dropped by the core.
 
@@ -14,18 +14,18 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
-use agent_loadout_core::apply::placeholder_path;
-use agent_loadout_core::mcp_source::{
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use surjection_core::apply::placeholder_path;
+use surjection_core::mcp_source::{
     self, CheckoutRemoval, Draft, DraftInput, DraftKind, Pick, PreparedCheckout, ResolveRequest,
     Resolved, Skipped,
 };
-use agent_loadout_core::model::server::{Server, ServerSource, ServerSourceKind};
-use agent_loadout_core::remote::git::{IDLE_TIMEOUT, SystemRunner};
-use agent_loadout_core::skills::install::{Decisions, Source};
-use agent_loadout_core::skills::{LinkKind, SkillsEnv};
-use agent_loadout_core::{CoreError, ErrorCode};
-use serde::{Deserialize, Serialize};
-use specta::Type;
+use surjection_core::model::server::{Server, ServerSource, ServerSourceKind};
+use surjection_core::remote::git::{IDLE_TIMEOUT, SystemRunner};
+use surjection_core::skills::install::{Decisions, Source};
+use surjection_core::skills::{LinkKind, SkillsEnv};
+use surjection_core::{CoreError, ErrorCode};
 
 use super::diagnostics::logged;
 use super::scan::ScanResult;
@@ -185,7 +185,7 @@ pub struct McpDraft {
     /// The command names a version or commit; false: "not pinned".
     pub pinned: bool,
     /// Steps the user runs first (`docker build ...`); never run by
-    /// Loadout. Paths under their placeholder roots.
+    /// Surjection. Paths under their placeholder roots.
     pub setup: Vec<String>,
     /// Other files with an identical definition.
     pub also_in: Vec<String>,
@@ -430,28 +430,28 @@ fn shown_folder(folder: &str) -> String {
 }
 
 /// A value as it crosses IPC: a folder outside home as `<folder>`, then the
-/// home folder as `~` and `LOADOUT_HOME` under its placeholder.
+/// home folder as `~` and `SURJECTION_HOME` under its placeholder.
 fn shown(core: &Core, folder: Option<&str>, text: &str) -> String {
     let mut out = text.to_owned();
     if let Some(folder) = folder.filter(|folder| !folder.starts_with("${home}")) {
         out = out.replace(folder, "<folder>");
     }
-    let loadout_home = core.home.path.to_string_lossy().replace('\\', "/");
+    let surjection_home = core.home.path.to_string_lossy().replace('\\', "/");
     out = out.replace(
-        &loadout_home,
+        &surjection_home,
         &placeholder_path(&core.env, &core.home.path, None),
     );
     super::scrub(&core.env, &out, None)
 }
 
-/// A setup step as shown: the store's `${home}` and `${loadout_home}` under
+/// A setup step as shown: the store's `${home}` and `${surjection_home}` under
 /// their placeholder roots (they are not shell variables).
 fn shown_step(core: &Core, folder: Option<&str>, step: &str) -> String {
-    let loadout_home = placeholder_path(&core.env, &core.home.path, None);
+    let surjection_home = placeholder_path(&core.env, &core.home.path, None);
     shown(
         core,
         folder,
-        &mcp_source::setup_text(step, "~", &loadout_home),
+        &mcp_source::setup_text(step, "~", &surjection_home),
     )
 }
 
@@ -756,7 +756,7 @@ pub fn save(
     })
 }
 
-fn require_store(core: &Core) -> CmdResult<agent_loadout_core::store::Store<'_>> {
+fn require_store(core: &Core) -> CmdResult<surjection_core::store::Store<'_>> {
     core.open_store()?.ok_or_else(|| IpcError {
         code: ErrorCode::NotFound,
         message: "there is no server in the store yet".to_owned(),

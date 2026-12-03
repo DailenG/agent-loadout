@@ -1,15 +1,15 @@
 //! The effective config matrix of a project folder (SPEC 6.4, 13.3): rows
 //! are server names, columns clients; each cell is the core's effective
-//! entry (`loadout effective <P>`) with its provenance: the winner's layer
+//! entry (`surject effective <P>`) with its provenance: the winner's layer
 //! and file, the entries it shadows, the other clients that read the same
 //! file, its plan state, warnings and the masked native snippet.
 
 use std::collections::BTreeMap;
 
-use agent_loadout_core::layering::Layer;
-use agent_loadout_core::layering::effective::effective_planned;
 use serde::Serialize;
 use specta::Type;
+use surjection_core::layering::Layer;
+use surjection_core::layering::effective::effective_planned;
 
 use super::projects::validate_known_root;
 use super::servers::client_infos;
@@ -24,7 +24,7 @@ pub enum LayerKind {
     System,
     Project,
     ProjectLocal,
-    /// An entry Loadout does not own in one of the client's files.
+    /// An entry Surjection does not own in one of the client's files.
     Foreign,
     /// An entry the client reads from another tool's file.
     ClientCompat,
@@ -173,7 +173,7 @@ pub fn matrix(core: &Core, id: &str) -> CmdResult<EffectiveMatrix> {
     Ok(EffectiveMatrix {
         project_id: id.to_owned(),
         project_name: name,
-        path: agent_loadout_core::apply::placeholder_path(env, &root, None),
+        path: surjection_core::apply::placeholder_path(env, &root, None),
         clients,
         rows: rows
             .into_iter()

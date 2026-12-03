@@ -3,7 +3,7 @@
 // with an entry or answer for every state Browse shows: fresh, saved
 // (cached), stale with its age, off, a query too short for a registry, a
 // timeout, a deprecated server, an unpinned one, a plugin from a source
-// Loadout refuses, and a plugin with several skills to pick from. No value
+// Surjection refuses, and a plugin with several skills to pick from. No value
 // here comes from the real catalogs or the machine.
 
 import type {
@@ -295,7 +295,7 @@ export const MOCK_CATALOG_ENTRIES: Record<string, CatalogEntry[]> = {
       skills: ["mintlify"],
       installs: 3_560,
       problem:
-        "this skill comes from a website, not a GitHub repository; Loadout installs skills.sh entries from GitHub repositories only",
+        "this skill comes from a website, not a GitHub repository; Surjection installs skills.sh entries from GitHub repositories only",
     }),
   ],
 };
@@ -429,7 +429,7 @@ export function catalogCommands(
       return {
         ...base,
         status: "off",
-        error: { code: "catalog_host_waiting", message: `Loadout has not contacted ${hostOf(catalog)}: it waits for your OK` },
+        error: { code: "catalog_host_waiting", message: `Surjection has not contacted ${hostOf(catalog)}: it waits for your OK` },
       };
     }
     if (!state.online) {

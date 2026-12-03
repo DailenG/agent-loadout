@@ -1,17 +1,17 @@
-//! Settings > Agent integration (#8, M46): the read-only Loadout skill for
+//! Settings > Agent integration (#8, M46): the read-only Surjection skill for
 //! coding agents, bundled with the app (a resource) and installed as the
-//! store skill `loadout`, enabled per client through the normal skill sync.
+//! store skill `surject`, enabled per client through the normal skill sync.
 //! At startup the frontend asks once for [`refresh_agent_skill`]: an older
 //! store copy the user did not edit is updated (a commit), and an edited
 //! one is reported as customized, never touched.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use agent_loadout_core::CoreError;
-use agent_loadout_core::adapters::adapter;
-use agent_loadout_core::agent::{self, AgentStatus, CopyState, Refresh};
 use serde::Serialize;
 use specta::Type;
+use surjection_core::CoreError;
+use surjection_core::adapters::adapter;
+use surjection_core::agent::{self, AgentStatus, CopyState, Refresh};
 use tauri::Manager;
 
 use super::diagnostics::logged;
@@ -27,7 +27,7 @@ pub enum AgentSkillState {
     Outdated,
     /// Edited by the user: never updated.
     Customized,
-    /// From a newer Loadout (a synced store): never replaced.
+    /// From a newer Surjection (a synced store): never replaced.
     Newer,
 }
 
@@ -42,7 +42,7 @@ impl From<CopyState> for AgentSkillState {
     }
 }
 
-/// The Loadout skill in the store.
+/// The Surjection skill in the store.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct AgentSkillCopy {
     pub version: String,
@@ -65,7 +65,7 @@ pub struct AgentSkillStatus {
     pub bundled_version: String,
     /// `None` when the skill is not in the store.
     pub copy: Option<AgentSkillCopy>,
-    /// Another store skill uses the id `loadout`.
+    /// Another store skill uses the id `surject`.
     pub taken: bool,
     /// Every client with a skill folder, omp first.
     pub clients: Vec<AgentSkillClient>,
@@ -115,7 +115,7 @@ fn status_of(status: AgentStatus) -> AgentSkillStatus {
     }
 }
 
-/// The Loadout skill's state. Reads only.
+/// The Surjection skill's state. Reads only.
 pub fn status(core: &Core) -> CmdResult<AgentSkillStatus> {
     let env = &core.env;
     let store = core.open_store()?;
@@ -124,7 +124,7 @@ pub fn status(core: &Core) -> CmdResult<AgentSkillStatus> {
         .map_err(|err| scrubbed(env, &err, None))
 }
 
-/// Enables the Loadout skill for `client` (installing it first when it is
+/// Enables the Surjection skill for `client` (installing it first when it is
 /// not in the store), or disables it there.
 pub fn set_client(core: &Core, client: &str, enabled: bool) -> CmdResult<SkillChange> {
     let env = &core.env;
@@ -142,7 +142,7 @@ pub fn set_client(core: &Core, client: &str, enabled: bool) -> CmdResult<SkillCh
     Ok(change_of(env, change.commit.as_ref(), &change.report))
 }
 
-/// Removes the Loadout skill from the store, with its links and copies.
+/// Removes the Surjection skill from the store, with its links and copies.
 pub fn remove(core: &Core) -> CmdResult<SkillChange> {
     let env = &core.env;
     let Some(store) = core.open_store()? else {
@@ -153,7 +153,7 @@ pub fn remove(core: &Core) -> CmdResult<SkillChange> {
 }
 
 /// Replaces the store copy with the bundled one, edited or not ("Restore
-/// Loadout's version"); the clients it is enabled for stay as they are.
+/// Surjection's version"); the clients it is enabled for stay as they are.
 pub fn reset(core: &Core) -> CmdResult<SkillChange> {
     let env = &core.env;
     let store = core.open_store_for_change()?;

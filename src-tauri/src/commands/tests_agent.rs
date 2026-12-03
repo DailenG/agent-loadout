@@ -1,12 +1,12 @@
 //! M46: Settings > Agent integration against a temp home (#8): the status
-//! with no store, enabling and disabling the Loadout skill per client
+//! with no store, enabling and disabling the Surjection skill per client
 //! through the normal skill sync, removing it, and the startup refresh
 //! (an older copy updated, an edited one reported once). No path crosses
 //! IPC.
 
-use agent_loadout_core::agent::{self, SKILL_ID};
-use agent_loadout_core::skills::store;
-use agent_loadout_core::store::{Operation, Store};
+use surjection_core::agent::{self, SKILL_ID};
+use surjection_core::skills::store;
+use surjection_core::store::{Operation, Store};
 
 use super::agent::{AgentSkillNotice, AgentSkillState, refresh, remove, reset, set_client, status};
 use super::tests::Fx;
@@ -22,7 +22,7 @@ fn assert_no_root(fx: &Fx, json: &str) {
     }
 }
 
-/// Marks the store copy as written by Loadout 0.0.1, with `text` as its
+/// Marks the store copy as written by Surjection 0.0.1, with `text` as its
 /// `SKILL.md`; `edited` leaves the recorded hash at the old content.
 fn age(fx: &Fx, text: &str, edited: bool) {
     let core = &fx.core;
@@ -30,7 +30,7 @@ fn age(fx: &Fx, text: &str, edited: bool) {
         &core.env,
         core.fs.as_ref(),
         &core.home,
-        "loadout-test/0.0.0",
+        "surjection-test/0.0.0",
     )
     .unwrap()
     .unwrap();
@@ -45,13 +45,13 @@ fn age(fx: &Fx, text: &str, edited: bool) {
                 bundled.hash = agent::normalized_hash(&files);
             }
             store::stage_meta(tx, &meta)?;
-            tx.write("skills/loadout/SKILL.md", text)
+            tx.write("skills/surjection/SKILL.md", text)
         })
         .unwrap();
 }
 
 fn store_skill_md(fx: &Fx) -> String {
-    std::fs::read_to_string(fx.core.home.store_dir().join("skills/loadout/SKILL.md")).unwrap()
+    std::fs::read_to_string(fx.core.home.store_dir().join("skills/surjection/SKILL.md")).unwrap()
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn clients_are_enabled_and_disabled_through_the_skill_sync() {
     assert!(status(&fx.core).unwrap().copy.is_none());
     // Unknown clients are refused.
     let err = set_client(&fx.core, "nope", true).unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::UnknownClient);
+    assert_eq!(err.code, surjection_core::ErrorCode::UnknownClient);
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn the_startup_update_says_when_a_client_folder_needs_a_decision() {
     }
 }
 
-/// "Restore Loadout's version" replaces an edited copy and keeps the
+/// "Restore Surjection's version" replaces an edited copy and keeps the
 /// clients it is enabled for.
 #[test]
 fn reset_restores_the_bundled_copy_for_the_same_clients() {

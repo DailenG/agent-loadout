@@ -1,43 +1,43 @@
 //! MCP page commands (SPEC 13.2): the server list with per-client pill
 //! states, the edit dialog (Form, TOML, Preview), paste-anything conversion
 //! and client enablement. Every change is one store commit with its instant
-//! apply, as `loadout server add|rm` does (SPEC 8.7).
+//! apply, as `surject server add|rm` does (SPEC 8.7).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use agent_loadout_core::access::ReadOnlyKind;
-use agent_loadout_core::adapters::detect::detect;
-use agent_loadout_core::adapters::mapper::WriteCx;
-use agent_loadout_core::adapters::{ADAPTERS, AdapterSpec, adapter};
-use agent_loadout_core::apply::import::{SecretDestination, pasted_server};
-use agent_loadout_core::apply::render::{DesiredState, Detected, RenderCx, native_name, render};
-use agent_loadout_core::apply::{
-    EntryPlan, EntryState, Plan, ScopeFilter, TargetPlan, Touched, instant_apply,
-};
-use agent_loadout_core::formats::Document;
-use agent_loadout_core::mcp_source::{id_from_name, snippet};
-use agent_loadout_core::model::TomlDocument;
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::model::clients::ClientSelection;
-use agent_loadout_core::model::ids::{self, IdKind};
-use agent_loadout_core::model::server::{
-    Delivery, DeliveryMode, Meta, Server, ServerFields, ToolFilter, Transport,
-};
-use agent_loadout_core::secrets::SecretValue;
-use agent_loadout_core::secrets::catalog::{self, Catalog};
-use agent_loadout_core::secrets::classify::is_placeholder;
-use agent_loadout_core::secrets::delivery::Sharing;
-use agent_loadout_core::secrets::extract::{
-    Aliases, ExtractionChoice, ExtractionTarget, reference, stage_choices,
-};
-use agent_loadout_core::secrets::scanner::SecretMemory;
-use agent_loadout_core::store::{Machine, Operation, Store, Transaction, server_path};
-use agent_loadout_core::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::access::ReadOnlyKind;
+use surjection_core::adapters::detect::detect;
+use surjection_core::adapters::mapper::WriteCx;
+use surjection_core::adapters::{ADAPTERS, AdapterSpec, adapter};
+use surjection_core::apply::import::{SecretDestination, pasted_server};
+use surjection_core::apply::render::{DesiredState, Detected, RenderCx, native_name, render};
+use surjection_core::apply::{
+    EntryPlan, EntryState, Plan, ScopeFilter, TargetPlan, Touched, instant_apply,
+};
+use surjection_core::formats::Document;
+use surjection_core::mcp_source::{id_from_name, snippet};
+use surjection_core::model::TomlDocument;
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::model::clients::ClientSelection;
+use surjection_core::model::ids::{self, IdKind};
+use surjection_core::model::server::{
+    Delivery, DeliveryMode, Meta, Server, ServerFields, ToolFilter, Transport,
+};
+use surjection_core::secrets::SecretValue;
+use surjection_core::secrets::catalog::{self, Catalog};
+use surjection_core::secrets::classify::is_placeholder;
+use surjection_core::secrets::delivery::Sharing;
+use surjection_core::secrets::extract::{
+    Aliases, ExtractionChoice, ExtractionTarget, reference, stage_choices,
+};
+use surjection_core::secrets::scanner::SecretMemory;
+use surjection_core::store::{Machine, Operation, Store, Transaction, server_path};
+use surjection_core::{CoreError, ErrorCode};
 
 use super::diagnostics::logged;
 use super::import::{ImportSecretTarget, destination_of};
@@ -358,7 +358,7 @@ fn not_found(id: &str) -> CoreError {
     CoreError::new(ErrorCode::NotFound, format!("server {id:?} does not exist"))
 }
 
-/// Clients with an MCP config Loadout can write, in table order.
+/// Clients with an MCP config Surjection can write, in table order.
 pub fn client_infos(core: &Core) -> Vec<ClientInfo> {
     ADAPTERS
         .iter()
@@ -811,7 +811,7 @@ fn change_server(
     op: &str,
     id: &str,
     summary: String,
-    edit: impl FnOnce(&mut agent_loadout_core::store::Transaction<'_>) -> Result<(), CoreError>,
+    edit: impl FnOnce(&mut surjection_core::store::Transaction<'_>) -> Result<(), CoreError>,
 ) -> CmdResult<ChangeResult> {
     let store = core.open_store_for_change()?;
     let ax = core.apply_env();
@@ -1147,12 +1147,12 @@ pub fn set_clients_for(core: &Core, id: &str, choice: &ClientChoice) -> CmdResul
         format!("server: enable {id} for clients"),
         |tx| {
             tx.write(&relative, text)?;
-            agent_loadout_core::apply::import::unrelease_clients(tx, id, &requested).map(drop)
+            surjection_core::apply::import::unrelease_clients(tx, id, &requested).map(drop)
         },
     )
 }
 
-fn masked(text: &str, values: &[agent_loadout_core::secrets::SecretValue]) -> String {
+fn masked(text: &str, values: &[surjection_core::secrets::SecretValue]) -> String {
     let mut text = text.to_owned();
     for value in values {
         let raw = value.expose();
@@ -1173,7 +1173,7 @@ fn render_preview(
     desired: &DesiredState,
     server: &Server,
     spec: &AdapterSpec,
-    os: agent_loadout_core::Os,
+    os: surjection_core::Os,
 ) -> ClientPreview {
     let name = native_name(server, spec.id);
     let mut preview = ClientPreview {

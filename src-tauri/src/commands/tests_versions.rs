@@ -1,11 +1,11 @@
-//! A data folder written by a newer Loadout (M56): the app keeps what it
+//! A data folder written by a newer Surjection (M56): the app keeps what it
 //! found for the blocking screen, and every command fails with
 //! `unsupported_schema`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use agent_loadout_core::ErrorCode;
+use surjection_core::ErrorCode;
 
 use super::tests::Fx;
 use super::{AppState, Core, NewerSchema, Reviews, data_folder_check_in, prepare_core};
@@ -18,6 +18,7 @@ fn state(core: Core) -> AppState {
         reviews: Mutex::new(Reviews::default()),
         scanner: Default::default(),
         newer,
+        legacy_notice: Mutex::new(None),
     }
 }
 

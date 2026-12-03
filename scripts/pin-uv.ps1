@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Computes the uv pin Loadout compiles in (SkillSpector setup, M52).
+    Computes the uv pin Surjection compiles in (SkillSpector setup, M52).
 
 .DESCRIPTION
     For one uv release, downloads each pinned platform archive from
@@ -8,7 +8,7 @@
     <asset>.sha256 file and the digest GitHub's API reports for the asset,
     extracts it with the system tar, and hashes the uv and uvx executables
     inside. Prints the Rust table for
-    crates/agent-loadout-core/src/scan/external/skillspector/uv_pin.rs.
+    crates/surjection-core/src/scan/external/skillspector/uv_pin.rs.
 
     Needs gh (authenticated) and tar (Windows 10+ ships bsdtar as tar.exe).
     Downloads into a temporary folder that is deleted afterwards. ASCII only.

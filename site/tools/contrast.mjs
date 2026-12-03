@@ -2,7 +2,7 @@
 // WCAG 2.2 contrast check for every text color pair the site uses, in both
 // themes. Reads the tokens from site/css/site.css (the dark :root block and
 // the light one inside prefers-color-scheme: light) and from the docs theme
-// site/book/theme/loadout.css (the blocks after /* tokens: light */ and
+// site/book/theme/surjection.css (the blocks after /* tokens: light */ and
 // /* tokens: dark */), and exits 1 on a failure.
 //
 //   node site/tools/contrast.mjs
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(here, "../css/site.css"), "utf8");
-const docsCss = readFileSync(join(here, "../book/theme/loadout.css"), "utf8");
+const docsCss = readFileSync(join(here, "../book/theme/surjection.css"), "utf8");
 
 function tokens(block) {
   const map = {};

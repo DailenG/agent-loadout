@@ -1,26 +1,26 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/agent-loadout-core",
-    "crates/agent-loadout",
-    "crates/agent-loadout-testkit",
+    "crates/surjection-core",
+    "crates/surjection",
+    "crates/surjection-testkit",
 ]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-repository = "https://github.com/DailenG/agent-loadout"
-homepage = "https://daileng.github.io/agent-loadout/"
+repository = "https://github.com/DailenG/surjection"
+homepage = "https://surject.dev/"
 keywords = ["mcp", "ai", "claude", "codex", "config"]
 categories = ["command-line-utilities", "development-tools", "config"]
 
 [workspace.dependencies]
-agent-loadout-core = { path = "crates/agent-loadout-core", version = "1.0.1" }
-agent-loadout-testkit = { path = "crates/agent-loadout-testkit" }
+surjection-core = { path = "crates/surjection-core", version = "1.1.0" }
+surjection-testkit = { path = "crates/surjection-testkit" }
 clap = { version = "4", features = ["derive"] }
-# `loadout completions <SHELL>` (M54): shell completion scripts generated
+# `surject completions <SHELL>` (M54): shell completion scripts generated
 # from the clap definition (MIT/Apache).
 clap_complete = "4"
 # Ctrl+C / SIGTERM during an external scan (#27): cancels the scanner's
@@ -60,7 +60,7 @@ serde_json = "1"
 sha2 = "0.11"
 # 2.x, the version insta already pulls in.
 similar = "2"
-# loadout.exe links the VC runtime statically and the UCRT (part of
+# surject.exe links the VC runtime statically and the UCRT (part of
 # Windows) dynamically, as Tauri does for the app, so the CLI runs on a
 # machine without the Visual C++ Redistributable (0.1.2 did not: STATUS_DLL_NOT_FOUND).
 static_vcruntime = "3"
@@ -84,7 +84,7 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip", 
 # pulls in through Tauri.
 url = "2"
 windows-permissions = "0.2"
-# Job Objects for `loadout exec` on Windows (SPEC 11.5): a safe wrapper, so
+# Job Objects for `surject exec` on Windows (SPEC 11.5): a safe wrapper, so
 # the workspace keeps `unsafe_code = "forbid"`.
 win32job = "2"
 # The external scanners' process tree on Windows (#30): the child starts
@@ -98,22 +98,22 @@ process-wrap = { version = "11", default-features = false, features = ["std", "j
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # SkillSpector's private uv (M52): the `.tar.gz` release archives on
-# Linux and macOS. Only the entries Loadout reads itself (no unpacking,
+# Linux and macOS. Only the entries Surjection reads itself (no unpacking,
 # no xattr); MIT/Apache.
 tar = { version = "0.4", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
-# `loadout` (the CLI): smaller and faster than the default profile (#10).
+# `surject` (the CLI): smaller and faster than the default profile (#10).
 # The app is its own workspace (`src-tauri/Cargo.toml`), with the same profile.
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
-# Test stubs (`agent-loadout-testkit` binaries) without debug info: on Linux
+# Test stubs (`surjection-testkit` binaries) without debug info: on Linux
 # they are ~180 MB each otherwise, and the scanner tests pack them into
 # archives (M52).
-[profile.dev.package.agent-loadout-testkit]
+[profile.dev.package.surjection-testkit]
 strip = "debuginfo"

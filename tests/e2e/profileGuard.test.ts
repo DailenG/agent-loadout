@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { ADAPTER_OVERRIDE_VARS, appEnv, assertProfileInTemp, profileDirs } from "./profileGuard";
 
-const root = mkdtempSync(join(tmpdir(), "loadout-guard-"));
+const root = mkdtempSync(join(tmpdir(), "surjection-guard-"));
 const dirs = profileDirs(root);
 Object.values(dirs).forEach((dir) => mkdirSync(dir, { recursive: true }));
 
@@ -26,7 +26,7 @@ describe("e2e profile guard", () => {
     const env = appEnv(parent, dirs);
     expect(env.PATH).toBe("/usr/bin");
     expect(env.HOME).toBe(dirs.home);
-    expect(env.LOADOUT_HOME).toBe(dirs.loadout);
+    expect(env.SURJECTION_HOME).toBe(dirs.surjection);
     expect(env.XDG_CONFIG_HOME).toBe(dirs.xdgConfig);
     for (const name of [...ADAPTER_OVERRIDE_VARS, "XDG_STATE_HOME", "SOME_TOOL_SETTING"]) {
       expect(env).not.toHaveProperty(name);
@@ -46,7 +46,7 @@ describe("e2e profile guard", () => {
   });
 
   it("refuses a profile variable outside the temp folder, or missing", () => {
-    for (const name of ["HOME", "USERPROFILE", "LOADOUT_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"]) {
+    for (const name of ["HOME", "USERPROFILE", "SURJECTION_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"]) {
       expect(() => assertProfileInTemp({ ...appEnv({}, dirs), [name]: homedir() })).toThrow(name);
       const missing: Record<string, string | undefined> = { ...appEnv({}, dirs) };
       delete missing[name];

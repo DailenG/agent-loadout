@@ -26,74 +26,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent-loadout"
-version = "1.0.1"
-dependencies = [
- "agent-loadout-core",
- "agent-loadout-testkit",
- "clap",
- "clap_complete",
- "ctrlc",
- "git2",
- "serde_json",
- "similar",
- "static_vcruntime",
- "toml",
- "toml_edit",
- "win32job",
-]
-
-[[package]]
-name = "agent-loadout-core"
-version = "1.0.1"
-dependencies = [
- "agent-loadout-testkit",
- "dirs",
- "flate2",
- "getrandom 0.4.3",
- "git2",
- "hmac",
- "insta",
- "json5",
- "jsonc-parser",
- "junction",
- "keyring",
- "process-wrap",
- "proptest",
- "regex",
- "rustix",
- "saphyr-parser",
- "schemars",
- "secret-service",
- "serde",
- "serde_json",
- "sha2",
- "similar",
- "specta",
- "tar",
- "toml",
- "toml_edit",
- "ureq",
- "url",
- "windows-permissions",
- "zip",
-]
-
-[[package]]
-name = "agent-loadout-testkit"
-version = "1.0.1"
-dependencies = [
- "agent-loadout-core",
- "flate2",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
- "zip",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2034,6 +1966,74 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "surjection"
+version = "1.1.0"
+dependencies = [
+ "clap",
+ "clap_complete",
+ "ctrlc",
+ "git2",
+ "serde_json",
+ "similar",
+ "static_vcruntime",
+ "surjection-core",
+ "surjection-testkit",
+ "toml",
+ "toml_edit",
+ "win32job",
+]
+
+[[package]]
+name = "surjection-core"
+version = "1.1.0"
+dependencies = [
+ "dirs",
+ "flate2",
+ "getrandom 0.4.3",
+ "git2",
+ "hmac",
+ "insta",
+ "json5",
+ "jsonc-parser",
+ "junction",
+ "keyring",
+ "process-wrap",
+ "proptest",
+ "regex",
+ "rustix",
+ "saphyr-parser",
+ "schemars",
+ "secret-service",
+ "serde",
+ "serde_json",
+ "sha2",
+ "similar",
+ "specta",
+ "surjection-testkit",
+ "tar",
+ "toml",
+ "toml_edit",
+ "ureq",
+ "url",
+ "windows-permissions",
+ "zip",
+]
+
+[[package]]
+name = "surjection-testkit"
+version = "1.1.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+ "sha2",
+ "surjection-core",
+ "tar",
+ "tempfile",
+ "zip",
+]
 
 [[package]]
 name = "syn"

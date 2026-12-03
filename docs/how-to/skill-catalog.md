@@ -2,25 +2,25 @@
 
 For anyone who wants a ready-made skill (for example Anthropic's `pdf`
 skill) without hunting for its repository. At the end, the skill is in
-Loadout's store, scanned by Loadout and optionally by SkillSpector, and
+Surjection's store, scanned by Surjection and optionally by SkillSpector, and
 enabled for the clients you choose.
 
 ## Before you start
 
-- Loadout is installed ([Install and bring in your existing setup](first-run.md)).
+- Surjection is installed ([Install and bring in your existing setup](first-run.md)).
 - Searching a catalog contacts its website, so **online catalogs are off
-  until you turn them on**. Loadout asks once and names the hosts; only
+  until you turn them on**. Surjection asks once and names the hosts; only
   your search words are sent.
 - Optional: a second scanner. [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)
-  runs on this computer beside Loadout's built-in scan. Turn it on in
+  runs on this computer beside Surjection's built-in scan. Turn it on in
   **Settings > Security** (**Set up SkillSpector**, then **Use
-  SkillSpector**), or with `loadout scanner setup` and `loadout scanner
+  SkillSpector**), or with `surject scanner setup` and `surject scanner
   enable`. The steps below work without it.
 
 ## Steps
 
 1. Open **Install** in the sidebar, then **Browse**. The first time,
-   Loadout asks **Turn on online catalogs?** and lists the hosts it would
+   Surjection asks **Turn on online catalogs?** and lists the hosts it would
    contact. Choose **Turn on online catalogs** (or **Not now**: nothing is
    contacted).
 2. **Search.** Type a few words in **Search catalogs** and choose
@@ -33,10 +33,10 @@ enabled for the clients you choose.
 
 3. Choose **Details** on the result. It shows where the skill comes from
    (catalog, repository, folder, commit) and its license. Choose **Review
-   skill**. Loadout fetches the skill and scans it; nothing is installed
+   skill**. Surjection fetches the skill and scans it; nothing is installed
    yet.
 4. **Read the review.** It shows the source, the files and the scans:
-   - **Built-in scan**: Loadout's own rules, offline (download-and-run
+   - **Built-in scan**: Surjection's own rules, offline (download-and-run
      commands, credential theft, hidden text, prompt injection and more).
    - **External scan**: SkillSpector, when it is on. It runs on this
      computer while the review is open ("Scanning with SkillSpector on this
@@ -54,7 +54,7 @@ enabled for the clients you choose.
    scan is not a guarantee: skills instruct your agents, so still read
    what you install.
 5. Choose **Install**. The first time you install from a repository you
-   haven't trusted, Loadout asks how far to trust it: **Trust this time
+   haven't trusted, Surjection asks how far to trust it: **Trust this time
    only**, or **Always trust** the repository (or everything from its
    owner). Choose, then **Trust once and continue** or **Always trust and
    continue**. Trusting never skips the scan.
@@ -67,24 +67,24 @@ enabled for the clients you choose.
 ## On the command line
 
 ```sh
-loadout catalog online on                    # once, on this machine
-loadout catalog search pdf
-loadout catalog show anthropic-skills/pdf
-loadout skills add catalog:anthropic-skills/pdf
-loadout skills enable pdf --client claude-code --client omp
+surject catalog online on                    # once, on this machine
+surject catalog search pdf
+surject catalog show anthropic-skills/pdf
+surject skills add catalog:anthropic-skills/pdf
+surject skills enable pdf --client claude-code --client omp
 ```
 
-`loadout skills add` shows the scan's findings and asks the trust question
+`surject skills add` shows the scan's findings and asks the trust question
 in a terminal; in a script, pass `--trust-source` (once) or
 `--trust-source=repo` (always). A dangerous verdict installs nothing
 (exit code 8) unless you pass `--allow-dangerous`. With SkillSpector on
-(`loadout scanner enable`), it runs in the same command.
+(`surject scanner enable`), it runs in the same command.
 
 ## Check that it worked
 
 - A notification says "Installed pdf as pdf." and the skill is listed on
   the **Skills** page.
-- `loadout skills ls` lists it; after you enable it, the client's skill
+- `surject skills ls` lists it; after you enable it, the client's skill
   folder has a `pdf` folder (or link).
 - **Settings > Sources** lists the source if you chose to always trust it.
 
@@ -93,7 +93,7 @@ in a terminal; in a script, pass `--trust-source` (once) or
 The install is a store commit: **History**, select "skill: add pdf from
 https://github.com/anthropics/skills@8c1d2e3",
 **Restore this version** on the commit before it, or remove the skill with
-the trash button on its card (`loadout skills rm pdf`). Remove a trust
+the trash button on its card (`surject skills rm pdf`). Remove a trust
 decision in **Settings > Sources** (**Revoke**). See
 [Undo a change or restore a client file](undo.md).
 

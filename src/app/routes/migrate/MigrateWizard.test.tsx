@@ -16,9 +16,9 @@ const REPORT: MigrationReport = {
   counts: { migrated: 2, needsReview: 1, skipped: 1 },
   files: ["servers/context7.toml", "servers/notes.toml", "skills/repo-notes/SKILL.md"],
   extractions: [
-    { server: "notes", field: "env.NOTES_API_KEY", alias: "NOTES_NOTES_API_KEY", reason: "key_name", suggestedRef: "keyring://loadout/NOTES_NOTES_API_KEY" },
-    { server: "notes", field: "args[2]", alias: "NOTES_TOKEN", reason: "argument_name", suggestedRef: "keyring://loadout/NOTES_TOKEN" },
-    { server: "issues", field: "headers.Authorization", alias: "ISSUES_AUTHORIZATION", reason: "key_name", suggestedRef: "keyring://loadout/ISSUES_AUTHORIZATION" },
+    { server: "notes", field: "env.NOTES_API_KEY", alias: "NOTES_NOTES_API_KEY", reason: "key_name", suggestedRef: "keyring://surjection/NOTES_NOTES_API_KEY" },
+    { server: "notes", field: "args[2]", alias: "NOTES_TOKEN", reason: "argument_name", suggestedRef: "keyring://surjection/NOTES_TOKEN" },
+    { server: "issues", field: "headers.Authorization", alias: "ISSUES_AUTHORIZATION", reason: "key_name", suggestedRef: "keyring://surjection/ISSUES_AUTHORIZATION" },
   ],
   items: [
     {

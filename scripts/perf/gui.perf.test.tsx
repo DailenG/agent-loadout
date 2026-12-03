@@ -3,7 +3,7 @@
 // commits, the components that rendered and React's render time. jsdom
 // times are only comparable with each other, not with WebView2.
 // Run: npx vitest run --config scripts/perf/vitest.config.ts
-// Output: a table on stdout and JSON in $PERF_OUT (default <tmp>/loadout-perf).
+// Output: a table on stdout and JSON in $PERF_OUT (default <tmp>/surjection-perf).
 
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -196,7 +196,7 @@ test("GUI baseline over the perf dataset", async () => {
   );
   await measure("window focus on Effective view", transport, () => act(() => transport.focus()));
 
-  const outDir = process.env.PERF_OUT ?? join(tmpdir(), "loadout-perf");
+  const outDir = process.env.PERF_OUT ?? join(tmpdir(), "surjection-perf");
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "gui.json"), JSON.stringify(samples, null, 2));
   const rows = samples.map(

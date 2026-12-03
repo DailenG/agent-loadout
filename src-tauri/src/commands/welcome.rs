@@ -5,13 +5,13 @@
 
 use std::path::Path;
 
-use agent_loadout_core::local_settings::{LocalSettings, WelcomeAnswer};
-use agent_loadout_core::remote::config::RemotesFile;
-use agent_loadout_core::skills::store::{META_DIR, SKILLS_DIR};
-use agent_loadout_core::store::IDENTITY_FILE;
-use agent_loadout_core::{CoreError, ErrorCode, Fs, agent, migrate};
 use serde::Serialize;
 use specta::Type;
+use surjection_core::local_settings::{LocalSettings, WelcomeAnswer};
+use surjection_core::remote::config::RemotesFile;
+use surjection_core::skills::store::{META_DIR, SKILLS_DIR};
+use surjection_core::store::IDENTITY_FILE;
+use surjection_core::{CoreError, ErrorCode, Fs, agent, migrate};
 
 use super::{AppState, CmdResult, Core, blocking};
 
@@ -21,7 +21,7 @@ pub struct FirstRunState {
     /// Show the welcome: it was not answered on this machine, this machine
     /// never answered the backup-remote question of 0.9 and earlier, no
     /// remote is configured, and the store is brand-new (none yet, or only
-    /// what creating it and the bundled Loadout skill write).
+    /// what creating it and the bundled Surjection skill write).
     pub show_welcome: bool,
     /// SkillDock data is on this machine: the welcome offers the migration.
     pub skilldock_found: bool,
@@ -41,7 +41,7 @@ fn entries(fs: &dyn Fs, dir: &Path) -> Result<Vec<String>, CoreError> {
 /// The store holds nothing a user put there. One cheap rule, no parsing:
 /// the working tree has only what creating the store writes
 /// (`loadout.toml`, `.gitattributes`) and the bundled agent skill
-/// (`skills/loadout/`, `skill-meta/loadout.toml`), which the app may
+/// (`skills/surjection/`, `skill-meta/surjection.toml`), which the app may
 /// install on its own. Any other file means a past change: a server, a
 /// skill, a project (its mirror or this machine's overlay), a secret
 /// alias, a catalog, a setting, a migration.
@@ -75,7 +75,7 @@ pub fn state(core: &Core) -> CmdResult<FirstRunState> {
     let state_dir = core.home.state_dir();
     let settings = LocalSettings::load(fs, &state_dir)?;
     // 0.9 and earlier asked about a backup remote at first start: an answer
-    // means this machine has used Loadout before.
+    // means this machine has used Surjection before.
     let show_welcome = settings.welcome.is_none()
         && settings.backup_remote_offer.is_none()
         && RemotesFile::load(fs, &state_dir)?.remotes.is_empty()

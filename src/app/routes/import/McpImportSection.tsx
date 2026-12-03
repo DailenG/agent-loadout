@@ -116,7 +116,7 @@ function VariantCard(props: { candidate: ImportCandidate; variant: ImportVariant
               {source.trusted === false ? (
                 <span className="status-badge tone-warning">{t("import.source.untrusted")}</span>
               ) : null}
-              {/* A read-only source file (M38): the definition still imports; Loadout never writes this file. */}
+              {/* A read-only source file (M38): the definition still imports; Surjection never writes this file. */}
               <ReadOnlyBadge
                 readOnly={source.readOnly}
                 tooltip={

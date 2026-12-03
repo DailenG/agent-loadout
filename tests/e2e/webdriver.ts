@@ -165,7 +165,7 @@ export class Session {
  * nothing was found); closing records "skipped".
  */
 export async function dismissFirstRunWelcome(app: Session, appearMs = 5_000) {
-  const step = "//div[@role='dialog' and .//h3[normalize-space(.)='Welcome to Loadout']]";
+  const step = "//div[@role='dialog' and .//h3[normalize-space(.)='Welcome to Surjection']]";
   try {
     await waitFor(async () => (await app.count(step)) > 0, "the first-run welcome", appearMs);
   } catch {

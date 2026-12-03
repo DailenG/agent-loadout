@@ -5,15 +5,15 @@
 //! own. Records are addressed by an opaque id, never by a path; a local
 //! source is shown under its placeholder root.
 
-use agent_loadout_core::Env;
-use agent_loadout_core::apply::placeholder_path;
-use agent_loadout_core::sources::{
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use surjection_core::Env;
+use surjection_core::apply::placeholder_path;
+use surjection_core::sources::{
     self, AskReason, Lapse, LapseReason, SourceChangeKind, SourceDecision, SourceRecord, SourceRef,
     TrustCheck, TrustGrant, TrustState, TrustVia,
 };
-use agent_loadout_core::store::{CommitId, Store};
-use serde::{Deserialize, Serialize};
-use specta::Type;
+use surjection_core::store::{CommitId, Store};
 
 use super::{AppState, CmdResult, Core, IpcError, blocking, scrubbed};
 
@@ -370,7 +370,7 @@ pub fn refuse_blocked(core: &Core, source: &SourceRef) -> CmdResult<()> {
 
 fn require_store(core: &Core) -> CmdResult<Store<'_>> {
     core.open_store()?.ok_or_else(|| IpcError {
-        code: agent_loadout_core::ErrorCode::NotFound,
+        code: surjection_core::ErrorCode::NotFound,
         message: "there is no source decision yet".to_owned(),
     })
 }

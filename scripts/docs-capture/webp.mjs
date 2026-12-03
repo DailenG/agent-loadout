@@ -41,7 +41,7 @@ export async function pngToLosslessWebp(page, png, ffmpeg) {
 }
 
 function encodeWithFfmpeg(ffmpeg, png) {
-  const work = mkdtempSync(join(tmpdir(), "loadout-docs-webp-"));
+  const work = mkdtempSync(join(tmpdir(), "surjection-docs-webp-"));
   try {
     writeFileSync(join(work, "in.png"), png);
     const result = spawnSync(

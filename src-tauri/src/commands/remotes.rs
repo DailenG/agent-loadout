@@ -12,23 +12,23 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use agent_loadout_core::KnownFolder;
-use agent_loadout_core::local_settings::{BackupRemoteOffer, LocalSettings};
-use agent_loadout_core::paths::{SyncRootKind, detect_sync_root};
-use agent_loadout_core::remote::config::{FolderMode, RemoteConfig, RemoteKind, RemotesFile};
-use agent_loadout_core::remote::credential::token_account;
-use agent_loadout_core::remote::folder::{self, MachineEntry, Source, SourceChoice};
-use agent_loadout_core::remote::gh;
-use agent_loadout_core::remote::git::{self, GitAuth, SystemRunner};
-use agent_loadout_core::remote::restore::{FromOutcome, restore_from};
-use agent_loadout_core::remote::sync::{self, Pushed, RemoteStatus, SyncEnv};
-use agent_loadout_core::remote::unc::SystemUnc;
-use agent_loadout_core::secrets::SecretValue;
-use agent_loadout_core::store::merge::MergeOutcome;
-use agent_loadout_core::store::tags::AUTO_TAG_RETENTION;
-use agent_loadout_core::{CoreError, ErrorCode, brand};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::KnownFolder;
+use surjection_core::local_settings::{BackupRemoteOffer, LocalSettings};
+use surjection_core::paths::{SyncRootKind, detect_sync_root};
+use surjection_core::remote::config::{FolderMode, RemoteConfig, RemoteKind, RemotesFile};
+use surjection_core::remote::credential::token_account;
+use surjection_core::remote::folder::{self, MachineEntry, Source, SourceChoice};
+use surjection_core::remote::gh;
+use surjection_core::remote::git::{self, GitAuth, SystemRunner};
+use surjection_core::remote::restore::{FromOutcome, restore_from};
+use surjection_core::remote::sync::{self, Pushed, RemoteStatus, SyncEnv};
+use surjection_core::remote::unc::SystemUnc;
+use surjection_core::secrets::SecretValue;
+use surjection_core::store::merge::MergeOutcome;
+use surjection_core::store::tags::AUTO_TAG_RETENTION;
+use surjection_core::{CoreError, ErrorCode, brand};
 
 use super::diagnostics::logged;
 use super::{
@@ -46,7 +46,7 @@ static RUNNER: SystemRunner = SystemRunner {
 fn folder_text(core: &Core, folder: &Path) -> String {
     let env = &core.env;
     let spell = |name: &str| {
-        if env.os() == agent_loadout_core::Os::Windows {
+        if env.os() == surjection_core::Os::Windows {
             format!("%{name}%")
         } else {
             format!("${name}")
@@ -404,7 +404,7 @@ fn sync_env() -> SyncEnv<'static> {
     SyncEnv {
         unc: &UNC,
         runner: &RUNNER,
-        // `auth = token` asks the `loadout` binary installed with the app.
+        // `auth = token` asks the `surject` binary installed with the app.
         helper: super::sibling_launcher(),
         app_version: env!("CARGO_PKG_VERSION"),
     }
@@ -429,7 +429,7 @@ fn status_dto(core: &Core, status: RemoteStatus) -> RemoteStatusDto {
 
 fn entry(
     core: &Core,
-    store: Option<&agent_loadout_core::store::Store<'_>>,
+    store: Option<&surjection_core::store::Store<'_>>,
     remote: &RemoteConfig,
 ) -> RemoteEntry {
     let fs = core.fs.as_ref();
@@ -440,7 +440,7 @@ fn entry(
     let token_stored = (auth == Some(GitAuth::Token)).then(|| {
         core.delivery
             .keyring()
-            .get(brand::KEYRING_SERVICE, &token_account(&remote.name))
+            .get_own(&token_account(&remote.name))
             .is_ok_and(|value| value.is_some())
     });
     let sync_tool = remote
@@ -535,8 +535,8 @@ pub fn validate_remote_folder(core: &Core, folder: &Path) -> Result<PathBuf, Cor
         ));
     }
     let fs = core.fs.as_ref();
-    let real = agent_loadout_core::layering::resolved(fs, folder);
-    let data = agent_loadout_core::layering::resolved(fs, &core.home.path);
+    let real = surjection_core::layering::resolved(fs, folder);
+    let data = surjection_core::layering::resolved(fs, &core.home.path);
     if real.starts_with(&data) {
         return Err(invalid(&format!(
             "a remote cannot live inside the {} data folder",
@@ -643,7 +643,7 @@ pub fn remove(core: &Core, name: &str) -> CmdResult<RemovedRemote> {
         && core
             .delivery
             .keyring()
-            .delete(brand::KEYRING_SERVICE, &token_account(name))
+            .delete_own(&token_account(name))
             .unwrap_or(false);
     Ok(RemovedRemote {
         name: name.to_owned(),
@@ -687,7 +687,7 @@ pub fn clear_token(core: &Core, name: &str) -> CmdResult<bool> {
     Ok(core
         .delivery
         .keyring()
-        .delete(brand::KEYRING_SERVICE, &account)
+        .delete_own(&account)
         .map_err(|resolution| resolution.into_error(&account))?)
 }
 
@@ -699,7 +699,7 @@ fn require_remotes(core: &Core) -> Result<RemotesFile, CoreError> {
     Ok(file)
 }
 
-fn require_store(core: &Core) -> Result<agent_loadout_core::store::Store<'_>, CoreError> {
+fn require_store(core: &Core) -> Result<surjection_core::store::Store<'_>, CoreError> {
     core.open_store()?
         .ok_or_else(|| CoreError::new(ErrorCode::NotFound, "there is no store yet"))
 }
@@ -835,7 +835,7 @@ fn source_folder(core: &Core, source: &SourceRef) -> Result<PathBuf, CoreError> 
 }
 
 fn machine(core: &Core, entry: &MachineEntry, store_id: Option<&str>) -> RemoteMachine {
-    let this = agent_loadout_core::store::Machine::load(core.fs.as_ref(), &core.home.state_dir())
+    let this = surjection_core::store::Machine::load(core.fs.as_ref(), &core.home.state_dir())
         .ok()
         .flatten()
         .is_some_and(|m| m.id == entry.machine_id);

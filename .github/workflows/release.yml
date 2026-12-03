@@ -11,11 +11,11 @@
 # that needs them.
 #
 #   Environment variables
-#     LOADOUT_SIGN_ACCOUNT    Trusted Signing account name
-#     LOADOUT_SIGN_ENDPOINT   e.g. https://eus.codesigning.azure.net
-#     LOADOUT_SIGN_PROFILE    certificate profile name
-#     LOADOUT_UPDATER_PUBKEY  public key from `npx tauri signer generate`
-#     LOADOUT_UPDATER_ENDPOINT  optional; default is this repository's
+#     SURJECTION_SIGN_ACCOUNT    Trusted Signing account name
+#     SURJECTION_SIGN_ENDPOINT   e.g. https://eus.codesigning.azure.net
+#     SURJECTION_SIGN_PROFILE    certificate profile name
+#     SURJECTION_UPDATER_PUBKEY  public key from `npx tauri signer generate`
+#     SURJECTION_UPDATER_ENDPOINT  optional; default is this repository's
 #                             releases/latest/download/latest.json
 #   Environment secrets
 #     AZURE_TENANT_ID         Entra tenant of the signing service principal
@@ -23,7 +23,7 @@
 #     AZURE_CLIENT_SECRET     a client secret of that app registration
 #     CODE_SIGNING_KIT_SSH_KEY  private half of a read-only deploy key on DailenG/code-signing-kit
 #     TAURI_SIGNING_PRIVATE_KEY           private updater key (with the
-#     TAURI_SIGNING_PRIVATE_KEY_PASSWORD  variable LOADOUT_UPDATER_PUBKEY)
+#     TAURI_SIGNING_PRIVATE_KEY_PASSWORD  variable SURJECTION_UPDATER_PUBKEY)
 #
 # Signing runs only when all six signing values (the three variables and
 # the three AZURE_* secrets) are set. It uses the service principal's client
@@ -59,7 +59,7 @@ jobs:
           workspace="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           app="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)"
           npm="$(jq -r .version package.json)"
-          aur="$(sed -n 's/^pkgver=//p' packaging/aur/agent-loadout/PKGBUILD)"
+          aur="$(sed -n 's/^pkgver=//p' packaging/aur/surjection/PKGBUILD)"
           for v in "$workspace" "$app" "$npm" "$aur"; do
             if [ "$v" != "$tag" ]; then
               echo "::error::tag $GITHUB_REF_NAME, but versions are workspace $workspace, app $app, package.json $npm, AUR $aur"
@@ -77,8 +77,8 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       # true or false only; no secret value enters this variable.
-      SIGNING: ${{ vars.LOADOUT_SIGN_ACCOUNT != '' && vars.LOADOUT_SIGN_ENDPOINT != '' && vars.LOADOUT_SIGN_PROFILE != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' }}
-      UPDATER: ${{ vars.LOADOUT_UPDATER_PUBKEY != '' }}
+      SIGNING: ${{ vars.SURJECTION_SIGN_ACCOUNT != '' && vars.SURJECTION_SIGN_ENDPOINT != '' && vars.SURJECTION_SIGN_PROFILE != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' }}
+      UPDATER: ${{ vars.SURJECTION_UPDATER_PUBKEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Toolchain from rust-toolchain.toml
@@ -93,8 +93,8 @@ jobs:
         if: env.UPDATER == 'true'
         shell: bash
         env:
-          PUBKEY: ${{ vars.LOADOUT_UPDATER_PUBKEY }}
-          ENDPOINT: ${{ vars.LOADOUT_UPDATER_ENDPOINT || 'https://github.com/DailenG/agent-loadout/releases/latest/download/latest.json' }}
+          PUBKEY: ${{ vars.SURJECTION_UPDATER_PUBKEY }}
+          ENDPOINT: ${{ vars.SURJECTION_UPDATER_ENDPOINT || 'https://github.com/DailenG/surjection/releases/latest/download/latest.json' }}
         run: |
           jq -n --arg pubkey "$PUBKEY" --arg endpoint "$ENDPOINT" '{
             bundle: { createUpdaterArtifacts: true },
@@ -124,18 +124,18 @@ jobs:
           Install-TrustedSigningTool
 
       # signCommand (tauri.conf.json) runs scripts/sign-windows.ps1 for the
-      # app, loadout.exe, the NSIS plugins, the uninstaller and the
-      # installer; with the LOADOUT_SIGN_* values empty it prints "unsigned
+      # app, surject.exe, loadout.exe, the NSIS plugins, the uninstaller and the
+      # installer; with the SURJECTION_SIGN_* values empty it prints "unsigned
       # dev build". The AZURE_* secrets are passed only when signing, and
       # only to this step; the kit's Invoke-TrustedSigning reads them from
       # the environment (Azure.Identity, client secret).
       - name: Build NSIS installer
         shell: pwsh
         env:
-          LOADOUT_SIGN_KIT: ${{ env.SIGNING == 'true' && format('{0}\code-signing-kit', github.workspace) || '' }}
-          LOADOUT_SIGN_ACCOUNT: ${{ env.SIGNING == 'true' && vars.LOADOUT_SIGN_ACCOUNT || '' }}
-          LOADOUT_SIGN_ENDPOINT: ${{ env.SIGNING == 'true' && vars.LOADOUT_SIGN_ENDPOINT || '' }}
-          LOADOUT_SIGN_PROFILE: ${{ env.SIGNING == 'true' && vars.LOADOUT_SIGN_PROFILE || '' }}
+          SURJECTION_SIGN_KIT: ${{ env.SIGNING == 'true' && format('{0}\code-signing-kit', github.workspace) || '' }}
+          SURJECTION_SIGN_ACCOUNT: ${{ env.SIGNING == 'true' && vars.SURJECTION_SIGN_ACCOUNT || '' }}
+          SURJECTION_SIGN_ENDPOINT: ${{ env.SIGNING == 'true' && vars.SURJECTION_SIGN_ENDPOINT || '' }}
+          SURJECTION_SIGN_PROFILE: ${{ env.SIGNING == 'true' && vars.SURJECTION_SIGN_PROFILE || '' }}
           AZURE_TENANT_ID: ${{ env.SIGNING == 'true' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ env.SIGNING == 'true' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ env.SIGNING == 'true' && secrets.AZURE_CLIENT_SECRET || '' }}
@@ -148,20 +148,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Installs the built installer silently into a temp folder: checks that
-      # it ships loadout.exe next to the app, that the CLI runs, and (when
+      # it ships surject.exe and the loadout.exe shim next to the app, that the CLI runs, and (when
       # signing ran) that every shipped executable verifies.
       - name: Install, smoke test and verify signatures
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $installer = "src-tauri\target\release\bundle\nsis\Loadout_$($env:VERSION)_x64-setup.exe"
-          $dir = Join-Path $env:RUNNER_TEMP 'loadout-install'
+          $installer = "src-tauri\target\release\bundle\nsis\Surjection_$($env:VERSION)_x64-setup.exe"
+          $dir = Join-Path $env:RUNNER_TEMP 'surjection-install'
           $p = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
-          $files = @($installer) + @('agent-loadout-app.exe', 'loadout.exe', 'uninstall.exe' | ForEach-Object { Join-Path $dir $_ })
+          $files = @($installer) + @('surjection.exe', 'surject.exe', 'loadout.exe', 'uninstall.exe' | ForEach-Object { Join-Path $dir $_ })
           foreach ($f in $files) { if (-not (Test-Path -LiteralPath $f)) { throw "missing $f" } }
+          & (Join-Path $dir 'surject.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'surject --version failed' }
+          # The legacy shim forwards to the sibling surject.exe.
           & (Join-Path $dir 'loadout.exe') --version
-          if ($LASTEXITCODE -ne 0) { throw 'loadout --version failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'loadout (shim) --version failed' }
           $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
           if (($userPath -split ';') -notcontains $dir) { throw 'the install folder is not on the user PATH' }
           if ($env:SIGNING -eq 'true') {
@@ -181,9 +184,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          cp src-tauri/target/release/bundle/nsis/Loadout_${VERSION}_x64-setup.exe out/
+          cp src-tauri/target/release/bundle/nsis/Surjection_${VERSION}_x64-setup.exe out/
           if [ "$UPDATER" = true ]; then
-            cp src-tauri/target/release/bundle/nsis/Loadout_${VERSION}_x64-setup.exe.sig out/
+            cp src-tauri/target/release/bundle/nsis/Surjection_${VERSION}_x64-setup.exe.sig out/
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -197,7 +200,7 @@ jobs:
     environment: release
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      UPDATER: ${{ vars.LOADOUT_UPDATER_PUBKEY != '' }}
+      UPDATER: ${{ vars.SURJECTION_UPDATER_PUBKEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: WebKitGTK and other Tauri build libraries
@@ -215,8 +218,8 @@ jobs:
       - name: Updater config
         if: env.UPDATER == 'true'
         env:
-          PUBKEY: ${{ vars.LOADOUT_UPDATER_PUBKEY }}
-          ENDPOINT: ${{ vars.LOADOUT_UPDATER_ENDPOINT || 'https://github.com/DailenG/agent-loadout/releases/latest/download/latest.json' }}
+          PUBKEY: ${{ vars.SURJECTION_UPDATER_PUBKEY }}
+          ENDPOINT: ${{ vars.SURJECTION_UPDATER_ENDPOINT || 'https://github.com/DailenG/surjection/releases/latest/download/latest.json' }}
         run: |
           jq -n --arg pubkey "$PUBKEY" --arg endpoint "$ENDPOINT" '{
             bundle: { createUpdaterArtifacts: true },
@@ -231,7 +234,7 @@ jobs:
       # updater on only in the binary Tauri stamps as the AppImage
       # (bundle_type); deb and rpm installs, and the AUR packages cut from
       # the deb, never update themselves (SPEC 16.2). On Linux the product
-      # name, and so the package and file names, is agent-loadout
+      # name, and so the package and file names, is surjection
       # (tauri.linux.conf.json).
       - name: Build AppImage, deb and rpm
         env:
@@ -249,29 +252,40 @@ jobs:
         run: |
           set -euo pipefail
           bundle=src-tauri/target/release/bundle
-          deb="$bundle/deb/agent-loadout_${VERSION}_amd64.deb"
+          deb="$bundle/deb/surjection_${VERSION}_amd64.deb"
           package=$(dpkg-deb -f "$deb" Package)
-          if [ "$package" != agent-loadout ]; then
-            echo "::error::deb Package is '$package', expected agent-loadout"; exit 1
+          if [ "$package" != surjection ]; then
+            echo "::error::deb Package is '$package', expected surjection"; exit 1
           fi
-          top="agent-loadout-${VERSION}-x86_64-linux"
+          # Replaces Loadout 1.0.x (package agent-loadout).
+          for field in Provides Replaces Conflicts; do
+            if ! dpkg-deb -f "$deb" "$field" | grep -qw agent-loadout; then
+              echo "::error::deb $field does not name agent-loadout"; exit 1
+            fi
+          done
+          top="surjection-${VERSION}-x86_64-linux"
           mkdir -p "stage/$top"
           dpkg-deb -x "$deb" "stage/$top"
           # Check the extracted tree, not `dpkg-deb -c` text: Tauri writes
           # entries without a leading ./, and the listing format is not a
           # contract.
-          for bin in loadout agent-loadout-app; do
+          for bin in surject loadout surjection; do
             if [ ! -x "stage/$top/usr/bin/$bin" ]; then
               echo "::error::the deb has no /usr/bin/$bin"; ls -la "stage/$top/usr/bin" || true; exit 1
             fi
           done
+          if [ ! -f "stage/$top/usr/share/applications/surjection.desktop" ]; then
+            echo "::error::the deb has no surjection.desktop"; ls -la "stage/$top/usr/share/applications" || true; exit 1
+          fi
+          "stage/$top/usr/bin/surject" --version
+          # The legacy shim forwards to the sibling surject.
           "stage/$top/usr/bin/loadout" --version
           cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "stage/$top/"
           mkdir -p out
           tar -C stage -czf "out/$top.tar.gz" "$top"
-          cp "$deb" "$bundle/rpm/agent-loadout-${VERSION}-1.x86_64.rpm" "$bundle/appimage/agent-loadout_${VERSION}_amd64.AppImage" out/
+          cp "$deb" "$bundle/rpm/surjection-${VERSION}-1.x86_64.rpm" "$bundle/appimage/surjection_${VERSION}_amd64.AppImage" out/
           if [ "$UPDATER" = true ]; then
-            cp "$bundle/appimage/agent-loadout_${VERSION}_amd64.AppImage.sig" out/
+            cp "$bundle/appimage/surjection_${VERSION}_amd64.AppImage.sig" out/
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -304,10 +318,10 @@ jobs:
       - name: latest.json
         run: |
           set -euo pipefail
-          win="Loadout_${VERSION}_x64-setup.exe"
-          app="agent-loadout_${VERSION}_amd64.AppImage"
+          win="Surjection_${VERSION}_x64-setup.exe"
+          app="surjection_${VERSION}_amd64.AppImage"
           if [ ! -f "dist/$win.sig" ] || [ ! -f "dist/$app.sig" ]; then
-            echo "No updater signatures (LOADOUT_UPDATER_PUBKEY not set): no latest.json."
+            echo "No updater signatures (SURJECTION_UPDATER_PUBKEY not set): no latest.json."
             exit 0
           fi
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
@@ -333,7 +347,7 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'winget'
-          & ./packaging/winget/render.ps1 -Version $env:VERSION -Installer "dist/Loadout_$($env:VERSION)_x64-setup.exe" -OutDir $out
+          & ./packaging/winget/render.ps1 -Version $env:VERSION -Installer "dist/Surjection_$($env:VERSION)_x64-setup.exe" -OutDir $out
           Compress-Archive -Path (Join-Path $out 'manifests') -DestinationPath "dist/winget-manifests-$($env:VERSION).zip"
 
       - name: SHA256SUMS
@@ -353,4 +367,4 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" dist/* \
             --draft --verify-tag --generate-notes --notes-file "$RUNNER_TEMP/notes.md" \
-            --title "Loadout $VERSION"
+            --title "Surjection $VERSION"

@@ -3,27 +3,27 @@
 //! stays in the backend under a token), Init manifest (private by
 //! default), the trust review with the manifest diff, trust, apply and
 //! remove. Every operation is the core's (`layering::projects`), as
-//! `loadout project` runs it: one store commit, applied in instant mode.
+//! `surject project` runs it: one store commit, applied in instant mode.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
-use agent_loadout_core::access::ReadOnlyKind;
-use agent_loadout_core::apply::{
+use serde::Serialize;
+use specta::Type;
+use surjection_core::access::ReadOnlyKind;
+use surjection_core::apply::{
     self, ApplyRequest, EntryState, PlanOptions, ProjectSelection, ScopeFilter, TargetPlan,
     placeholder_path,
 };
-use agent_loadout_core::layering::manifest::manifest_dir;
-use agent_loadout_core::layering::projects::{self, Layout, ManifestChange};
-use agent_loadout_core::layering::{
+use surjection_core::layering::manifest::manifest_dir;
+use surjection_core::layering::projects::{self, Layout, ManifestChange};
+use surjection_core::layering::{
     KnownProject, LOCAL_FILE, Project, ProjectStatus, SHARED_FILE, TrustState, TrustStore,
     known_projects, resolved, same_folder, same_path,
 };
-use agent_loadout_core::model::applied::ApplyTrigger;
-use agent_loadout_core::store::Store;
-use agent_loadout_core::{CoreError, ErrorCode};
-use serde::Serialize;
-use specta::Type;
+use surjection_core::model::applied::ApplyTrigger;
+use surjection_core::store::Store;
+use surjection_core::{CoreError, ErrorCode};
 
 use super::diagnostics::logged;
 use super::{
@@ -35,9 +35,9 @@ use super::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ManifestLayout {
-    /// Only `.loadout/project.local.toml`.
+    /// Only `.surjection/project.local.toml`.
     Private,
-    /// Only `.loadout/project.toml`.
+    /// Only `.surjection/project.toml`.
     Shared,
     /// Both files.
     SharedAndLocal,
@@ -155,7 +155,7 @@ impl From<ManifestChange> for ManifestChangeKind {
 pub struct ReviewedFile {
     /// `project.toml` or `project.local.toml`.
     pub file: String,
-    /// `<P>/.loadout/<file>`.
+    /// `<P>/.surjection/<file>`.
     pub path: String,
     pub change: ManifestChangeKind,
     /// The file now (masked); for a new file the whole review.
@@ -278,7 +278,7 @@ pub(super) fn project_access(
 ) -> BTreeMap<String, ProjectAccess> {
     let fs = core.fs.as_ref();
     let manifests = |root: &Path| -> (Option<PathBuf>, PathBuf) {
-        let dir = manifest_dir(root);
+        let dir = manifest_dir(fs, root);
         let shared = dir.join(SHARED_FILE);
         (fs.exists(&shared).then_some(shared), dir.join(LOCAL_FILE))
     };
@@ -412,7 +412,7 @@ fn invalid(folder: &Path, why: &str) -> CoreError {
 /// Checks a folder the user picked (SPEC 17): absolute, without `.` or
 /// `..` parts, an existing folder, not a drive or file-system root, not
 /// the home folder (a manifest there would apply everywhere) and not
-/// inside Loadout's data directory.
+/// inside Surjection's data directory.
 pub fn validate_folder(core: &Core, folder: &Path) -> Result<PathBuf, CoreError> {
     if !folder.is_absolute() {
         return Err(invalid(folder, "the folder is not an absolute path"));
@@ -452,7 +452,7 @@ pub fn validate_folder(core: &Core, folder: &Path) -> Result<PathBuf, CoreError>
     if inside_data(folder) || inside_data(&real) {
         return Err(invalid(
             folder,
-            "the folder is inside Loadout's data directory",
+            "the folder is inside Surjection's data directory",
         ));
     }
     Ok(folder.to_path_buf())
@@ -592,7 +592,7 @@ pub fn trust(core: &Core, id: &str, hash: &str) -> CmdResult<ProjectChange> {
         projects::trust(&store, &core.apply_env(), project, Some(hash)).map_err(scrub_err)?;
     drop(store);
     let mut change = ChangeResult::new(&core.env, commit.as_ref(), report.as_ref());
-    // As `loadout project trust`: the notice reports this project's own
+    // As `surject project trust`: the notice reports this project's own
     // targets, not another project that still waits for trust (#10).
     if let (Some(run), Some(report)) = (change.apply.as_mut(), report.as_ref()) {
         run.status = report.project_status(id).into();
@@ -605,7 +605,7 @@ pub fn trust(core: &Core, id: &str, hash: &str) -> CmdResult<ProjectChange> {
 }
 
 /// Remove from list: forgets the project on this machine; the apply in
-/// the same commit removes the entries Loadout owns in its files.
+/// the same commit removes the entries Surjection owns in its files.
 pub fn remove(core: &Core, id: &str) -> CmdResult<ChangeResult> {
     let store = core
         .open_store()?
@@ -619,7 +619,7 @@ pub fn remove(core: &Core, id: &str) -> CmdResult<ChangeResult> {
     ))
 }
 
-/// Apply: the project's files only (`loadout apply <P>`), one commit when
+/// Apply: the project's files only (`surject apply <P>`), one commit when
 /// a file is written.
 pub fn apply_project(core: &Core, id: &str) -> CmdResult<ChangeResult> {
     let store = core.open_store_for_change()?;

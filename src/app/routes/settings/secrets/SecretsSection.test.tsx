@@ -10,7 +10,7 @@ const OVERVIEW: SecretsOverview = {
   aliases: [
     {
       alias: "GITHUB_PAT",
-      reference: "keyring://loadout/GITHUB_PAT",
+      reference: "keyring://surjection/GITHUB_PAT",
       source: "machine",
       storeReference: "op://Dev/GitHub/token",
       description: null,
@@ -35,7 +35,7 @@ const OVERVIEW: SecretsOverview = {
 
 const CHECK: AliasCheck = {
   alias: "GITHUB_PAT",
-  reference: "keyring://loadout/GITHUB_PAT",
+  reference: "keyring://surjection/GITHUB_PAT",
   source: "machine",
   status: "missing",
   message: null,
@@ -92,7 +92,7 @@ describe("SecretsSection", () => {
     const table = await screen.findByRole("table", { name: t("settings.secrets.aliases.label") });
     const github = within(table).getByRole("row", { name: /GITHUB_PAT/ });
     expect(within(github).getByText(t("settings.secrets.thisMachine"))).toBeInTheDocument();
-    expect(within(github).getByText("keyring://loadout/GITHUB_PAT")).toBeInTheDocument();
+    expect(within(github).getByText("keyring://surjection/GITHUB_PAT")).toBeInTheDocument();
     expect(within(github).getByText("github")).toBeInTheDocument();
     const slack = within(table).getByRole("row", { name: /SLACK_TOKEN/ });
     expect(within(slack).queryByText(t("settings.secrets.thisMachine"))).toBeNull();

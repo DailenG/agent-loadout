@@ -5,7 +5,7 @@
 //! through `save_pasted`; no value crosses IPC or reaches the store, and a
 //! placeholder becomes an alias without a value.
 
-use agent_loadout_core::ErrorCode;
+use surjection_core::ErrorCode;
 
 use super::import::ImportSecretTarget;
 use super::secrets;
@@ -107,7 +107,7 @@ fn a_pasted_header_token_goes_to_the_keyring_without_crossing_ipc() {
     fx.assert_no_root(&json);
     assert_eq!(
         fx.keyring
-            .peek("loadout", "N8N_MCP_AUTHORIZATION")
+            .peek("surjection", "N8N_MCP_AUTHORIZATION")
             .as_deref(),
         Some(PLANTED)
     );
@@ -118,7 +118,7 @@ fn a_pasted_header_token_goes_to_the_keyring_without_crossing_ipc() {
         "{stored}"
     );
     assert!(
-        stored.contains("keyring://loadout/N8N_MCP_AUTHORIZATION"),
+        stored.contains("keyring://surjection/N8N_MCP_AUTHORIZATION"),
         "{stored}"
     );
 
@@ -159,7 +159,7 @@ fn a_placeholder_becomes_an_alias_without_a_value() {
     );
     assert!(
         fx.keyring
-            .peek("loadout", "N8N_MCP_AUTHORIZATION")
+            .peek("surjection", "N8N_MCP_AUTHORIZATION")
             .is_none()
     );
     let overview = secrets::overview(&fx.core).unwrap();
@@ -248,7 +248,7 @@ fn pasted_secrets_can_point_at_an_env_var_or_1password_or_stay_empty() {
         "CHATTY_DB_PASSWORD",
         "CHATTY_CHATTY_SECRET",
     ] {
-        assert!(fx.keyring.peek("loadout", alias).is_none(), "{alias}");
+        assert!(fx.keyring.peek("surjection", alias).is_none(), "{alias}");
     }
     let overview = secrets::overview(&fx.core).unwrap();
     assert_eq!(overview.undefined, ["CHATTY_CHATTY_SECRET"]);
@@ -278,12 +278,12 @@ fn a_taken_alias_is_refused_and_the_paste_kept() {
     let err = servers::save_pasted(&fx.core, &draft, true, with_alias("N8N_TOKEN")).unwrap_err();
     assert_eq!(err.code, ErrorCode::AlreadyExists);
     assert!(!err.message.contains(PLANTED));
-    assert!(fx.keyring.peek("loadout", "N8N_TOKEN").is_none());
+    assert!(fx.keyring.peek("surjection", "N8N_TOKEN").is_none());
 
     draft.headers[0].value = "Bearer ${secret:N8N_NEW_TOKEN}".to_owned();
     servers::save_pasted(&fx.core, &draft, true, with_alias("N8N_NEW_TOKEN")).unwrap();
     assert_eq!(
-        fx.keyring.peek("loadout", "N8N_NEW_TOKEN").as_deref(),
+        fx.keyring.peek("surjection", "N8N_NEW_TOKEN").as_deref(),
         Some(PLANTED)
     );
 }
@@ -321,7 +321,7 @@ fn an_alias_another_server_uses_is_not_given_a_value() {
     assert!(err.message.contains("n8n-mcp"), "{}", err.message);
     assert!(
         fx.keyring
-            .peek("loadout", "N8N_MCP_AUTHORIZATION")
+            .peek("surjection", "N8N_MCP_AUTHORIZATION")
             .is_none()
     );
 }
@@ -378,7 +378,7 @@ fn one_paste_keeps_every_server_under_one_token_until_discarded() {
     .unwrap();
     assert_eq!(
         fx.keyring
-            .peek("loadout", &last.secrets[0].alias)
+            .peek("surjection", &last.secrets[0].alias)
             .as_deref(),
         Some(format!("{PLANTED}-9").as_str())
     );

@@ -6,10 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
-use agent_loadout_core::ErrorCode;
-use agent_loadout_core::apply::ledger::{Ledger, Origin};
-use agent_loadout_core::apply::unmanaged::SEEN_FILE;
-use agent_loadout_core::layering::{Project, TrustStore, projects as core_projects};
+use surjection_core::ErrorCode;
+use surjection_core::apply::ledger::{Ledger, Origin};
+use surjection_core::apply::unmanaged::SEEN_FILE;
+use surjection_core::layering::{Project, TrustStore, projects as core_projects};
 
 use super::import::{
     self, ImportChoices, ImportPick, ImportScope, ImportSecretChoice, ImportSecretTarget,
@@ -53,7 +53,7 @@ fn stdio(command: &str, args: &[&str]) -> String {
 fn known_project(fx: &Fx, name: &str, id: &str, trusted: bool) -> PathBuf {
     let root = fx.th.projects().join(name);
     write(
-        &root.join(".loadout").join("project.local.toml"),
+        &root.join(".surjection").join("project.local.toml"),
         &format!("schema = 1\nid = \"{id}\"\nname = \"{name}\"\n"),
     );
     let fs = fx.core.fs.as_ref();
@@ -327,7 +327,7 @@ fn literal_secrets_go_to_the_keyring_without_crossing_ipc() {
     );
     assert_eq!(
         fx.keyring
-            .peek("loadout", "CHATTY_CHATTY_API_KEY")
+            .peek("surjection", "CHATTY_CHATTY_API_KEY")
             .as_deref(),
         Some(PLANTED)
     );
@@ -338,7 +338,7 @@ fn literal_secrets_go_to_the_keyring_without_crossing_ipc() {
     );
     let secrets = fx.store_file("secrets.toml");
     assert!(
-        secrets.contains("keyring://loadout/CHATTY_CHATTY_API_KEY"),
+        secrets.contains("keyring://surjection/CHATTY_CHATTY_API_KEY"),
         "{secrets}"
     );
     assert_store_clean(&fx);
@@ -541,7 +541,11 @@ fn literal_secrets_map_to_references() {
         "{secrets}"
     );
     assert!(secrets.contains("env:REMOTE_API_KEY"), "{secrets}");
-    assert!(fx.keyring.peek("loadout", "REMOTE_AUTHORIZATION").is_none());
+    assert!(
+        fx.keyring
+            .peek("surjection", "REMOTE_AUTHORIZATION")
+            .is_none()
+    );
     assert_store_clean(&fx);
 }
 
@@ -694,7 +698,7 @@ fn a_project_entry_of_the_same_name_is_left_alone() {
     let fx = Fx::new();
     let root = fx.th.projects().join("gamma");
     write(
-        &root.join(".loadout").join("project.toml"),
+        &root.join(".surjection").join("project.toml"),
         "schema = 1\nid = \"gamma-e5f6\"\nname = \"gamma\"\n\n[servers.docs]\nfrom = \"docs\"\n\
          args = [\"--project\"]\nclients = [\"claude-code\"]\n",
     );
@@ -786,14 +790,14 @@ fn unmanaged_summary_and_acknowledgments() {
 /// profiles; and one `~/.claude.json` holding user entries, a private
 /// container for each known project and `unrelated` other folders.
 fn large_fixture(fx: &Fx, projects: usize, unrelated: usize, entries: usize) {
-    use agent_loadout_core::adapters::adapter;
-    use agent_loadout_core::model::applied::Scope;
-    use agent_loadout_core::model::clients::ClientPrefs;
+    use surjection_core::adapters::adapter;
+    use surjection_core::model::applied::Scope;
+    use surjection_core::model::clients::ClientPrefs;
 
     drop(fx.store());
     let fs = fx.core.fs.as_ref();
     let state = fx.core.home.state_dir();
-    let machine = agent_loadout_core::store::Machine::load(fs, &state)
+    let machine = surjection_core::store::Machine::load(fs, &state)
         .unwrap()
         .unwrap()
         .id;
@@ -818,7 +822,7 @@ fn large_fixture(fx: &Fx, projects: usize, unrelated: usize, entries: usize) {
         let id = format!("proj{p}-ab12");
         let root = fx.th.projects().join(format!("proj{p}"));
         write(
-            &root.join(".loadout").join("project.local.toml"),
+            &root.join(".surjection").join("project.local.toml"),
             &format!("schema = 1\nid = \"{id}\"\nname = \"proj{p}\"\n"),
         );
         write(
@@ -895,8 +899,8 @@ fn large_fixture(fx: &Fx, projects: usize, unrelated: usize, entries: usize) {
 fn unmanaged_timing() {
     let fx = Fx::new();
     large_fixture(&fx, 30, 300, 10);
-    use agent_loadout_core::apply::import::{ScanFilter, scan_with, store_inputs};
-    use agent_loadout_core::apply::unmanaged::{findings, scan_findings};
+    use surjection_core::apply::import::{ScanFilter, scan_with, store_inputs};
+    use surjection_core::apply::unmanaged::{findings, scan_findings};
     let runs = 5;
     let time = |f: &mut dyn FnMut()| {
         f(); // warm the file system cache
@@ -920,14 +924,14 @@ fn unmanaged_timing() {
     });
     let user_only = ScanFilter {
         clients: None,
-        scope: agent_loadout_core::apply::import::ScanScope::User,
+        scope: surjection_core::apply::import::ScanScope::User,
     };
     let user = time(&mut || {
         scan_findings(&ax, &desired, &ledger, &user_only).unwrap();
     });
     let claude_only = ScanFilter {
         clients: Some(vec!["claude-code".to_owned()]),
-        scope: agent_loadout_core::apply::import::ScanScope::All,
+        scope: surjection_core::apply::import::ScanScope::All,
     };
     let claude = time(&mut || {
         scan_findings(&ax, &desired, &ledger, &claude_only).unwrap();
@@ -953,8 +957,8 @@ fn unmanaged_timing() {
 /// profiles and one `~/.claude.json` shared by the user and every project.
 #[test]
 fn names_only_findings_equal_the_full_scan() {
-    use agent_loadout_core::apply::import::{ScanFilter, scan_store};
-    use agent_loadout_core::apply::unmanaged::{self, Seen, store_findings};
+    use surjection_core::apply::import::{ScanFilter, scan_store};
+    use surjection_core::apply::unmanaged::{self, Seen, store_findings};
 
     let fx = Fx::new();
     large_fixture(&fx, 3, 4, 3);

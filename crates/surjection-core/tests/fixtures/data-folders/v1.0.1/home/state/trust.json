@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "projects": [
+    {
+      "id": "project-6dwm",
+      "path": "@ROOT@\\project",
+      "hash": "sha256:c14db9587a8fef65ea53ae351dae4905df1776a03b8d73484f658c44a4a4ad69"
+    }
+  ]
+}

@@ -40,7 +40,7 @@ env_vars = [{ name = "REMOTE_KEY", source = "remote" }]
 command = "example-mcp"
 url = "https://both.example.com/mcp"
 
-# Written by an older version; read-only for Loadout.
+# Written by an older version; read-only for Surjection.
 [mcp.servers.legacy-tool]
 command = "legacy-tool"
 args = ["--stdio"]

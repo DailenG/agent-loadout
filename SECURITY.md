@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Loadout is in early development. Security fixes go into the next release
+Surjection is in early development. Security fixes go into the next release
 only; there are no backports.
 
 | Version | Supported |
@@ -15,7 +15,7 @@ only; there are no backports.
 
 Please report vulnerabilities privately through GitHub's private
 vulnerability reporting:
-<https://github.com/DailenG/agent-loadout/security/advisories/new>
+<https://github.com/DailenG/surjection/security/advisories/new>
 (the repository's **Security** tab, **Report a vulnerability**).
 
 Do not open a public issue, pull request or discussion for a suspected
@@ -23,10 +23,10 @@ vulnerability.
 
 Include what you can of:
 
-- the Loadout version (`loadout --version`) and OS;
+- the Surjection version (`surject --version`) and OS;
 - the steps to reproduce, or a proof of concept;
 - the impact you expect (for example a secret value reaching the store, a
-  client file outside Loadout's ownership being changed, a project manifest
+  client file outside Surjection's ownership being changed, a project manifest
   applied without trust, a path escape on skill import).
 
 Do not include real secrets or real client configuration in the report;
@@ -39,12 +39,12 @@ security advisory once a fixed release is out.
 
 ## Scope
 
-In scope: the `loadout` CLI, the desktop app, the installers and packages
+In scope: the `surject` CLI, the desktop app, the installers and packages
 built from this repository, and the release and packaging workflows.
 
-Out of scope: vulnerabilities in the AI clients Loadout configures, in MCP
+Out of scope: vulnerabilities in the AI clients Surjection configures, in MCP
 servers themselves, or in third-party secret providers (1Password, the OS
-keyring), unless Loadout's use of them causes the problem.
+keyring), unless Surjection's use of them causes the problem.
 
-How Loadout protects secrets and client files is described in
+How Surjection protects secrets and client files is described in
 [docs/security.md](docs/security.md).

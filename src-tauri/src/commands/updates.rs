@@ -13,11 +13,11 @@ use std::sync::Mutex;
 
 use tauri::utils::config::BundleType;
 
-use agent_loadout_core::diagnostics::log;
-use agent_loadout_core::error::{CoreError, ErrorCode};
-use agent_loadout_core::local_settings::LocalSettings;
 use serde::Serialize;
 use specta::Type;
+use surjection_core::diagnostics::log;
+use surjection_core::error::{CoreError, ErrorCode};
+use surjection_core::local_settings::LocalSettings;
 
 use super::diagnostics::logged;
 use super::{AppState, CmdResult, Core, IpcError, blocking, run_blocking};
@@ -218,7 +218,7 @@ pub async fn install_update(
 
 #[cfg(test)]
 mod tests {
-    use agent_loadout_core::local_settings::LOCAL_SETTINGS_FILE;
+    use surjection_core::local_settings::LOCAL_SETTINGS_FILE;
 
     use super::*;
     use crate::commands::tests::Fx;

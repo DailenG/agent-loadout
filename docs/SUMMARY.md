@@ -1,11 +1,11 @@
 # Summary
 
-<!-- The navigation of the docs website (https://daileng.github.io/agent-loadout/docs/),
+<!-- The navigation of the docs website (https://surject.dev/docs/),
 built with mdBook from site/book/book.toml. Every page listed here must exist.
 Pages under internal/, milestones/, perf/, verify/ and schema/ stay out of the
 website; links to them, and to files outside docs/, point to GitHub. -->
 
-[Loadout documentation](README.md)
+[Surjection documentation](README.md)
 
 # Get started
 
@@ -21,11 +21,11 @@ website; links to them, and to files outside docs/, point to GitHub. -->
   - [Keep tokens out of config files](how-to/secrets.md)
   - [Undo a change or restore a client file](how-to/undo.md)
 
-# Using Loadout
+# Using Surjection
 
 - [User guide](user-guide.md)
 
-# Understanding Loadout
+# Understanding Surjection
 
 - [Concepts](concepts.md)
 - [Security model](security.md)

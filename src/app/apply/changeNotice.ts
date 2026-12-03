@@ -117,7 +117,7 @@ export function useInvalidateStore() {
 }
 
 /**
- * Undoes an apply run (`loadout rollback`), then refetches and reports. A
+ * Undoes an apply run (`surject rollback`), then refetches and reports. A
  * file whose backup of that run held old secret values and was removed (M35)
  * is named: its previous content cannot come back.
  */

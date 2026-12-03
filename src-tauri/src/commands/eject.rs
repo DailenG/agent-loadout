@@ -1,18 +1,18 @@
-//! Settings > Stop managing (M57, `loadout eject`): hand every client file
-//! and skill folder Loadout manages back to the clients. The preview is a
+//! Settings > Stop managing (M57, `surject eject`): hand every client file
+//! and skill folder Surjection manages back to the clients. The preview is a
 //! dry run; the run writes, and can be undone ([`rollback`]) or ended by
 //! starting to manage again ([`resume`]). Paths cross IPC under their
 //! placeholder roots only; no secret value exists in these views (variable
 //! names, aliases and references only).
 
-use agent_loadout_core::CoreError;
-use agent_loadout_core::adapters::{ADAPTERS, adapter};
-use agent_loadout_core::apply::placeholder_path;
-use agent_loadout_core::eject::{
-    self, EjectOptions, EjectReport, EntryAction, SkillAction, StillReason, TargetOutcome,
-};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::CoreError;
+use surjection_core::adapters::{ADAPTERS, adapter};
+use surjection_core::apply::placeholder_path;
+use surjection_core::eject::{
+    self, EjectOptions, EjectReport, EntryAction, SkillAction, StillReason, TargetOutcome,
+};
 
 use super::skills::sx;
 use super::{AppState, CmdResult, Core, ReadOnly, blocking, scrubbed};
@@ -23,11 +23,11 @@ use super::{AppState, CmdResult, Core, ReadOnly, blocking, scrubbed};
 pub struct EjectArgs {
     /// Only these clients; every client when `None`.
     pub clients: Option<Vec<String>>,
-    /// Keep the Loadout agent skill in client folders (as a copy).
+    /// Keep the Surjection agent skill in client folders (as a copy).
     pub keep_agent_skill: bool,
 }
 
-/// An entry that depends on Loadout but cannot be rewritten: left as is.
+/// An entry that depends on Surjection but cannot be rewritten: left as is.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EjectLeftEntry {
@@ -41,7 +41,7 @@ pub struct EjectLeftEntry {
 pub struct EjectClientView {
     pub id: String,
     pub name: String,
-    /// No Loadout reference: kept byte for byte.
+    /// No Surjection reference: kept byte for byte.
     pub kept: Vec<String>,
     /// Rewritten into the client's own form.
     pub rewritten: Vec<String>,
@@ -53,7 +53,7 @@ pub struct EjectClientView {
     pub left: Vec<EjectLeftEntry>,
     /// No longer in their file.
     pub gone: Vec<String>,
-    /// Entries holding a path into Loadout's data folder: they break when
+    /// Entries holding a path into Surjection's data folder: they break when
     /// it is deleted.
     pub uses_data_folder: Vec<String>,
 }
@@ -100,7 +100,7 @@ pub enum EjectSkillAction {
     Copy,
     /// An owned copy stays.
     Keep,
-    /// The Loadout agent skill: removed.
+    /// The Surjection agent skill: removed.
     Remove,
     /// Edited since: left as it is.
     Changed,
@@ -175,11 +175,11 @@ pub struct EjectConflictView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum EjectStillReason {
-    /// Cannot be rewritten: still starts `loadout`.
+    /// Cannot be rewritten: still starts `surject`.
     Manual,
     /// Holds a path into the data folder.
     UsesDataFolder,
-    /// A read-only file still holding Loadout entries.
+    /// A read-only file still holding Surjection entries.
     Blocked,
     /// A file or skill that failed to be handed back.
     Failed,
@@ -199,7 +199,7 @@ impl From<StillReason> for EjectStillReason {
     }
 }
 
-/// Something that still needs Loadout (or its data folder) after the eject.
+/// Something that still needs Surjection (or its data folder) after the eject.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EjectStillNeededView {
@@ -231,14 +231,14 @@ pub struct EjectPlanView {
     pub manual: Vec<EjectManualView>,
     /// Variable names standing for different secrets.
     pub conflicts: Vec<EjectConflictView>,
-    /// What still needs Loadout afterward; empty when deleting the data
+    /// What still needs Surjection afterward; empty when deleting the data
     /// folder breaks nothing.
-    pub still_need_loadout: Vec<EjectStillNeededView>,
-    /// Loadout's data folder, under its placeholder root.
+    pub still_need_surjection: Vec<EjectStillNeededView>,
+    /// Surjection's data folder, under its placeholder root.
     pub data_folder: String,
 }
 
-/// Loadout is not managing (part of) this machine.
+/// Surjection is not managing (part of) this machine.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EjectStatusView {
@@ -423,8 +423,8 @@ fn view_of(core: &Core, report: &EjectReport) -> EjectPlanView {
                 entries: conflict.entries.iter().map(|e| entry_label(e)).collect(),
             })
             .collect(),
-        still_need_loadout: report
-            .still_needs_loadout()
+        still_need_surjection: report
+            .still_needs_surjection()
             .into_iter()
             .map(|still| EjectStillNeededView {
                 client_name: client_name(&still.client),
@@ -468,7 +468,7 @@ pub fn run(core: &Core, args: EjectArgs) -> CmdResult<EjectPlanView> {
     plan(core, args, true)
 }
 
-/// Whether Loadout is not managing (part of) this machine.
+/// Whether Surjection is not managing (part of) this machine.
 pub fn status(core: &Core) -> CmdResult<Option<EjectStatusView>> {
     let fail = |err: CoreError| scrubbed(&core.env, &err, None);
     let fs = core.fs.as_ref();

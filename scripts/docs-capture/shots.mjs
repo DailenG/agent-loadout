@@ -246,7 +246,7 @@ export const SHOTS = [
   {
     id: "stop-managing",
     query: INSTANT,
-    steps: [...openSettingsSection("Stop managing"), { click: "text=Stop managing…" }, { waitText: "Still need Loadout" }],
+    steps: [...openSettingsSection("Stop managing"), { click: "text=Stop managing…" }, { waitText: "Still need Surjection" }],
     crop: DIALOG,
     pad: 24,
   },
@@ -338,7 +338,7 @@ export const LAYOUT_CHECKS = [
     id: "stop-managing",
     query: INSTANT,
     viewport: { width: 1280, height: 600 },
-    steps: [...openSettingsSection("Stop managing"), { click: "text=Stop managing…" }, { waitText: "Still need Loadout" }],
+    steps: [...openSettingsSection("Stop managing"), { click: "text=Stop managing…" }, { waitText: "Still need Surjection" }],
     target: "[role=alertdialog], [role=dialog] >>> .tool-manage-dialog__actions",
   },
 ];

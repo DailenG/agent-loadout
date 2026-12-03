@@ -3,7 +3,7 @@
 // checklist; "Add selected" binds them untrusted (a folder without a
 // manifest gets a private one) and each added project offers its review.
 // Shown on the Import page and, in a dialog, from the Projects page. A folder
-// whose `.loadout` location this account cannot write (M38) shows the lock;
+// whose `.surjection` location this account cannot write (M38) shows the lock;
 // without a manifest it cannot be added (that needs a write) and says why.
 
 import { useQuery } from "@tanstack/react-query";

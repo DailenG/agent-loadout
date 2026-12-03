@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use agent_loadout_core::{CoreError, ErrorCode};
+use surjection_core::{CoreError, ErrorCode};
 
 use super::scan::{ScanSeverity, ScanVerdict};
 use super::skills::{self, SkillOrigin};
@@ -40,7 +40,7 @@ fn assert_no_root(fx: &Fx, json: &str) {
 
 fn store_ids(fx: &Fx) -> Vec<String> {
     match fx.core.open_store().unwrap() {
-        Some(store) => agent_loadout_core::skills::store::ids(&store).unwrap(),
+        Some(store) => surjection_core::skills::store::ids(&store).unwrap(),
         None => Vec::new(),
     }
 }
@@ -112,10 +112,11 @@ fn state() -> AppState {
         reviews: Mutex::new(Reviews::default()),
         scanner: Default::default(),
         newer: None,
+        legacy_notice: std::sync::Mutex::new(None),
     }
 }
 
-fn review(fx: &Fx, path: &Path) -> agent_loadout_core::skills::Prepared {
+fn review(fx: &Fx, path: &Path) -> surjection_core::skills::Prepared {
     skills::review_local(&fx.core, path).unwrap().0
 }
 

@@ -6,39 +6,39 @@
 //! updates with a per-file diff, removal; import, bulk adopt (unmanaged
 //! folders into the store, replaced by links), trash and agents CLI
 //! vendoring. Every operation is the core's (`skills::*`), as
-//! `loadout skills` runs it: one store commit per change, then client
+//! `surject skills` runs it: one store commit per change, then client
 //! folders follow at once. Commands take ids (skill, client, project),
 //! never a path; paths go out under their placeholder roots.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
-use agent_loadout_core::adapters::adapter;
-use agent_loadout_core::apply::{ScopeFilter, TargetPlan, placeholder_path};
-use agent_loadout_core::layering::{Project, resolved, same_path};
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::model::clients::ClientSelection;
-use agent_loadout_core::model::skill_meta::{DistributionMethod, SkillSourceKind};
-use agent_loadout_core::remote::git::{IDLE_TIMEOUT, SystemRunner};
-use agent_loadout_core::scan::external::ExternalReport;
-use agent_loadout_core::skills::adopt;
-use agent_loadout_core::skills::agents_cli::{self, CliAction};
-use agent_loadout_core::skills::classify::{self, EntryClass};
-use agent_loadout_core::skills::hash_cache::FolderHashCache;
-use agent_loadout_core::skills::install::{
-    self, ChangeKind, Decisions, InstallRequest, Prepared, Source, UpdateStatus,
-};
-use agent_loadout_core::skills::link::{
-    self, CLIENT_SKILLS, DetectedClients, LinkMethod, LinkStatus, ProjectSkills, SkillLedger,
-};
-use agent_loadout_core::skills::{
-    self, Installed, LinkKind, Naming, SkillFiles, SkillsEnv, StoreSkill, SyncReport, store,
-};
-use agent_loadout_core::sources::SourceRef;
-use agent_loadout_core::store::{CommitId, Store};
-use agent_loadout_core::{CoreError, Env, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::adapters::adapter;
+use surjection_core::apply::{ScopeFilter, TargetPlan, placeholder_path};
+use surjection_core::layering::{Project, resolved, same_path};
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::model::clients::ClientSelection;
+use surjection_core::model::skill_meta::{DistributionMethod, SkillSourceKind};
+use surjection_core::remote::git::{IDLE_TIMEOUT, SystemRunner};
+use surjection_core::scan::external::ExternalReport;
+use surjection_core::skills::adopt;
+use surjection_core::skills::agents_cli::{self, CliAction};
+use surjection_core::skills::classify::{self, EntryClass};
+use surjection_core::skills::hash_cache::FolderHashCache;
+use surjection_core::skills::install::{
+    self, ChangeKind, Decisions, InstallRequest, Prepared, Source, UpdateStatus,
+};
+use surjection_core::skills::link::{
+    self, CLIENT_SKILLS, DetectedClients, LinkMethod, LinkStatus, ProjectSkills, SkillLedger,
+};
+use surjection_core::skills::{
+    self, Installed, LinkKind, Naming, SkillFiles, SkillsEnv, StoreSkill, SyncReport, store,
+};
+use surjection_core::sources::SourceRef;
+use surjection_core::store::{CommitId, Store};
+use surjection_core::{CoreError, Env, ErrorCode};
 
 use super::diagnostics::logged;
 use super::projects::{self, ProjectTrust};
@@ -89,7 +89,7 @@ pub enum SkillOrigin {
     AgentsCli,
     Catalog,
     Authored,
-    /// Shipped with Loadout (the Loadout skill for agents).
+    /// Shipped with Surjection (the Surjection skill for agents).
     Bundled,
 }
 
@@ -162,7 +162,7 @@ pub struct FrontmatterField {
     pub value: String,
 }
 
-/// An entry Loadout owns in a client skill folder.
+/// An entry Surjection owns in a client skill folder.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillLinkInfo {
@@ -778,8 +778,8 @@ fn skill_info(
             .unwrap_or_default(),
         tags: meta.and_then(|meta| meta.tags.clone()).unwrap_or_default(),
         source: match meta {
-            // The Loadout skill is marked by `[bundled]` alone (no `[source]`).
-            Some(meta) if agent_loadout_core::agent::is_bundled(meta) => Some(SkillSourceInfo {
+            // The Surjection skill is marked by `[bundled]` alone (no `[source]`).
+            Some(meta) if surjection_core::agent::is_bundled(meta) => Some(SkillSourceInfo {
                 kind: SkillOrigin::Bundled,
                 url: None,
                 path: None,
@@ -962,7 +962,7 @@ fn invalid_source(path: &Path, why: &str) -> CoreError {
 
 /// Checks a folder or archive the user picked (SPEC 17): absolute, without
 /// `.` or `..` parts, an existing folder or a `.zip`/`.skill` file, not
-/// inside Loadout's data directory (the store, caches and backups). The
+/// inside Surjection's data directory (the store, caches and backups). The
 /// install itself refuses zip-slip, escaping links and oversized content.
 pub fn validate_source(core: &Core, path: &Path) -> Result<PathBuf, CoreError> {
     if !path.is_absolute() {
@@ -1002,7 +1002,7 @@ pub fn validate_source(core: &Core, path: &Path) -> Result<PathBuf, CoreError> {
     if inside_data(path) || inside_data(&real) {
         return Err(invalid_source(
             path,
-            "the path is inside Loadout's data directory",
+            "the path is inside Surjection's data directory",
         ));
     }
     Ok(path.to_path_buf())
@@ -1091,7 +1091,7 @@ fn git_request(
     let url = url.trim();
     // A skills.sh address is the git install of its GitHub repository,
     // with its skill picked (#26); skills.sh itself is not contacted.
-    if let Some(mapped) = agent_loadout_core::catalog::skills_sh_request(url) {
+    if let Some(mapped) = surjection_core::catalog::skills_sh_request(url) {
         let mut request = mapped?;
         request.path = trimmed(path);
         request.git_ref = trimmed(git_ref);

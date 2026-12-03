@@ -283,7 +283,7 @@ function NewHostsCard(props: { hosts: string[]; busy: boolean; onAnswer: (allow:
   );
 }
 
-/** A catalog Loadout may not contact yet: not searched, and where to allow it. */
+/** A catalog Surjection may not contact yet: not searched, and where to allow it. */
 function WaitingSection({ catalog }: { catalog: CatalogInfo }) {
   const headingId = useId();
   return (

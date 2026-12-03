@@ -10,7 +10,8 @@
 //   node scripts/render-installer-images.mjs          render, then check
 //   node scripts/render-installer-images.mjs --check  check the committed files
 //
-// Set LOADOUT_BROWSER to a browser executable to skip the lookup. The
+// Set SURJECTION_BROWSER (or the older LOADOUT_BROWSER) to a browser
+// executable to skip the lookup. The
 // wordmark uses the system UI font (Segoe UI on Windows), so render on
 // Windows to match the installer.
 
@@ -41,7 +42,7 @@ const IMAGES = [
           linear-gradient(180deg, ${BRAND_DARK} 0%, ${BRAND_DEEP} 100%);
         flex-direction: column; justify-content: flex-start; padding-top: 58px; gap: 14px;">
         <img src="${icon}" width="92" height="92" alt="">
-        <span style="font-size: 22px; font-weight: 600; letter-spacing: 0.01em;">Loadout</span>
+        <span style="font-size: 22px; font-weight: 600; letter-spacing: 0.01em;">Surjection</span>
       </div>`,
   },
   {
@@ -51,9 +52,9 @@ const IMAGES = [
     body: (icon) => `
       <div class="frame" style="
         background: linear-gradient(90deg, ${BRAND_DARK} 0%, ${BRAND_DEEP} 100%);
-        justify-content: flex-start; padding-left: 10px; gap: 8px;">
-        <img src="${icon}" width="40" height="40" alt="">
-        <span style="font-size: 18px; font-weight: 600; letter-spacing: 0.01em;">Loadout</span>
+        justify-content: flex-start; padding-left: 8px; gap: 7px;">
+        <img src="${icon}" width="36" height="36" alt="">
+        <span style="font-size: 16px; font-weight: 600; letter-spacing: 0.01em;">Surjection</span>
       </div>`,
   },
 ];
@@ -63,8 +64,9 @@ const IMAGES = [
 const VIEWPORT = { width: 800, height: 600 };
 
 function findBrowser() {
-  if (process.env.LOADOUT_BROWSER) {
-    return process.env.LOADOUT_BROWSER;
+  const configured = process.env.SURJECTION_BROWSER || process.env.LOADOUT_BROWSER;
+  if (configured) {
+    return configured;
   }
   const candidates =
     process.platform === "win32"
@@ -83,7 +85,7 @@ function findBrowser() {
         : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge"];
   const found = candidates.find((path) => path && existsSync(path));
   if (!found) {
-    throw new Error("render-installer-images: no Edge or Chrome found; set LOADOUT_BROWSER");
+    throw new Error("render-installer-images: no Edge or Chrome found; set SURJECTION_BROWSER");
   }
   return found;
 }
@@ -236,7 +238,7 @@ function checkBmp(path, width, height) {
 function render() {
   const browser = findBrowser();
   const icon = `data:image/svg+xml;base64,${readFileSync(join(root, "src-tauri", "icons", "icon.svg")).toString("base64")}`;
-  const work = mkdtempSync(join(tmpdir(), "loadout-installer-images-"));
+  const work = mkdtempSync(join(tmpdir(), "surjection-installer-images-"));
   try {
     for (const image of IMAGES) {
       const htmlPath = join(work, `${image.file}.html`);

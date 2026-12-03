@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Loadout portable settings (store/settings.toml)",
+  "title": "Surjection portable settings (store/settings.toml)",
   "type": "object",
   "properties": {
     "agents_cli_compat": {

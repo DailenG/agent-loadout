@@ -1,4 +1,4 @@
-// The client Loadout recommends (#2) and the presentation order it gets in
+// The client Surjection recommends (#2) and the presentation order it gets in
 // every list the app orders. Presentation only: the core adapter table, its
 // detection and apply order stay unchanged.
 

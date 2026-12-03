@@ -2,12 +2,12 @@
 
 For anyone who found an MCP server whose README or setup page shows a
 config snippet to copy, often with a token or API key already in it. At
-the end, the server is in Loadout's store and enabled for the clients you
+the end, the server is in Surjection's store and enabled for the clients you
 pick, and the token is in your OS keyring instead of any config file.
 
 ## Before you start
 
-- Loadout is installed ([Install and bring in your existing setup](first-run.md)).
+- Surjection is installed ([Install and bring in your existing setup](first-run.md)).
 - Copy the snippet from the setup page. Any client's format works: a
   JSON block with `mcpServers` (Claude Code, Cursor, omp), VS Code's
   `servers`, or a Codex TOML table. If the page offers a "copy" button,
@@ -57,9 +57,9 @@ pick, and the token is in your OS keyring instead of any config file.
 
 ![Pasting a snippet with a token: Paste config, Convert, the keyring choice, three clients and Save.](../media/paste-token.webp)
 
-How the token reaches the server depends on the client: Loadout picks a
+How the token reaches the server depends on the client: Surjection picks a
 delivery that never writes the value into a client file (for example a
-command the client runs at connect time, or `loadout exec`). **Secret
+command the client runs at connect time, or `surject exec`). **Secret
 delivery** in the form overrides it; see
 [user guide, Secrets](../user-guide.md#secrets).
 
@@ -70,14 +70,14 @@ your shell history), then add the server with a reference to it:
 
 ```powershell
 # PowerShell 7
-Read-Host -MaskInput | loadout secrets set N8N_MCP_AUTHORIZATION --keyring
-loadout server add n8n-mcp --url https://n8n.example.test/mcp-server/http --header 'Authorization=Bearer ${secret:N8N_MCP_AUTHORIZATION}' --client omp --client claude-code --client codex
+Read-Host -MaskInput | surject secrets set N8N_MCP_AUTHORIZATION --keyring
+surject server add n8n-mcp --url https://n8n.example.test/mcp-server/http --header 'Authorization=Bearer ${secret:N8N_MCP_AUTHORIZATION}' --client omp --client claude-code --client codex
 ```
 
 ```sh
 # bash or zsh
-read -rs VALUE && printf %s "$VALUE" | loadout secrets set N8N_MCP_AUTHORIZATION --keyring; unset VALUE
-loadout server add n8n-mcp --url https://n8n.example.test/mcp-server/http \
+read -rs VALUE && printf %s "$VALUE" | surject secrets set N8N_MCP_AUTHORIZATION --keyring; unset VALUE
+surject server add n8n-mcp --url https://n8n.example.test/mcp-server/http \
   --header 'Authorization=Bearer ${secret:N8N_MCP_AUTHORIZATION}' \
   --client omp --client claude-code --client codex
 ```
@@ -90,16 +90,16 @@ the command line is refused (`leak_detected`). For a stdio server, use
 
 - The notification says the server was saved, and the server has a card on the
   **MCP** page with a pill for each client.
-- `loadout secrets check` reports the alias as resolved; `loadout status`
+- `surject secrets check` reports the alias as resolved; `surject status`
   shows the entries as in sync.
 - In the client, open its MCP view and check that the server connects.
 
 ## Undo
 
 **Undo this apply** in the notification, or **History**, select the apply,
-**Undo this apply** (`loadout rollback last`). To remove the server later,
-use the trash button on its card, or `loadout server rm n8n-mcp`. The
-keyring entry stays until you run `loadout secrets clear
+**Undo this apply** (`surject rollback last`). To remove the server later,
+use the trash button on its card, or `surject server rm n8n-mcp`. The
+keyring entry stays until you run `surject secrets clear
 N8N_MCP_AUTHORIZATION`.
 
 ## More detail

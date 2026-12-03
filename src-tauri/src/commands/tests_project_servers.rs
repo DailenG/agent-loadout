@@ -4,13 +4,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use agent_loadout_core::apply::discard;
-use agent_loadout_core::layering::project_servers::{ServerEdit, edit_server};
-use agent_loadout_core::layering::{EntryLayer, Project, TrustState, TrustStore};
-use agent_loadout_core::model::clients::ClientSelection;
-use agent_loadout_core::model::project::ProjectServer;
-use agent_loadout_core::model::server::{ServerBody, Transport};
-use agent_loadout_core::{ErrorCode, Fs};
+use surjection_core::apply::discard;
+use surjection_core::layering::project_servers::{ServerEdit, edit_server};
+use surjection_core::layering::{EntryLayer, Project, TrustState, TrustStore};
+use surjection_core::model::clients::ClientSelection;
+use surjection_core::model::project::ProjectServer;
+use surjection_core::model::server::{ServerBody, Transport};
+use surjection_core::{ErrorCode, Fs};
 
 use super::apply;
 use super::project_servers::{
@@ -81,7 +81,7 @@ fn project_scope_lists_edits_and_applies_manifest_servers() {
     let fx = Fx::new();
     servers::save(&fx.core, &draft("github", &["claude-code"]), true).unwrap();
     let (root, id) = shared_project(&fx);
-    let manifest = root.join(".loadout/project.toml");
+    let manifest = root.join(".surjection/project.toml");
     let mcp = root.join(".mcp.json");
 
     let listed = list(&fx, &id);
@@ -125,7 +125,7 @@ fn project_scope_lists_edits_and_applies_manifest_servers() {
     assert_eq!(
         listed.project.trust,
         ProjectTrust::Trusted,
-        "Loadout trusts its own edit"
+        "Surjection trusts its own edit"
     );
     let row = &listed.servers[0];
     assert_eq!(row.name, "docs");
@@ -198,10 +198,10 @@ fn project_scope_lists_edits_and_applies_manifest_servers() {
         over_shared: false,
     };
     project_servers::save(&fx.core, &id, &listed.project.hash, &override_github, true).unwrap();
-    let local = fx.read(&root.join(".loadout/project.local.toml"));
+    let local = fx.read(&root.join(".surjection/project.local.toml"));
     assert!(local.contains("from = \"github\""), "{local}");
     assert!(
-        fx.read(&root.join(".loadout/.gitignore"))
+        fx.read(&root.join(".surjection/.gitignore"))
             .lines()
             .any(|line| line == "project.local.toml")
     );
@@ -245,7 +245,7 @@ fn project_scope_lists_edits_and_applies_manifest_servers() {
 fn an_untrusted_or_changed_project_is_read_only() {
     let fx = Fx::new();
     let (root, id) = shared_project(&fx);
-    let manifest = root.join(".loadout/project.toml");
+    let manifest = root.join(".surjection/project.toml");
     let listed = list(&fx, &id);
     let hash = listed.project.hash.clone();
 
@@ -330,7 +330,7 @@ fn a_private_project_writes_only_its_local_manifest() {
     )
     .unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidValue);
-    assert!(!root.join(".loadout/project.toml").exists());
+    assert!(!root.join(".surjection/project.toml").exists());
 
     project_servers::save(
         &fx.core,
@@ -341,7 +341,7 @@ fn a_private_project_writes_only_its_local_manifest() {
     )
     .unwrap();
     assert!(
-        fx.read(&root.join(".loadout/project.local.toml"))
+        fx.read(&root.join(".surjection/project.local.toml"))
             .contains("[servers.docs]")
     );
     // A second add of the same name is refused.
@@ -382,7 +382,7 @@ fn a_private_project_writes_only_its_local_manifest() {
         .unwrap();
     assert_eq!(row.kind, ProjectServerKind::Suppress);
     assert!(row.launch.is_empty());
-    let local = fx.read(&root.join(".loadout/project.local.toml"));
+    let local = fx.read(&root.join(".surjection/project.local.toml"));
     assert!(local.contains("enabled = false"), "{local}");
 }
 
@@ -599,7 +599,7 @@ fn docs_table() -> ProjectServer {
 fn an_edit_never_trusts_or_overwrites_a_concurrent_change() {
     let fx = Fx::new();
     let (root, id) = shared_project(&fx);
-    let dir = root.join(".loadout");
+    let dir = root.join(".surjection");
     let shared = dir.join("project.toml");
     let local = dir.join("project.local.toml");
     let listed = list(&fx, &id);
@@ -631,7 +631,7 @@ fn an_edit_never_trusts_or_overwrites_a_concurrent_change() {
         let hooked = HookFs::new(fx.th.fs(), &dir, move || {
             std::fs::write(&hook_target, &hook_text).unwrap();
         });
-        let ax = agent_loadout_core::apply::ApplyEnv {
+        let ax = surjection_core::apply::ApplyEnv {
             fs: &hooked,
             ..fx.core.apply_env()
         };
@@ -684,7 +684,7 @@ fn an_edit_never_trusts_or_overwrites_a_concurrent_change() {
 fn a_failed_edit_puts_back_an_appended_gitignore() {
     let fx = Fx::new();
     let (root, id) = shared_project(&fx);
-    let dir = root.join(".loadout");
+    let dir = root.join(".surjection");
     let ignore = dir.join(".gitignore");
     // A .gitignore without the private file's line (the user edited it).
     std::fs::write(&ignore, "# team rules\n").unwrap();
@@ -694,7 +694,7 @@ fn a_failed_edit_puts_back_an_appended_gitignore() {
         let text = std::fs::read_to_string(&shared).unwrap();
         std::fs::write(&shared, format!("{text}\n# pulled\n")).unwrap();
     });
-    let ax = agent_loadout_core::apply::ApplyEnv {
+    let ax = surjection_core::apply::ApplyEnv {
         fs: &hooked,
         ..fx.core.apply_env()
     };
@@ -746,7 +746,7 @@ fn rows_carry_the_manifest_clients_not_this_machines_selection() {
 fn saving_an_unchanged_partial_local_table_changes_nothing() {
     let fx = Fx::new();
     let (root, id) = shared_project(&fx);
-    let dir = root.join(".loadout");
+    let dir = root.join(".surjection");
     let shared = dir.join("project.toml");
     std::fs::write(
         &shared,

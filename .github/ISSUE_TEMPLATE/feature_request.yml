@@ -13,7 +13,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: What you would like Loadout to do. Commands, screens or config shapes help.
+      description: What you would like Surjection to do. Commands, screens or config shapes help.
     validations:
       required: true
   - type: textarea

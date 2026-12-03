@@ -30,11 +30,11 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use agent_loadout_core::adapters::ADAPTERS;
-use agent_loadout_core::formats::Format;
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::model::clients::ClientPrefs;
-use agent_loadout_core::store::Operation;
+use surjection_core::adapters::ADAPTERS;
+use surjection_core::formats::Format;
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::model::clients::ClientPrefs;
+use surjection_core::store::Operation;
 
 use super::history::{HistoryFilter, HistoryScope};
 use super::import::ImportScope;
@@ -360,8 +360,8 @@ fn perf_baseline_commands() {
     let mut project_ids = Vec::new();
     for i in 0..PROJECTS {
         let root = fx.th.projects().join(format!("project-{i}"));
-        std::fs::create_dir_all(root.join(".loadout")).unwrap();
-        std::fs::write(root.join(".loadout/project.toml"), project_manifest(i)).unwrap();
+        std::fs::create_dir_all(root.join(".surjection")).unwrap();
+        std::fs::write(root.join(".surjection/project.toml"), project_manifest(i)).unwrap();
         let step = Instant::now();
         let added = projects::add(core, &root).unwrap();
         let add_ms = ms(step.elapsed());
@@ -597,8 +597,8 @@ fn perf_planner() {
     let mut project_ids = Vec::new();
     for i in 0..PLANNER_PROJECTS {
         let root = fx.th.projects().join(format!("project-{i}"));
-        std::fs::create_dir_all(root.join(".loadout")).unwrap();
-        std::fs::write(root.join(".loadout/project.toml"), project_manifest(i)).unwrap();
+        std::fs::create_dir_all(root.join(".surjection")).unwrap();
+        std::fs::write(root.join(".surjection/project.toml"), project_manifest(i)).unwrap();
         let added = projects::add(core, &root).unwrap();
         if i % 5 != 4 {
             let hash = projects::review(core, &added.id).unwrap().hash;
@@ -627,10 +627,10 @@ fn perf_planner() {
     });
     time(&mut out, "status (core preview, all scopes)", || {
         let store = core.open_store().unwrap();
-        let plan = agent_loadout_core::apply::preview(
+        let plan = surjection_core::apply::preview(
             store.as_ref(),
             &core.apply_env(),
-            &agent_loadout_core::apply::PlanOptions::default(),
+            &surjection_core::apply::PlanOptions::default(),
         )
         .unwrap();
         plan.targets.len()
@@ -805,12 +805,12 @@ fn perf_skills() {
     let mut project_ids = Vec::new();
     for i in 0..SKILL_PROJECTS {
         let root = fx.th.projects().join(format!("project-{i}"));
-        std::fs::create_dir_all(root.join(".loadout")).unwrap();
+        std::fs::create_dir_all(root.join(".surjection")).unwrap();
         let enable: Vec<String> = (0..PROJECT_SKILLS)
             .map(|n| format!("\"skill-{:03}\"", n * 7 + i))
             .collect();
         std::fs::write(
-            root.join(".loadout/project.toml"),
+            root.join(".surjection/project.toml"),
             format!(
                 "{}\n[skills]\nenable = [{}]\n",
                 project_manifest(i),

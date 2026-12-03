@@ -2,7 +2,7 @@
 // the install handoff. Install never takes a shortcut: an MCP server goes to
 // the M41 review (drafts, trust, scan, client picker) shown right here, a
 // skill to the git skill install review; the backend records the catalog as
-// provenance. A plugin from a source Loadout can't install says why and
+// provenance. A plugin from a source Surjection can't install says why and
 // offers no install.
 
 import { useQuery } from "@tanstack/react-query";
@@ -174,7 +174,7 @@ export function EntryDetail({ catalog, entry: listed, online, turningOn, onTurnO
             {t("catalog.deprecatedNote")}
           </p>
           {entry.statusMessage ? (
-            // The publisher's own words: quoted and attributed, never worded as Loadout's.
+            // The publisher's own words: quoted and attributed, never worded as Surjection's.
             <p className="catalog-publisher-says">
               {t("catalog.publisherSays")} <q>{entry.statusMessage}</q>
             </p>

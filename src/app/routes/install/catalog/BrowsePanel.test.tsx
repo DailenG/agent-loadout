@@ -74,7 +74,7 @@ describe("BrowsePanel", () => {
     const { transport } = renderBrowse();
     expect(await screen.findByRole("heading", { name: "Turn on online catalogs?" })).toBeInTheDocument();
     expect(
-      screen.getByText(/Loadout will contact registry\.modelcontextprotocol\.io, github\.com, skills\.sh, only when you/),
+      screen.getByText(/Surjection will contact registry\.modelcontextprotocol\.io, github\.com, skills\.sh, only when you/),
     ).toBeInTheDocument();
     expect(screen.getByText(/installing also contacts the entry's own repository or package registry/)).toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).toBeNull();
@@ -207,7 +207,7 @@ describe("BrowsePanel", () => {
     await screen.findByRole("searchbox");
     await search(user, "weather");
     const detail = await openDetails(user, "Weather (legacy)");
-    // The publisher's words are quoted as theirs, not worded as Loadout's own warning.
+    // The publisher's words are quoted as theirs, not worded as Surjection's own warning.
     const quote = within(detail).getByText("Replaced by io.github.acme/weather.");
     expect(quote.tagName).toBe("Q");
     expect(quote.closest(".dialog-warning")).toBeNull();
@@ -355,7 +355,7 @@ describe("BrowsePanel", () => {
     expect(within(card).queryByRole("button", { name: "Review skill" })).toBeNull();
     expect(within(card).queryByRole("textbox")).toBeNull();
     expect(within(card).getByText(/online catalogs need to be on/)).toBeInTheDocument();
-    // Opening the site is the browser's request, not Loadout's.
+    // Opening the site is the browser's request, not Surjection's.
     await user.click(within(card).getByRole("button", { name: "Open skills.sh" }));
     expect(transport.calls).not.toContain("reviewGitSkill");
   });
@@ -570,7 +570,7 @@ describe("BrowsePanel", () => {
       decided: true,
       approved: ["registry.modelcontextprotocol.io", "github.com"],
     };
-    const SHORT = "Loadout can now also search skills.sh. Allow it?";
+    const SHORT = "Surjection can now also search skills.sh. Allow it?";
     const searched = (transport: Parameters<typeof invoked>[0]) =>
       invoked(transport, "searchCatalog").map((args) => args[0]);
 

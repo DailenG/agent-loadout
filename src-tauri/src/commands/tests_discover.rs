@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use agent_loadout_core::ErrorCode;
+use surjection_core::ErrorCode;
 
 use super::discover;
 use super::projects::{self, ProjectTrust};
@@ -48,7 +48,7 @@ fn known_folders(fx: &Fx) -> (PathBuf, PathBuf) {
     let lib = fx.th.home().join("code").join("lib");
     std::fs::create_dir_all(&app).unwrap();
     write(
-        &lib.join(".loadout").join("project.toml"),
+        &lib.join(".surjection").join("project.toml"),
         "schema = 1\nid = \"lib-0001\"\nname = \"Lib\"\n",
     );
     let mut map = serde_json::Map::new();
@@ -117,8 +117,8 @@ fn discover_lists_known_folders_and_adds_them_untrusted() {
             .all(|row| row.trust == ProjectTrust::Untrusted),
         "adding never trusts"
     );
-    assert!(app.join(".loadout").join("project.local.toml").is_file());
-    assert!(!lib.join(".loadout").join("project.local.toml").exists());
+    assert!(app.join(".surjection").join("project.local.toml").is_file());
+    assert!(!lib.join(".surjection").join("project.local.toml").exists());
 
     // The Projects page lists both, waiting for their review.
     let rows = projects::list(&fx.core).unwrap();

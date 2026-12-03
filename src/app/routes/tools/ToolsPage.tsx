@@ -87,7 +87,7 @@ type ToolCardProps = {
   /** The active project: its files are named under its placeholder path. */
   project: ProjectRow | null;
   isOpening: boolean;
-  /** Entries of this client's files in the sidebar's scope not managed by Loadout. */
+  /** Entries of this client's files in the sidebar's scope not managed by Surjection. */
   unmanagedCount: number;
   openDisabled: boolean;
   /** Stable across renders (the card is memoized), so these take the tool's ID. */

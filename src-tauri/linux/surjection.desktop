@@ -1,0 +1,15 @@
+{{!-- Tauri's freedesktop main.desktop with Name fixed to Surjection: on Linux the
+productName is surjection (tauri.linux.conf.json, the deb/rpm package name). --}}[Desktop Entry]
+Categories={{categories}}
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+Exec={{exec}}{{exec_arg}}
+StartupWMClass={{exec}}
+Icon={{icon}}
+Name=Surjection
+Terminal=false
+Type=Application
+{{#if mime_type}}
+MimeType={{mime_type}}
+{{/if}}

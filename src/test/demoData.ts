@@ -279,7 +279,7 @@ const PROJECTS: ProjectRow[] = [
     pending: 0,
     readOnly: null,
     // Partly read only: the committed manifest is marked read only; the private one is writable.
-    readOnlyFiles: [{ file: "<P>/.loadout/project.toml", kind: "attribute" }],
+    readOnlyFiles: [{ file: "<P>/.surjection/project.toml", kind: "attribute" }],
   },
   {
     id: READ_ONLY_PROJECT,
@@ -293,8 +293,8 @@ const PROJECTS: ProjectRow[] = [
     pending: 1,
     readOnly: ACL,
     readOnlyFiles: [
-      { file: "<P>/.loadout/project.toml", kind: "acl" },
-      { file: "<P>/.loadout/project.local.toml", kind: "acl" },
+      { file: "<P>/.surjection/project.toml", kind: "acl" },
+      { file: "<P>/.surjection/project.local.toml", kind: "acl" },
       { file: "<P>/.mcp.json", kind: "acl" },
       { file: "<P>/.cursor/mcp.json", kind: "acl" },
     ],
@@ -443,7 +443,7 @@ const TRUST_REVIEWS: Record<string, TrustReview> = {
     files: [
       {
         file: "project.toml",
-        path: "<P>/.loadout/project.toml",
+        path: "<P>/.surjection/project.toml",
         change: "changed",
         content: null,
         diff: [
@@ -472,7 +472,7 @@ const TRUST_REVIEWS: Record<string, TrustReview> = {
     files: [
       {
         file: "project.toml",
-        path: "<P>/.loadout/project.toml",
+        path: "<P>/.surjection/project.toml",
         change: "unchanged",
         content: '[defaults]\nclients = "all-detected"\n\n[servers.storybook]\ncommand = "npx"\nargs = ["-y", "@storybook/mcp"]\n',
         diff: null,
@@ -676,7 +676,7 @@ const SKILLS: SkillInfo[] = [
     source: { kind: "authored", url: null, path: null, gitRef: null, commit: null },
     clients: [],
     bytes: 1_204,
-    problems: [problem("collision", "~/.codex/skills/incident-triage exists and is not Loadout's")],
+    problems: [problem("collision", "~/.codex/skills/incident-triage exists and is not Surjection's")],
   }),
   skill({
     id: "empty-draft",
@@ -717,7 +717,7 @@ const SKILL_TOOL_DIRS: ToolSkillDir[] = [
     dir: "~/.claude/skills",
     exists: true,
     entries: [
-      { name: "code-review", path: "~/.claude/skills/code-review", class: "managed", linkTarget: "%LOCALAPPDATA%/Loadout/store/skills/code-review", skillId: "code-review", description: "Review a diff for correctness, security and style before it lands." },
+      { name: "code-review", path: "~/.claude/skills/code-review", class: "managed", linkTarget: "%LOCALAPPDATA%/Surjection/store/skills/code-review", skillId: "code-review", description: "Review a diff for correctness, security and style before it lands." },
       { name: "pdf-tools", path: "~/.claude/skills/pdf-tools", class: "unmanaged", linkTarget: null, skillId: null, description: "Fill and split PDF files." },
       { name: "release-notes", path: "~/.claude/skills/release-notes", class: "unmanaged", linkTarget: null, skillId: null, description: "Draft release notes from merged pull requests." },
       { name: "My Notes", path: "~/.claude/skills/My Notes", class: "unmanaged", linkTarget: null, skillId: null, description: null },
@@ -730,7 +730,7 @@ const SKILL_TOOL_DIRS: ToolSkillDir[] = [
     dir: "~/.omp/agent/skills",
     exists: true,
     entries: [
-      { name: "code-review", path: "~/.omp/agent/skills/code-review", class: "managed", linkTarget: "%LOCALAPPDATA%/Loadout/store/skills/code-review", skillId: "code-review", description: "Review a diff for correctness, security and style before it lands." },
+      { name: "code-review", path: "~/.omp/agent/skills/code-review", class: "managed", linkTarget: "%LOCALAPPDATA%/Surjection/store/skills/code-review", skillId: "code-review", description: "Review a diff for correctness, security and style before it lands." },
       { name: "release-notes", path: "~/.omp/agent/skills/release-notes", class: "unmanaged", linkTarget: null, skillId: null, description: "Release notes with a changelog section and upgrade notes." },
     ],
     readOnly: null,
@@ -769,7 +769,7 @@ const PROJECT_SKILL_TOOL_DIRS: ToolSkillDir[] = [
       { name: "warp-agent-path", path: "<P>/.claude/skills/warp-agent-path", class: "unmanaged", linkTarget: null, skillId: null, description: "Find out in under a minute which link of the remote path to one device is broken: the API token, the agent, the tunnel, or the device itself, with the exact fix for each." },
       { name: "warp-alert-triage", path: "<P>/.claude/skills/warp-alert-triage", class: "unmanaged", linkTarget: null, skillId: null, description: null },
       { name: "warp-app-runbooks", path: "<P>/.claude/skills/warp-app-runbooks", class: "unmanaged", linkTarget: null, skillId: null, description: "Per-application install and error runbooks for the vendor products that generate the most tickets (Revit, Bluebeam, Outlook, Teams)." },
-      { name: "code-review", path: "<P>/.claude/skills/code-review", class: "managed", linkTarget: "%LOCALAPPDATA%/Loadout/store/skills/code-review", skillId: "code-review", description: "Review a diff for correctness, security and style before it lands, with a summary of every finding ordered by severity and a suggested fix." },
+      { name: "code-review", path: "<P>/.claude/skills/code-review", class: "managed", linkTarget: "%LOCALAPPDATA%/Surjection/store/skills/code-review", skillId: "code-review", description: "Review a diff for correctness, security and style before it lands, with a summary of every finding ordered by severity and a suggested fix." },
     ],
     readOnly: null,
   },
@@ -921,7 +921,7 @@ const DISCOVERY: ProjectDiscovery = {
       path: "~/Code/legacy-cms",
       clients: ["claude-code"],
       manifest: null,
-      error: problem("parse_error", "<P>/.loadout/project.toml is not valid TOML (line 4)"),
+      error: problem("parse_error", "<P>/.surjection/project.toml is not valid TOML (line 4)"),
       readOnly: null,
     },
   ],
@@ -1140,7 +1140,7 @@ const REMOTES: RemotesOverview = {
     {
       name: "sync",
       kind: "folder",
-      location: "~/Sync/loadout",
+      location: "~/Sync/surjection",
       mode: "repo_per_machine",
       auth: null,
       username: null,
@@ -1153,7 +1153,7 @@ const REMOTES: RemotesOverview = {
     {
       name: "origin",
       kind: "git",
-      location: "https://github.com/example/loadout-store.git",
+      location: "https://github.com/example/surjection-store.git",
       mode: null,
       auth: "gh",
       username: null,
@@ -1178,7 +1178,7 @@ const REMOTES: RemotesOverview = {
 };
 
 const ALIASES: AliasEntry[] = [
-  { alias: "GITHUB_TOKEN", reference: "keyring://loadout/GITHUB_TOKEN", source: "store", storeReference: null, description: "Fine-grained token, repo read", envName: "GITHUB_TOKEN", servers: ["github"] },
+  { alias: "GITHUB_TOKEN", reference: "keyring://surjection/GITHUB_TOKEN", source: "store", storeReference: null, description: "Fine-grained token, repo read", envName: "GITHUB_TOKEN", servers: ["github"] },
   { alias: "SENTRY_TOKEN", reference: "op://Work/Sentry/token", source: "store", storeReference: null, description: null, envName: "SENTRY_TOKEN", servers: ["sentry"] },
   { alias: "GATEWAY_KEY", reference: "env:GATEWAY_KEY", source: "machine", storeReference: "op://Work/Gateway/key", description: null, envName: "GATEWAY_KEY", servers: [] },
 ];
@@ -1212,10 +1212,10 @@ function aliasChecks(fixed: ReadonlySet<string>): AliasCheck[] {
     blocking: false,
   });
   return [
-    resolved("GITHUB_TOKEN", "keyring://loadout/GITHUB_TOKEN", "github", ["omp", "claude-code", "codex"]),
+    resolved("GITHUB_TOKEN", "keyring://surjection/GITHUB_TOKEN", "github", ["omp", "claude-code", "codex"]),
     resolved("SENTRY_TOKEN", "op://Work/Sentry/token", "sentry", ["omp", "claude-code"]),
     fixed.has("LINEAR_API_KEY")
-      ? resolved("LINEAR_API_KEY", "keyring://loadout/LINEAR_API_KEY", "linear", ["omp", "claude-code"])
+      ? resolved("LINEAR_API_KEY", "keyring://surjection/LINEAR_API_KEY", "linear", ["omp", "claude-code"])
       : {
           alias: "LINEAR_API_KEY",
           reference: null,
@@ -1240,8 +1240,8 @@ const MIGRATION: MigrationReport = {
   counts: { migrated: 2, needsReview: 1, skipped: 1 },
   files: ["servers/context7.toml", "servers/notes.toml", "skills/repo-notes/SKILL.md"],
   extractions: [
-    { server: "notes", field: "env.NOTES_API_KEY", alias: "NOTES_API_KEY", reason: "key_name", suggestedRef: "keyring://loadout/NOTES_API_KEY" },
-    { server: "issues", field: "headers.Authorization", alias: "ISSUES_AUTHORIZATION", reason: "key_name", suggestedRef: "keyring://loadout/ISSUES_AUTHORIZATION" },
+    { server: "notes", field: "env.NOTES_API_KEY", alias: "NOTES_API_KEY", reason: "key_name", suggestedRef: "keyring://surjection/NOTES_API_KEY" },
+    { server: "issues", field: "headers.Authorization", alias: "ISSUES_AUTHORIZATION", reason: "key_name", suggestedRef: "keyring://surjection/ISSUES_AUTHORIZATION" },
   ],
   items: [
     { kind: "server", name: "context7", status: "migrated", detail: "unwrapped from mcp-filter", code: null, id: "context7", offers: [{ kind: "replace_wrapper", client: "codex", name: "context7" }] },
@@ -2039,12 +2039,12 @@ export function buildDemoDataset(): MockTransportOptions {
             { file: "~/.cursor/mcp.json", clients: ["cursor"], project: null, outcome: "blocked", readOnly: ACL, error: null },
           ],
           skills: args.keepAgentSkill
-            ? MOCK_EJECT_PLAN.skills.map((skill) => (skill.skillId === "loadout" ? { ...skill, action: "copy" } : skill))
+            ? MOCK_EJECT_PLAN.skills.map((skill) => (skill.skillId === "surjection" ? { ...skill, action: "copy" } : skill))
             : MOCK_EJECT_PLAN.skills,
           conflicts: [
             { name: "API_KEY", secrets: ["openai", "anthropic"], entries: ["Codex: openai-tools", "Codex: claude-tools"] },
           ],
-          stillNeedLoadout: [
+          stillNeedSurjection: [
             {
               client: "cursor",
               clientName: "Grok Build",

@@ -2,7 +2,7 @@
 ; https://github.com/tauri-apps/tauri), Apache-2.0 OR MIT, Copyright 2017 Cargo-Bundle developers,
 ; Copyright (c) 2017 - Present Tauri Apps Contributors.
 ; Two changes (SPEC 16.1): the per-user default install folder is
-; %LOCALAPPDATA%\Programs\<productName>, never %LOCALAPPDATA%\Loadout (the data directory);
+; %LOCALAPPDATA%\Programs\<productName>, never %LOCALAPPDATA%\Surjection (the data directory);
 ; and an upgrade preselects "Upgrade in place" on the reinstall page (PageReinstall).
 ; The page's English text comes from windows/English.nsh (customLanguageFiles).
 ; Re-copy from the tauri-bundler release that @tauri-apps/cli uses when upgrading it.
@@ -79,11 +79,11 @@ ${StrLoc}
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
-; Loadout wording (#1, M28): the finish page offers a desktop shortcut right
+; Surjection wording (#1, M28): the finish page offers a desktop shortcut right
 ; after the progress log reported the Start menu one, so both name the
 ; shortcut they mean. English only, like the hooks' messages.
-!define LOADOUT_DESKTOP_SHORTCUT_TEXT "Also add a desktop shortcut"
-!define LOADOUT_STARTMENU_SHORTCUT_DONE "Start menu shortcut created"
+!define SURJECTION_DESKTOP_SHORTCUT_TEXT "Also add a desktop shortcut"
+!define SURJECTION_STARTMENU_SHORTCUT_DONE "Start menu shortcut created"
 
 Var PassiveMode
 Var UpdateMode
@@ -320,7 +320,7 @@ Function PageReinstall
     ; Check the first radio button if this the first time
     ; we enter this page or if the second button wasn't
     ; selected the last time we were on this page.
-    ; Loadout: on the first visit of an upgrade, preselect the second button
+    ; Surjection: on the first visit of an upgrade, preselect the second button
     ; ("Upgrade in place"), what the in-app updater does; uninstalling first
     ; stays one click away. Same-version and downgrade pages keep Tauri's default.
     ${If} $ReinstallPageCheck = 0
@@ -456,7 +456,7 @@ Var AppStartMenuFolder
 !define MUI_FINISHPAGE_NOAUTOCLOSE
 ; Use show readme button in the finish page as a button create a desktop shortcut
 !define MUI_FINISHPAGE_SHOWREADME
-!define MUI_FINISHPAGE_SHOWREADME_TEXT "${LOADOUT_DESKTOP_SHORTCUT_TEXT}"
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "${SURJECTION_DESKTOP_SHORTCUT_TEXT}"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut
 ; Show run app after installation.
 !define MUI_FINISHPAGE_RUN
@@ -566,7 +566,7 @@ Function .onInit
         StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
       ${EndIf}
     !else if "${INSTALLMODE}" == "currentUser"
-      ; Loadout: Programs\, so the app never lands in the data directory (SPEC 4.5, 16.1).
+      ; Surjection: Programs\, so the app never lands in the data directory (SPEC 4.5, 16.1).
       StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${PRODUCTNAME}"
     !endif
 
@@ -1025,7 +1025,7 @@ Function CreateOrUpdateStartMenuShortcut
   SetDetailsPrint lastused
   !insertmacro SetLnkAppUserModelId "$R1"
   ${If} ${FileExists} "$R1"
-    DetailPrint "${LOADOUT_STARTMENU_SHORTCUT_DONE}"
+    DetailPrint "${SURJECTION_STARTMENU_SHORTCUT_DONE}"
   ${EndIf}
 FunctionEnd
 

@@ -1,8 +1,8 @@
 # Install and bring in your existing setup
 
-For anyone starting with Loadout who already has MCP servers or skills in
+For anyone starting with Surjection who already has MCP servers or skills in
 one or more AI coding clients (Claude Code, Codex, omp, Grok Build and
-others). At the end, Loadout is installed and manages the servers and
+others). At the end, Surjection is installed and manages the servers and
 skills your clients already had, with any tokens moved out of the client
 files.
 
@@ -10,28 +10,28 @@ files.
 
 - A supported OS: Windows, Linux, or macOS for the command line only (see
   [user guide, Install](../user-guide.md#install)).
-- Your clients can stay open. Loadout only reads their files until you
+- Your clients can stay open. Surjection only reads their files until you
   confirm the import.
-- If you use Loadout on another machine already and back it up to a
+- If you use Surjection on another machine already and back it up to a
   remote, have that remote's address ready: you can restore from it
   instead.
 
 ## Steps
 
-1. **Install Loadout.** Download the installer for your OS from the
-   [latest release](https://github.com/DailenG/agent-loadout/releases/latest)
-   and run it. On Windows, `Loadout_X.Y.Z_x64-setup.exe` installs per user
-   without administrator rights and puts `loadout` on your user `PATH`.
+1. **Install Surjection.** Download the installer for your OS from the
+   [latest release](https://github.com/DailenG/surjection/releases/latest)
+   and run it. On Windows, `Surjection_X.Y.Z_x64-setup.exe` installs per user
+   without administrator rights and puts `surject` on your user `PATH`.
    The full table of packages is in [getting started](../getting-started.md#1-install).
-2. **Start Loadout** from the Start menu (on Linux, `agent-loadout-app`).
+2. **Start Surjection** from the Start menu (on Linux, `surjection`).
    On a new data folder the app opens with a welcome in three steps. Step 1
-   says what Loadout found, for example "Loadout found 6 MCP servers in 4
+   says what Surjection found, for example "Surjection found 6 MCP servers in 4
    clients and 3 skills on this machine". Finding them only reads your
    clients' files.
 
-   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/first-run-welcome.dark.webp"><img src="../media/first-run-welcome.light.webp" alt="Step 1 of 3 of the welcome: Loadout found 6 MCP servers in 4 clients and 3 skills on this machine, with Migrate from SkillDock, Restore from remote, Skip and Next buttons." width="908" height="382"></picture>
+   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/first-run-welcome.dark.webp"><img src="../media/first-run-welcome.light.webp" alt="Step 1 of 3 of the welcome: Surjection found 6 MCP servers in 4 clients and 3 skills on this machine, with Migrate from SkillDock, Restore from remote, Skip and Next buttons." width="908" height="382"></picture>
 
-   Choose **Next**. (Already use Loadout elsewhere? **Restore from
+   Choose **Next**. (Already use Surjection elsewhere? **Restore from
    remote...** ends the welcome and sets this machine up from your backup.
    Coming from SkillDock? **Migrate from SkillDock...**.)
 3. **Choose what to import.** Step 2 lists one row per server with the
@@ -52,7 +52,7 @@ files.
    Uncheck anything you want to leave alone, then choose **Import
    selected**.
 4. **Read the result.** Step 3, **Done**, lists what was imported and
-   where each secret went. In the default instant mode Loadout now manages
+   where each secret went. In the default instant mode Surjection now manages
    those entries: entries that already matched were adopted without a
    write, the others were rewritten to use the stored server. Each adopted
    skill folder was replaced by a link to the store copy, and the original
@@ -77,29 +77,29 @@ with more options.
 ## On the command line
 
 ```sh
-loadout import --scan          # list the servers your clients have; changes nothing
-loadout import                 # import them and take ownership
-loadout import --pick docs=omp # a server that differs between clients: take omp's
-loadout skills adopt           # list unmanaged skill folders; changes nothing
-loadout skills adopt --all     # adopt every skill that has one content
+surject import --scan          # list the servers your clients have; changes nothing
+surject import                 # import them and take ownership
+surject import --pick docs=omp # a server that differs between clients: take omp's
+surject skills adopt           # list unmanaged skill folders; changes nothing
+surject skills adopt --all     # adopt every skill that has one content
 ```
 
 A literal secret in a client file goes to the keyring by default, as in
 the app (`--extract NAME=keyring` picks the destination per server). See
-[CLI reference, loadout import](../cli.md#loadout-import).
+[CLI reference, surject import](../cli.md#surject-import).
 
 ## Check that it worked
 
 - The **MCP** page lists the imported servers with a pill per client; the
   line above the list counts managed and not managed entries.
-- `loadout status` shows each entry as in sync.
+- `surject status` shows each entry as in sync.
 - Open the client's own MCP view (for example `/mcp` in Claude Code) and
   check that the servers are still there and connect.
 
 ## Undo
 
 The import is one apply: **History**, select it, **Undo this apply**, or
-`loadout rollback last`. That puts the store and the client files back to
+`surject rollback last`. That puts the store and the client files back to
 before the import. See [Undo a change or restore a client file](undo.md).
 
 ## More detail

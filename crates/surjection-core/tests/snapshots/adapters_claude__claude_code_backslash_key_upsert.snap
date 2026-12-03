@@ -1,0 +1,33 @@
+---
+source: crates/surjection-core/tests/adapters_claude.rs
+expression: text(&doc)
+---
+{
+  "numStartups": 3,
+  "mcpServers": {},
+  "projects": {
+    "C:\\Work\\Sample-App": {
+      "allowedTools": [],
+      "mcpServers": {
+        "notes": {
+          "type": "stdio",
+          "command": "npx",
+          "args": ["-y", "example-notes-mcp"]
+        }
+      },
+      "hasTrustDialogAccepted": true
+    },
+    "D:\\src\\tools": {
+      "allowedTools": []
+    },
+    "C:/Work/Sample-App": {
+      "mcpServers": {
+        "lint": {
+          "type": "stdio",
+          "command": "npx",
+          "args": ["example-lint-mcp"]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,178 @@
+---
+source: crates/surjection-core/tests/effective_golden.rs
+expression: "golden(&fx, &root, &view)"
+---
+{
+  "project": {
+    "id": "effective-e7f8",
+    "root": "<P>"
+  },
+  "clients": {
+    "omp": [
+      {
+        "name": "docs",
+        "loaded": true,
+        "winner": {
+          "layer": "project",
+          "file": "<P>/.omp/mcp.json",
+          "source": "project:docs",
+          "read_only": null
+        },
+        "shadowed": [
+          {
+            "layer": "client-compat:<P>/.mcp.json",
+            "file": "<P>/.mcp.json",
+            "read_only": null
+          },
+          {
+            "layer": "client-compat:<P>/.codex/config.toml",
+            "file": "<P>/.codex/config.toml",
+            "read_only": null
+          }
+        ],
+        "also_visible_to": [],
+        "status": "synced",
+        "warnings": [
+          {
+            "code": "duplicate_via_compat",
+            "message": "oh-my-pi loads \"docs\" from <P>/.omp/mcp.json and also, as a compatibility source, from <P>/.mcp.json"
+          }
+        ]
+      },
+      {
+        "name": "github",
+        "loaded": true,
+        "winner": {
+          "layer": "project",
+          "file": "<P>/.omp/mcp.json",
+          "source": "store:github+project",
+          "read_only": null
+        },
+        "shadowed": [
+          {
+            "layer": "system",
+            "file": "~/.omp/agent/mcp.json",
+            "read_only": null
+          },
+          {
+            "layer": "client-compat:~/.claude.json",
+            "file": "~/.claude.json",
+            "read_only": null
+          },
+          {
+            "layer": "client-compat:<P>/.mcp.json",
+            "file": "<P>/.mcp.json",
+            "read_only": null
+          },
+          {
+            "layer": "client-compat:~/.codex/config.toml",
+            "file": "~/.codex/config.toml",
+            "read_only": null
+          },
+          {
+            "layer": "client-compat:<P>/.codex/config.toml",
+            "file": "<P>/.codex/config.toml",
+            "read_only": null
+          }
+        ],
+        "also_visible_to": [],
+        "status": "synced",
+        "warnings": [
+          {
+            "code": "duplicate_via_compat",
+            "message": "oh-my-pi loads \"github\" from <P>/.omp/mcp.json and also, as a compatibility source, from ~/.claude.json"
+          }
+        ]
+      },
+      {
+        "name": "legacy",
+        "loaded": true,
+        "winner": {
+          "layer": "client-compat:~/.claude.json",
+          "file": "~/.claude.json",
+          "source": "foreign",
+          "read_only": null
+        },
+        "shadowed": [],
+        "also_visible_to": [
+          "claude-code",
+          "grok"
+        ],
+        "status": "foreign",
+        "warnings": []
+      },
+      {
+        "name": "notes",
+        "loaded": true,
+        "winner": {
+          "layer": "project",
+          "file": "<P>/.omp/mcp.json",
+          "source": "project:notes",
+          "read_only": null
+        },
+        "shadowed": [],
+        "also_visible_to": [],
+        "status": "synced",
+        "warnings": []
+      },
+      {
+        "name": "scratch",
+        "loaded": true,
+        "winner": {
+          "layer": "client-compat:<P>/.mcp.json",
+          "file": "<P>/.mcp.json",
+          "source": "foreign",
+          "read_only": null
+        },
+        "shadowed": [],
+        "also_visible_to": [
+          "claude-code",
+          "copilot",
+          "grok"
+        ],
+        "status": "foreign",
+        "warnings": []
+      },
+      {
+        "name": "slack",
+        "loaded": false,
+        "winner": {
+          "layer": "project",
+          "file": "<P>/.omp/mcp.json",
+          "source": "store:slack+project",
+          "read_only": null
+        },
+        "shadowed": [
+          {
+            "layer": "system",
+            "file": "~/.omp/agent/mcp.json",
+            "read_only": null
+          },
+          {
+            "layer": "client-compat:~/.claude.json",
+            "file": "~/.claude.json",
+            "read_only": null
+          },
+          {
+            "layer": "client-compat:~/.codex/config.toml",
+            "file": "~/.codex/config.toml",
+            "read_only": null
+          },
+          {
+            "layer": "client-compat:<P>/.codex/config.toml",
+            "file": "<P>/.codex/config.toml",
+            "read_only": null
+          }
+        ],
+        "also_visible_to": [],
+        "status": "synced",
+        "warnings": [
+          {
+            "code": "duplicate_via_compat",
+            "message": "oh-my-pi loads \"slack\" from <P>/.omp/mcp.json and also, as a compatibility source, from ~/.claude.json"
+          }
+        ]
+      }
+    ]
+  }
+}

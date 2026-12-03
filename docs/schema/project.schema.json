@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Loadout project manifest (.loadout/project.toml, .loadout/project.local.toml)",
+  "title": "Surjection project manifest (.surjection/project.toml, .surjection/project.local.toml)",
   "description": "Both manifest files share this schema.",
   "type": "object",
   "properties": {
@@ -122,7 +122,7 @@
           "type": "string"
         },
         "cwd": {
-          "description": "Working directory (stdio); may use `${home}`, `${project}`, `${loadout_home}`.",
+          "description": "Working directory (stdio); may use `${home}`, `${project}`, `${surjection_home}`.",
           "type": "string"
         },
         "delivery": {
@@ -254,7 +254,7 @@
           "type": "string"
         },
         "checkout": {
-          "description": "The server runs from the machine-local clone\n`<LOADOUT_HOME>/servers/<id>`.",
+          "description": "The server runs from the machine-local clone\n`<SURJECTION_HOME>/servers/<id>`.",
           "type": "boolean"
         },
         "commit": {

@@ -5,14 +5,14 @@
 //
 // The app only ever runs with an environment built from an allowlist
 // (`appEnv`): USERPROFILE, HOME, APPDATA, LOCALAPPDATA, XDG_CONFIG_HOME,
-// XDG_DATA_HOME, LOADOUT_HOME and WEBVIEW2_USER_DATA_FOLDER inside a fresh
+// XDG_DATA_HOME, SURJECTION_HOME and WEBVIEW2_USER_DATA_FOLDER inside a fresh
 // temp folder, and no client override variable (CLAUDE_CONFIG_DIR, ...);
 // `assertProfileInTemp` refuses to start the driver otherwise. Run it in a
 // disposable machine (Windows Sandbox) if WebView2 cannot start that way.
 //
 // Needs: a debug build (`npx tauri build --debug`), `tauri-driver` on PATH
 // or in TAURI_DRIVER, and on Windows `msedgedriver` matching the WebView2
-// runtime in LOADOUT_E2E_NATIVE_DRIVER or on PATH. Skips with a notice when
+// runtime in SURJECTION_E2E_NATIVE_DRIVER or on PATH. Skips with a notice when
 // the app or the driver is missing.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -26,10 +26,10 @@ import { dismissFirstRunWelcome, Session, waitFor } from "./webdriver";
 
 const REPO = resolve(import.meta.dirname, "../..");
 const APP =
-  process.env.LOADOUT_E2E_APP ??
-  join(REPO, "src-tauri", "target", "debug", `agent-loadout-app${process.platform === "win32" ? ".exe" : ""}`);
+  process.env.SURJECTION_E2E_APP ??
+  join(REPO, "src-tauri", "target", "debug", `surjection-app${process.platform === "win32" ? ".exe" : ""}`);
 const DRIVER = process.env.TAURI_DRIVER ?? "tauri-driver";
-const NATIVE_DRIVER = process.env.LOADOUT_E2E_NATIVE_DRIVER;
+const NATIVE_DRIVER = process.env.SURJECTION_E2E_NATIVE_DRIVER;
 const PORT = 4444;
 const SERVER = `http://127.0.0.1:${PORT}`;
 
@@ -50,7 +50,7 @@ if (missing) {
 /** The app's own data folder Tauri creates under the (Known Folder) local app data. */
 const tauriAppData =
   process.platform === "win32" && process.env.LOCALAPPDATA
-    ? join(process.env.LOCALAPPDATA, "dev.dailen.loadout")
+    ? join(process.env.LOCALAPPDATA, "dev.surject.surjection")
     : null;
 
 describe.skipIf(missing !== null)("MCP smoke", () => {
@@ -61,7 +61,7 @@ describe.skipIf(missing !== null)("MCP smoke", () => {
   let passed = false;
 
   beforeAll(async () => {
-    root = mkdtempSync(join(tmpdir(), "loadout-e2e-"));
+    root = mkdtempSync(join(tmpdir(), "surjection-e2e-"));
     const dirs = profileDirs(root);
     Object.values(dirs).forEach((dir) => mkdirSync(dir, { recursive: true }));
     // Claude Code counts as installed when its user file exists.

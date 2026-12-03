@@ -1,3 +1,3 @@
 # Weather MCP server
 
-Install with Loadout.
+Install with Surjection.

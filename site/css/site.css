@@ -1,4 +1,4 @@
-/* Loadout site: Patch Bay. One store routed to many clients.
+/* Surjection site: Patch Bay. One store routed to many clients.
    Dark by default; a light theme follows prefers-color-scheme.
    Every text color pair is checked by site/tools/contrast.mjs. */
 
@@ -148,6 +148,7 @@ main:focus { outline: none; }
 .cta__row { display: flex; flex-wrap: wrap; gap: 12px; }
 .cta__row .btn--signal { min-width: 220px; }
 .cta__meta { color: var(--muted); font-size: 12px; line-height: 1.6; min-height: 3.2em; }
+.cta__former { min-height: 0; }
 
 /* Patch bay */
 .bay { margin: 48px 0 0; }

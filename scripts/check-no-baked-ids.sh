@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails when the repository contains a baked-in OAuth client id or a reference
 # to SkillDock's dead upstream (SPEC.md section 10, milestone M0).
-# Rust twin for cargo test (and Windows): crates/agent-loadout-testkit/tests/no_baked_ids.rs
+# Rust twin for cargo test (and Windows): crates/surjection-testkit/tests/no_baked_ids.rs
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

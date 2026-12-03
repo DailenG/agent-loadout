@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
-use agent_loadout_core::ErrorCode;
-use agent_loadout_core::access::ReadOnlyKind;
+use surjection_core::ErrorCode;
+use surjection_core::access::ReadOnlyKind;
 
 use super::tests::Fx;
 use super::{EntryStateKind, ReadOnly, apply, projects, tools};
@@ -41,7 +41,10 @@ fn tools_cards_mark_a_read_only_user_file() {
     set_readonly(&file, false);
     let claude = list.iter().find(|tool| tool.id == "claude-code").unwrap();
     assert_eq!(claude.user_files[0].read_only, ATTRIBUTE);
-    assert!(!claude.read_only, "the client is still one Loadout writes");
+    assert!(
+        !claude.read_only,
+        "the client is still one Surjection writes"
+    );
     let codex = list.iter().find(|tool| tool.id == "codex").unwrap();
     assert!(codex.user_files.iter().all(|file| file.read_only.is_none()));
     let json = serde_json::to_value(&claude.user_files[0]).unwrap();
@@ -88,7 +91,7 @@ fn a_project_whose_files_are_all_read_only_is_read_only() {
     let root = fx.th.projects().join("locked");
     std::fs::create_dir_all(&root).unwrap();
     projects::init(&fx.core, &root, true, Some("locked")).unwrap();
-    let manifest = root.join(".loadout/project.toml");
+    let manifest = root.join(".surjection/project.toml");
     std::fs::write(
         &manifest,
         format!(
@@ -121,7 +124,7 @@ fn a_project_whose_files_are_all_read_only_is_read_only() {
         .iter()
         .map(|f| f.file.as_str())
         .collect();
-    assert_eq!(files, ["<P>/.loadout/project.toml"]);
+    assert_eq!(files, ["<P>/.surjection/project.toml"]);
 
     // The client file too: the whole project, and the drawer blocks it.
     // (The trust's apply wrote `docs` there; deleting it by hand leaves a
@@ -140,7 +143,7 @@ fn a_project_whose_files_are_all_read_only_is_read_only() {
     assert_eq!(json["readOnly"], serde_json::json!({ "kind": "attribute" }));
     assert_eq!(
         json["readOnlyFiles"][0],
-        serde_json::json!({ "file": "<P>/.loadout/project.toml", "kind": "attribute" })
+        serde_json::json!({ "file": "<P>/.surjection/project.toml", "kind": "attribute" })
     );
     let file = pending
         .files
@@ -207,7 +210,7 @@ fn a_missing_private_manifest_in_a_read_only_folder_is_listed() {
     let root = fx.th.projects().join("shared");
     std::fs::create_dir_all(&root).unwrap();
     projects::init(&fx.core, &root, true, Some("shared")).unwrap();
-    let dir = root.join(".loadout");
+    let dir = root.join(".surjection");
     assert!(!dir.join("project.local.toml").exists());
     if !refuse_new_files(&dir) {
         allow_new_files(&dir);
@@ -222,7 +225,7 @@ fn a_missing_private_manifest_in_a_read_only_folder_is_listed() {
         .map(|file| file.file.as_str())
         .collect();
     assert!(
-        files.contains(&"<P>/.loadout/project.local.toml"),
+        files.contains(&"<P>/.surjection/project.local.toml"),
         "{files:?}"
     );
 }

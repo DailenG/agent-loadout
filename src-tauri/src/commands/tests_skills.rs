@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use agent_loadout_core::ErrorCode;
-use agent_loadout_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
+use surjection_core::ErrorCode;
+use surjection_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
 
 use super::skills::{
     self, SkillEntryClass, SkillFileChangeKind, SkillLinkMethod, SkillLinkStatus, SkillScope,
@@ -54,7 +54,7 @@ fn assert_no_root(fx: &Fx, json: &str) {
 fn commits(fx: &Fx) -> usize {
     match fx.core.open_store().unwrap() {
         Some(store) => store
-            .log(&agent_loadout_core::store::LogFilter::default())
+            .log(&surjection_core::store::LogFilter::default())
             .unwrap()
             .len()
             .saturating_sub(1),
@@ -68,7 +68,7 @@ fn summaries(fx: &Fx) -> Vec<String> {
         .unwrap()
         .map(|store| {
             store
-                .log(&agent_loadout_core::store::LogFilter::default())
+                .log(&surjection_core::store::LogFilter::default())
                 .unwrap()
                 .into_iter()
                 .map(|entry| entry.summary)
@@ -342,7 +342,7 @@ fn project_scope_lists_and_enables_with_the_shown_hash() {
     assert!(change.commit.is_some());
     assert_eq!(commits(&fx), before + 1);
     let manifest =
-        std::fs::read_to_string(root.join(".loadout").join("project.local.toml")).unwrap();
+        std::fs::read_to_string(root.join(".surjection").join("project.local.toml")).unwrap();
     assert!(manifest.contains("\"repo-notes\""), "{manifest}");
     let list = skills::list(&fx.core, &scope).unwrap();
     assert!(list.skills[0].project_enabled);

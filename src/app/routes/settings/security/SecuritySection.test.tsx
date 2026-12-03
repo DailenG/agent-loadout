@@ -48,12 +48,12 @@ describe("SecuritySection (SkillSpector)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Set up, when uv is missing, also downloads uv (about 16 MB) from GitHub once, checked against SHA-256 values built into Loadout, and keeps it, its cache and the Python it downloads inside Loadout's data folder; Remove deletes them.",
+        "Set up, when uv is missing, also downloads uv (about 16 MB) from GitHub once, checked against SHA-256 values built into Surjection, and keeps it, its cache and the Python it downloads inside Surjection's data folder; Remove deletes them.",
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "No account, no token, no upload of skill content. Loadout runs it only on skills, never on MCP servers (SkillSpector does not read MCP client configs), and only when you turn it on (or pass --external).",
+        "No account, no token, no upload of skill content. Surjection runs it only on skills, never on MCP servers (SkillSpector does not read MCP client configs), and only when you turn it on (or pass --external).",
       ),
     ).toBeInTheDocument();
     // The project through the fixed help topic only.
@@ -91,7 +91,7 @@ describe("SecuritySection (SkillSpector)", () => {
     expect(screen.getByText("Ready")).toBeInTheDocument();
     expect(screen.getByText("600 s")).toBeInTheDocument();
     expect(screen.getByText(/Each scan stops after 600 seconds and then says Not scanned \(timed out\)/)).toBeInTheDocument();
-    expect(screen.queryByText(/is not tested with this Loadout/)).toBeNull();
+    expect(screen.queryByText(/is not tested with this Surjection/)).toBeNull();
     expect(screen.queryByText(/Set up SkillSpector/)).toBeNull();
     const enable = screen.getByRole("checkbox", { name: SWITCH });
     expect(enable).toBeEnabled();
@@ -106,7 +106,7 @@ describe("SecuritySection (SkillSpector)", () => {
   it("shows a skillspector on PATH with its version and the untested-version note", async () => {
     renderWithProviders(<SecuritySection />, { scanner: { ...SCANNER_ON, runtime: "path", version: "2.14.0" } });
     expect(await screen.findByText("SkillSpector 2.14.0 on PATH.")).toBeInTheDocument();
-    expect(screen.getByText(/^SkillSpector 2\.14\.0 is not tested with this Loadout \(tested: 2\.13\.7\)/)).toBeInTheDocument();
+    expect(screen.getByText(/^SkillSpector 2\.14\.0 is not tested with this Surjection \(tested: 2\.13\.7\)/)).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: SWITCH })).toBeChecked();
   });
 
@@ -247,10 +247,10 @@ describe("SecuritySection (SkillSpector)", () => {
 
   it("points a 0.7.0 Snyk Agent Scan leftover to the CLI only", async () => {
     renderWithProviders(<SecuritySection />, { scanner: { snykInstalled: true } });
-    const label = await screen.findByText("Snyk Agent Scan (from Loadout 0.7.0)");
+    const label = await screen.findByText("Snyk Agent Scan (from Surjection 0.7.0)");
     const row = label.closest(".settings-form-item") as HTMLElement;
     expect(within(row).getByText(/It's disabled and never runs/)).toBeInTheDocument();
-    expect(within(row).getByText("loadout scanner remove")).toBeInTheDocument();
+    expect(within(row).getByText("surject scanner remove")).toBeInTheDocument();
     expect(within(row).queryByRole("button")).toBeNull();
   });
 
@@ -259,7 +259,7 @@ describe("SecuritySection (SkillSpector)", () => {
     expect(await screen.findByRole("button", { name: "Set up SkillSpector" })).toBeEnabled();
     expect(
       screen.getByText(
-        "Downloads uv (about 16 MB) from GitHub into Loadout's data folder, then SkillSpector and Python 3.13 (a few hundred MB) from PyPI. Nothing outside Loadout's data folder changes; Remove undoes it.",
+        "Downloads uv (about 16 MB) from GitHub into Surjection's data folder, then SkillSpector and Python 3.13 (a few hundred MB) from PyPI. Nothing outside Surjection's data folder changes; Remove undoes it.",
       ),
     ).toBeInTheDocument();
     first.unmount();
@@ -306,10 +306,10 @@ describe("SecuritySection (SkillSpector)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Ready through uv installed by Loadout: SkillSpector 2.13.7 runs with Python 3.13, all inside Loadout's data folder.",
+        "Ready through uv installed by Surjection: SkillSpector 2.13.7 runs with Python 3.13, all inside Surjection's data folder.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("uv 0.13.10, installed by Loadout in its data folder (with its cache and Python)")).toBeInTheDocument();
+    expect(screen.getByText("uv 0.13.10, installed by Surjection in its data folder (with its cache and Python)")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Set up SkillSpector|Cancel setup/ })).toBeNull();
     expect(screen.queryByText("Or set it up yourself")).toBeNull();
     expect(screen.getByText("Ready")).toHaveFocus();
@@ -332,7 +332,7 @@ describe("SecuritySection (SkillSpector)", () => {
     expect(await screen.findByText("Setup canceled. SkillSpector isn't ready yet.")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Set up SkillSpector" })).toHaveFocus();
     expect(screen.getByText("Not available")).toBeInTheDocument();
-    expect(screen.queryByText(/installed by Loadout in its data folder/)).toBeNull();
+    expect(screen.queryByText(/installed by Surjection in its data folder/)).toBeNull();
   });
 
   it("says why a Set up failed while downloading uv", async () => {
@@ -351,20 +351,20 @@ describe("SecuritySection (SkillSpector)", () => {
     expect(screen.getByRole("button", { name: "Set up SkillSpector" })).toBeEnabled();
   });
 
-  it("shows the uv Loadout installed and removes it after a confirm that says scans will read Not scanned", async () => {
+  it("shows the uv Surjection installed and removes it after a confirm that says scans will read Not scanned", async () => {
     const { user, transport } = renderWithProviders(<SecuritySection />, { scanner: { ...SCANNER_PRIVATE, enabled: true } });
     expect(
       await screen.findByText(
-        "Ready through uv installed by Loadout: SkillSpector 2.13.7 runs with Python 3.13, all inside Loadout's data folder.",
+        "Ready through uv installed by Surjection: SkillSpector 2.13.7 runs with Python 3.13, all inside Surjection's data folder.",
       ),
     ).toBeInTheDocument();
-    const label = screen.getByText("uv installed by Loadout");
+    const label = screen.getByText("uv installed by Surjection");
     const row = label.closest(".settings-form-item") as HTMLElement;
-    expect(within(row).getByText("uv 0.13.10, installed by Loadout in its data folder (with its cache and Python)")).toBeInTheDocument();
+    expect(within(row).getByText("uv 0.13.10, installed by Surjection in its data folder (with its cache and Python)")).toBeInTheDocument();
 
     // Canceled: nothing removed.
     await user.click(within(row).getByRole("button", { name: "Remove" }));
-    let confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Loadout?" });
+    let confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Surjection?" });
     expect(within(confirm).getByText(/SkillSpector stops working until you set it up again\.$/)).toBeInTheDocument();
     expect(
       within(confirm).getByText("SkillSpector is on: until you set it up again, reviews will read Not scanned."),
@@ -374,13 +374,13 @@ describe("SecuritySection (SkillSpector)", () => {
     expect(invoked(transport, "removePrivateUv")).toEqual([]);
 
     await user.click(within(row).getByRole("button", { name: "Remove" }));
-    confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Loadout?" });
+    confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Surjection?" });
     await user.click(within(confirm).getByRole("button", { name: "Remove" }));
-    expect(await screen.findByText("Removed uv installed by Loadout, with its cache and Python.")).toBeInTheDocument();
+    expect(await screen.findByText("Removed uv installed by Surjection, with its cache and Python.")).toBeInTheDocument();
     expect(invoked(transport, "removePrivateUv")).toEqual([[]]);
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.getByText("Not available")).toHaveFocus();
-    expect(screen.queryByText("uv installed by Loadout")).toBeNull();
+    expect(screen.queryByText("uv installed by Surjection")).toBeNull();
     expect(screen.getByRole("button", { name: "Set up SkillSpector" })).toBeInTheDocument();
     // The switch is left as is.
     expect(screen.getByRole("checkbox", { name: SWITCH })).toBeChecked();
@@ -389,7 +389,7 @@ describe("SecuritySection (SkillSpector)", () => {
   it("asks before Remove without the Not scanned note when SkillSpector is off", async () => {
     const { user } = renderWithProviders(<SecuritySection />, { scanner: SCANNER_PRIVATE });
     await user.click(await screen.findByRole("button", { name: "Remove" }));
-    const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Loadout?" });
+    const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Surjection?" });
     expect(within(confirm).queryByText(/Not scanned/)).toBeNull();
     expect(within(confirm).getByText("SkillSpector stops working until you set it up again.")).toBeInTheDocument();
   });
@@ -400,34 +400,34 @@ describe("SecuritySection (SkillSpector)", () => {
     });
     expect(await screen.findByText("SkillSpector 2.13.7 runs through uvx with Python 3.13.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
-    const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Loadout?" });
+    const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Surjection?" });
     expect(within(confirm).getByText(/^Deletes uv 0\.13\.10, its cache/)).toBeInTheDocument();
     expect(within(confirm).queryByText(/stops working|Not scanned/)).toBeNull();
   });
 
-  it("offers Remove for leftover files of the uv Loadout installed", async () => {
+  it("offers Remove for leftover files of the uv Surjection installed", async () => {
     const { user, transport } = renderWithProviders(<SecuritySection />, { scanner: { privateUvPresent: true } });
-    const label = await screen.findByText("uv installed by Loadout");
+    const label = await screen.findByText("uv installed by Surjection");
     const row = label.closest(".settings-form-item") as HTMLElement;
     expect(
       within(row).getByText(
-        "Leftover files from uv installed by Loadout, in its data folder (from an unfinished Set up, or uv's cache)",
+        "Leftover files from uv installed by Surjection, in its data folder (from an unfinished Set up, or uv's cache)",
       ),
     ).toBeInTheDocument();
     // Set up is offered beside it.
     expect(screen.getByRole("button", { name: "Set up SkillSpector" })).toBeInTheDocument();
     await user.click(within(row).getByRole("button", { name: "Remove" }));
-    const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Loadout?" });
+    const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Surjection?" });
     expect(
       within(confirm).getByText(
-        "Deletes the leftover files of uv installed by Loadout (its cache and any Python it downloaded) from Loadout's data folder.",
+        "Deletes the leftover files of uv installed by Surjection (its cache and any Python it downloaded) from Surjection's data folder.",
       ),
     ).toBeInTheDocument();
     expect(within(confirm).queryByText(/stops working|Not scanned/)).toBeNull();
     await user.click(within(confirm).getByRole("button", { name: "Remove" }));
-    expect(await screen.findByText("Removed the leftover files of uv installed by Loadout.")).toBeInTheDocument();
+    expect(await screen.findByText("Removed the leftover files of uv installed by Surjection.")).toBeInTheDocument();
     expect(invoked(transport, "removePrivateUv")).toEqual([[]]);
-    await waitFor(() => expect(screen.queryByText("uv installed by Loadout")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("uv installed by Surjection")).toBeNull());
     expect(screen.getByText("Not available")).toHaveFocus();
   });
 
@@ -436,7 +436,7 @@ describe("SecuritySection (SkillSpector)", () => {
       scanner: { ...SCANNER_PRIVATE, enabled: true, scanMs: 5_000 },
     });
     await user.click(await screen.findByRole("button", { name: "Remove" }));
-    const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Loadout?" });
+    const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Surjection?" });
     // A review scan starts meanwhile (elsewhere in the app).
     const scan = transport.commands.externalScanSkill("tidy", "run-1");
     await user.click(within(confirm).getByRole("button", { name: "Remove" }));
@@ -444,7 +444,7 @@ describe("SecuritySection (SkillSpector)", () => {
     expect(
       await screen.findByText("uv can't be removed while SkillSpector is being prepared, set up or scanning. Try again once that's done."),
     ).toBeInTheDocument();
-    expect(screen.getByText("uv 0.13.10, installed by Loadout in its data folder (with its cache and Python)")).toBeInTheDocument();
+    expect(screen.getByText("uv 0.13.10, installed by Surjection in its data folder (with its cache and Python)")).toBeInTheDocument();
     await transport.commands.cancelExternalScan("run-1");
     await scan;
   });

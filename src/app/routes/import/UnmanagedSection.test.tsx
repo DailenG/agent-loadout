@@ -89,15 +89,15 @@ const unmanagedSummary = async (scope: ImportScope | null) => {
   return ok(scope?.kind === "project" ? PROJECT_SUMMARY : USER_SUMMARY);
 };
 
-describe("not managed by Loadout (#3)", () => {
+describe("not managed by Surjection (#3)", () => {
   it("lists the MCP page's foreign entries per client and file, with counts", async () => {
     const onOpenImport = vi.fn();
     const { user } = renderWithProviders(
       <McpPage onOpenPending={vi.fn()} onOpenInstall={vi.fn()} onOpenImport={onOpenImport} />,
       { commands: { listServers: async () => ok(MOCK_SERVER_LIST), unmanagedSummary } },
     );
-    expect(await screen.findByText("0 managed, 3 not managed by Loadout")).toBeInTheDocument();
-    const section = screen.getByRole("region", { name: "Not managed by Loadout (3)" });
+    expect(await screen.findByText("0 managed, 3 not managed by Surjection")).toBeInTheDocument();
+    const section = screen.getByRole("region", { name: "Not managed by Surjection (3)" });
     const claude = within(section).getByRole("group", { name: "Claude Code" });
     expect(within(claude).getByText("~/.claude.json")).toBeInTheDocument();
     expect(within(claude).getByText("2 not managed")).toBeInTheDocument();
@@ -113,7 +113,7 @@ describe("not managed by Loadout (#3)", () => {
       projects: [PROJECT],
       commands: { listProjectServers: async () => ok(PROJECT_SERVERS), unmanagedSummary },
     });
-    expect(await screen.findByText("0 managed, 1 not managed by Loadout")).toBeInTheDocument();
+    expect(await screen.findByText("0 managed, 1 not managed by Surjection")).toBeInTheDocument();
     const group = screen.getByRole("group", { name: "Claude Code in web-shop" });
     expect(within(group).getByText("~/Code/web-shop/.mcp.json")).toBeInTheDocument();
     expect(within(group).getByText("linear")).toBeInTheDocument();
@@ -123,9 +123,9 @@ describe("not managed by Loadout (#3)", () => {
     const { transport } = renderWithProviders(
       <McpPage onOpenPending={vi.fn()} onOpenInstall={vi.fn()} onOpenImport={vi.fn()} />,
     );
-    expect(await screen.findByText("0 managed, 0 not managed by Loadout")).toBeInTheDocument();
+    expect(await screen.findByText("0 managed, 0 not managed by Surjection")).toBeInTheDocument();
     expect(transport.calls).toContain("unmanagedSummary");
-    expect(screen.queryByRole("region", { name: /Not managed by Loadout/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Not managed by Surjection/ })).toBeNull();
   });
 
   it("counts a client's entries on its Tools card and lists them in Manage", async () => {
@@ -138,8 +138,8 @@ describe("not managed by Loadout (#3)", () => {
 
     await user.click(within(card).getByRole("button", { name: t("tools.manageAria", { name: "Claude Code" }) }));
     const dialog = await screen.findByRole("dialog", { name: t("tools.dialog.title", { name: "Claude Code" }) });
-    expect(within(dialog).getByText("0 managed, 2 not managed by Loadout")).toBeInTheDocument();
-    const section = within(dialog).getByRole("region", { name: "Not managed by Loadout (2)" });
+    expect(within(dialog).getByText("0 managed, 2 not managed by Surjection")).toBeInTheDocument();
+    const section = within(dialog).getByRole("region", { name: "Not managed by Surjection (2)" });
     // Only this client's entries.
     expect(within(section).queryByRole("group", { name: "Codex" })).toBeNull();
     await user.click(within(section).getByRole("button", { name: "Import fetch from Claude Code…" }));

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Surjection
+Comment=Manage MCP servers, skills and secret references for AI coding clients
+Exec=surjection
+Icon=surjection
+Terminal=false
+Categories=Development;
+StartupWMClass=surjection

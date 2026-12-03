@@ -23,7 +23,7 @@ export const PROFILE_VARS = [
   "HOME",
   "APPDATA",
   "LOCALAPPDATA",
-  "LOADOUT_HOME",
+  "SURJECTION_HOME",
   "XDG_CONFIG_HOME",
   "XDG_DATA_HOME",
   "WEBVIEW2_USER_DATA_FOLDER",
@@ -42,7 +42,7 @@ export type ProfileDirs = {
   localLow: string;
   xdgConfig: string;
   xdgData: string;
-  loadout: string;
+  surjection: string;
   webview: string;
 };
 
@@ -62,7 +62,7 @@ export function profileDirs(root: string): ProfileDirs {
     localLow: join(home, "AppData", "LocalLow"),
     xdgConfig: join(root, "xdg", "config"),
     xdgData: join(root, "xdg", "data"),
-    loadout: join(root, "loadout"),
+    surjection: join(root, "surjection"),
     webview: join(root, "webview"),
   };
 }
@@ -84,7 +84,7 @@ export function appEnv(parent: NodeJS.ProcessEnv, dirs: ProfileDirs): Record<str
     LOCALAPPDATA: dirs.localappdata,
     XDG_CONFIG_HOME: dirs.xdgConfig,
     XDG_DATA_HOME: dirs.xdgData,
-    LOADOUT_HOME: dirs.loadout,
+    SURJECTION_HOME: dirs.surjection,
     WEBVIEW2_USER_DATA_FOLDER: dirs.webview,
   };
 }

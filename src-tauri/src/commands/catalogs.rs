@@ -10,17 +10,17 @@
 use std::ffi::OsStr;
 use std::time::{Duration, SystemTime};
 
-use agent_loadout_core::catalog::{
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use surjection_core::catalog::{
     self, Catalog, CatalogEntry as CoreEntry, CatalogEnv, CatalogKind as CoreCatalogKind,
     CatalogSourceKind, EntryKind, HttpLimits, NewCatalog, PluginSourceKind, ResultStatus, Results,
     UreqHttp,
 };
-use agent_loadout_core::remote::git::{IDLE_TIMEOUT, SystemRunner};
-use agent_loadout_core::skills::{LinkKind, SkillsEnv};
-use agent_loadout_core::store::{Store, StoreRead, utc_datetime};
-use agent_loadout_core::{CoreError, ErrorCode};
-use serde::{Deserialize, Serialize};
-use specta::Type;
+use surjection_core::remote::git::{IDLE_TIMEOUT, SystemRunner};
+use surjection_core::skills::{LinkKind, SkillsEnv};
+use surjection_core::store::{Store, StoreRead, utc_datetime};
+use surjection_core::{CoreError, ErrorCode};
 
 use super::diagnostics::logged;
 use super::mcp_source::{self, McpSourceReview};
@@ -422,7 +422,7 @@ pub fn set_online(core: &Core, on: bool) -> CmdResult<CatalogsOverview> {
     overview(core)
 }
 
-/// The answer to "Loadout can now also search ...": Allow approves
+/// The answer to "Surjection can now also search ...": Allow approves
 /// `hosts`, Not now keeps them unused and stops asking (#40). Only hosts
 /// the enabled catalogs contact are recorded.
 pub fn answer_hosts(core: &Core, hosts: &[String], allow: bool) -> CmdResult<CatalogsOverview> {
@@ -541,7 +541,7 @@ pub fn review_mcp(
     catalog_id: &str,
     entry: &str,
     version: Option<String>,
-) -> CmdResult<(agent_loadout_core::mcp_source::Resolved, McpSourceReview)> {
+) -> CmdResult<(surjection_core::mcp_source::Resolved, McpSourceReview)> {
     let store = core.open_store()?;
     let sx = sx(core);
     let http = http(core);
@@ -571,7 +571,7 @@ pub fn review_skill(
     entry: &str,
     skill: Option<String>,
 ) -> CmdResult<(
-    agent_loadout_core::skills::install::Prepared,
+    surjection_core::skills::install::Prepared,
     SkillInstallReview,
 )> {
     let store = core.open_store()?;

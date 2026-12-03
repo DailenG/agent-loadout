@@ -1,7 +1,7 @@
 // Portions derived from SkillDock (https://github.com/DailenG/skilldock), MIT, Copyright (c) 2026 wanghuan
 // `McpToolLogo` and the logo manifest ported from DailenG/skilldock@181b52b
 // src/app/routes/mcp.tsx and src/features/skills/utils/tool-logo-manifest.json;
-// keys are Loadout client ids. Logos are the clients' trademarks, used to
+// keys are Surjection client ids. Logos are the clients' trademarks, used to
 // identify them (SPEC 18).
 
 import { useState } from "react";

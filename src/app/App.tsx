@@ -39,6 +39,7 @@ import { UnmanagedNotice } from "@/app/routes/import/UnmanagedNotice";
 import { FirstRunWelcome } from "@/app/routes/import/welcome/FirstRunWelcome";
 import type { WelcomeInstallTarget } from "@/app/routes/import/welcome/firstRun";
 import { useAgentSkillStartup } from "@/app/routes/settings/agent/AgentSection";
+import { useLegacyMigrationNotice } from "@/app/legacyMigration";
 import { SkillsPage } from "@/app/routes/skills/SkillsPage";
 import { useStartupUpdateCheck } from "@/app/routes/settings/updates/UpdatesSection";
 import { ActiveScopeProvider } from "@/app/scope/ActiveScope";
@@ -244,7 +245,7 @@ function useDataHome() {
   });
 }
 
-/** A data folder a newer Loadout wrote (M56), found at startup; `null` when the folder can be used. */
+/** A data folder a newer Surjection wrote (M56), found at startup; `null` when the folder can be used. */
 function useNewerData() {
   const { commands } = useTransport();
   return useQuery({
@@ -517,10 +518,11 @@ function BrandIcon() {
         </linearGradient>
       </defs>
       <rect x="14" y="14" width="200" height="200" rx="54" fill="url(#brand-gradient)" stroke="none" />
-      <rect x="56" y="56" width="116" height="30" rx="15" fill="#ffffff" stroke="none" />
-      <rect x="56" y="99" width="116" height="30" rx="15" fill="#ebe5ff" stroke="none" />
-      <rect x="56" y="142" width="72" height="30" rx="15" fill="#d5c9ff" stroke="none" />
-      <circle cx="157" cy="157" r="17" fill="#ffd8b0" stroke="none" />
+      <g fill="none" stroke="#ffffff" strokeWidth={22} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M52 114H168" />
+        <path d="M92 78L128 114L92 150" />
+        <path d="M136 78L172 114L136 150" />
+      </g>
     </svg>
   );
 }
@@ -702,6 +704,7 @@ function AboutPage() {
           description={`https://github.com/${REPO}`}
         />
         <SettingsItem readonly label={t("about.dataHome.label")} description={dataHomeText} />
+        <SettingsItem readonly label={t("about.formerly.label")} description={t("about.formerly.description")} />
       </SettingsGroup>
       <SettingsGroup title={t("about.group.help")}>
         <CopyDiagnosticReportItem />
@@ -811,8 +814,8 @@ function useQueryErrorToasts() {
 }
 
 /**
- * The whole window when the data folder was written by a newer Loadout (M56): the route error panel's card with
- * the versions and the first newer file, and nothing else (every command fails until Loadout is updated).
+ * The whole window when the data folder was written by a newer Surjection (M56): the route error panel's card with
+ * the versions and the first newer file, and nothing else (every command fails until Surjection is updated).
  */
 function NewerDataScreen(props: { newer: NewerSchema }) {
   const { newer } = props;
@@ -838,7 +841,7 @@ function NewerDataScreen(props: { newer: NewerSchema }) {
 }
 
 /**
- * The shell, or the blocking screen of a data folder a newer Loadout wrote. Nothing renders until the check
+ * The shell, or the blocking screen of a data folder a newer Surjection wrote. Nothing renders until the check
  * settles, so no view mounts, queries or toasts against a folder that turns out to be blocked. A failed check
  * shows the shell, whose views report the core's error.
  */
@@ -873,6 +876,7 @@ function AppContent(props: { features: FeatureFlags }) {
   useDriftTriggers();
   useStartupUpdateCheck();
   useAgentSkillStartup();
+  useLegacyMigrationNotice();
 
   const visibleRoutes = routes.filter((route) => !route.flag || props.features[route.flag]);
   const activeDefinition =

@@ -1,12 +1,18 @@
 {
-  "productName": "agent-loadout",
+  "productName": "surjection",
   "bundle": {
     "linux": {
       "deb": {
-        "desktopTemplate": "linux/loadout.desktop"
+        "desktopTemplate": "linux/surjection.desktop",
+        "provides": ["agent-loadout"],
+        "conflicts": ["agent-loadout"],
+        "replaces": ["agent-loadout"]
       },
       "rpm": {
-        "desktopTemplate": "linux/loadout.desktop"
+        "desktopTemplate": "linux/surjection.desktop",
+        "provides": ["agent-loadout"],
+        "conflicts": ["agent-loadout"],
+        "obsoletes": ["agent-loadout"]
       }
     }
   }

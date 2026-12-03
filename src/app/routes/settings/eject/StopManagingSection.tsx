@@ -1,4 +1,4 @@
-// Settings > Stop managing (M57, `loadout eject`): hands every client file
+// Settings > Stop managing (M57, `surject eject`): hands every client file
 // and skill folder back to the clients. The dialog previews the plan (a dry
 // run), runs it on confirmation and then says what is left to do: the
 // variables to set, the values to paste by hand (never a value), blocked
@@ -247,7 +247,7 @@ function StopManagingDialog(props: { keepAgentSkill: boolean; onClose: () => voi
             <PlanDetails plan={plan} />
             {result ? (
               <>
-                {result.stillNeedLoadout.length === 0 ? (
+                {result.stillNeedSurjection.length === 0 ? (
                   <p>{t("settings.eject.after.remove", { folder: displayPath(result.dataFolder) })}</p>
                 ) : (
                   <p role="alert">{t("settings.eject.still.warning", { folder: displayPath(result.dataFolder) })}</p>
@@ -273,12 +273,12 @@ function PlanDetails({ plan }: { plan: EjectPlanView }) {
   const blockedSkills = plan.skills.filter((skill) => skill.readOnly);
   return (
     <>
-      {plan.stillNeedLoadout.length > 0 ? (
+      {plan.stillNeedSurjection.length > 0 ? (
         <section aria-label={t("settings.eject.still.title")}>
           <h4>{t("settings.eject.still.title")}</h4>
           <p>{t("settings.eject.still.description")}</p>
           <ul>
-            {plan.stillNeedLoadout.map((still) => {
+            {plan.stillNeedSurjection.map((still) => {
               const reason = t(STILL_REASONS[still.reason]);
               const text = still.entry
                 ? t("settings.eject.still.item", { client: still.clientName, entry: still.entry, file: displayPath(still.file), reason })

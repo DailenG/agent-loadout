@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Loadout source trust (store/sources.toml)",
+  "title": "Surjection source trust (store/sources.toml)",
   "type": "object",
   "properties": {
     "schema": {
@@ -119,7 +119,7 @@
           "const": "app"
         },
         {
-          "description": "An interactive `loadout` prompt.",
+          "description": "An interactive `surject` prompt.",
           "type": "string",
           "const": "cli-prompt"
         },
@@ -129,7 +129,7 @@
           "const": "cli-flag"
         },
         {
-          "description": "`loadout source trust|block`.",
+          "description": "`surject source trust|block`.",
           "type": "string",
           "const": "cli-command"
         }

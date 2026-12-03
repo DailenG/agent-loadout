@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "apply_id": "01M8WVNF4BVJBYZRD2D22NM4SA",
+  "trigger": "instant",
+  "started_at": "2026-12-03T02:27:49Z",
+  "finished": true,
+  "outcome": "ok",
+  "files": [
+    {
+      "clients": [
+        "claude-code"
+      ],
+      "scope": "user",
+      "file": "@ROOT@\\profile\\.claude.json",
+      "outcome": "ok",
+      "create": 1,
+      "update": 0,
+      "remove": 0,
+      "disable": 0,
+      "written": true,
+      "backup": "@ROOT@\\home\\backups\\files\\20261203T022749Z-01M8WVNF4BVJBYZRD2D22NM4SA\\L%3A%5Cprofile%5C.claude.json"
+    }
+  ]
+}

@@ -209,7 +209,7 @@ describe("WelcomeDialog", () => {
     let dialog = await step(t("welcome.title.welcome"));
     expect(dialog).toHaveAccessibleDescription(t("welcome.step", { step: 1 }));
     expect(
-      await within(dialog).findByText("Loadout found 2 MCP servers in 2 clients and 1 skill on this machine."),
+      await within(dialog).findByText("Surjection found 2 MCP servers in 2 clients and 1 skill on this machine."),
     ).toBeInTheDocument();
     expect(within(dialog).getByText(t("welcome.readOnly"))).toBeInTheDocument();
     expect(transport.calls).not.toContain("applyImport");
@@ -278,7 +278,7 @@ describe("WelcomeDialog", () => {
       found({ scanImport: async () => ok({ candidates: [GITHUB, FETCH, DOCS], warnings: [] }) }),
     );
     let dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found 3 MCP servers/);
+    await within(dialog).findByText(/Surjection found 3 MCP servers/);
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.next") }));
     dialog = await step(t("welcome.title.import"));
     const all = within(dialog).getByRole("checkbox", { name: t("welcome.import.selectAllServers") });
@@ -295,7 +295,7 @@ describe("WelcomeDialog", () => {
       found({ applyImport: async () => mockIpcError({ code: "locked", message: "busy" }) }),
     );
     let dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found/);
+    await within(dialog).findByText(/Surjection found/);
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.next") }));
     dialog = await step(t("welcome.title.import"));
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.import") }));
@@ -332,14 +332,14 @@ describe("WelcomeDialog", () => {
   it("has no SkillDock offer without SkillDock data", async () => {
     renderDialog();
     const dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found/);
+    await within(dialog).findByText(/Surjection found/);
     expect(within(dialog).queryByText(t("welcome.skilldock"))).toBeNull();
   });
 
   it("Skip closes without importing anything", async () => {
     const { user, transport, onClose } = renderDialog();
     const dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found/);
+    await within(dialog).findByText(/Surjection found/);
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.skip") }));
     expect(onClose).toHaveBeenCalledWith(false);
     expect(transport.calls).not.toContain("applyImport");
@@ -351,7 +351,7 @@ describe("WelcomeDialog", () => {
       found({ scanImport: async () => ok({ candidates: [FETCH, KNOWN, GITHUB], warnings: [] }) }),
     );
     let dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found 3 MCP servers/);
+    await within(dialog).findByText(/Surjection found 3 MCP servers/);
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.next") }));
     dialog = await step(t("welcome.title.import"));
     const all = within(dialog).getByRole("checkbox", { name: t("welcome.import.selectAllServers") });
@@ -375,7 +375,7 @@ describe("WelcomeDialog", () => {
       }),
     );
     let dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found 0 MCP servers/);
+    await within(dialog).findByText(/Surjection found 0 MCP servers/);
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.next") }));
     dialog = await step(t("welcome.title.import"));
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.import") }));
@@ -389,7 +389,7 @@ describe("WelcomeDialog", () => {
       found({ adoptSkills: async () => mockIpcError({ code: "locked", message: "busy" }) }),
     );
     let dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found/);
+    await within(dialog).findByText(/Surjection found/);
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.next") }));
     dialog = await step(t("welcome.title.import"));
     await user.click(within(dialog).getByRole("radio", { name: "Use the definition from Codex" }));
@@ -421,7 +421,7 @@ describe("FirstRunWelcome", () => {
     });
     const first = renderWithProviders(<FirstRunWelcome onOpenInstall={vi.fn()} onOpenPending={vi.fn()} />, options);
     const dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found/);
+    await within(dialog).findByText(/Surjection found/);
     await first.user.click(within(dialog).getByRole("button", { name: t("welcome.action.skip") }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(argsOf(first.transport, "dismissWelcome")).toEqual([[false]]);
@@ -446,7 +446,7 @@ describe("FirstRunWelcome", () => {
       }),
     );
     let dialog = await step(t("welcome.title.welcome"));
-    await within(dialog).findByText(/Loadout found/);
+    await within(dialog).findByText(/Surjection found/);
     await user.click(within(dialog).getByRole("button", { name: t("welcome.action.next") }));
     dialog = await step(t("welcome.title.import"));
     await user.click(within(dialog).getByRole("radio", { name: "Use the definition from Codex" }));

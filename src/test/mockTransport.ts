@@ -82,17 +82,17 @@ export type MockTransport = Transport & {
 export const MOCK_APP_INFO: AppInfo = { version: "0.0.0-mock", platform: "linux" };
 
 // Paths arrive under their placeholder roots, as the backend sends them.
-export const MOCK_DATA_HOME: DataHome = { path: "%LOCALAPPDATA%/Loadout", source: "env_var" };
+export const MOCK_DATA_HOME: DataHome = { path: "%LOCALAPPDATA%/Surjection", source: "env_var" };
 
 /** A synthetic diagnostic report (the real one comes from the core, redacted). */
 export const MOCK_DIAGNOSTIC_REPORT = [
-  "# Loadout diagnostic report",
+  "# Surjection diagnostic report",
   "",
   "Generated 2026-01-01T00:00:00Z.",
   "",
   "## Version",
   "",
-  "- Program: loadout-app/0.0.0-mock",
+  "- Program: surjection-app/0.0.0-mock",
   "- OS: windows (x86_64)",
   "- Install channel: development build",
   "",
@@ -219,7 +219,7 @@ export const MOCK_AGENT_SKILL_STATUS: AgentSkillStatus = {
 /**
  * Settings > Stop managing (M57): the preview of handing everything back. Claude Code's entry is
  * rewritten to read GITHUB_TOKEN, Claude Desktop's needs a value pasted by hand, a skill link
- * becomes a copy and the Loadout agent skill is removed.
+ * becomes a copy and the Surjection agent skill is removed.
  */
 export const MOCK_EJECT_PLAN: EjectPlanView = {
   ejectId: null,
@@ -275,8 +275,8 @@ export const MOCK_EJECT_PLAN: EjectPlanView = {
     {
       client: "claude-code",
       clientName: "Claude Code",
-      skillId: "loadout",
-      path: "~/.claude/skills/loadout",
+      skillId: "surjection",
+      path: "~/.claude/skills/surjection",
       action: "remove",
       done: false,
       readOnly: null,
@@ -298,8 +298,8 @@ export const MOCK_EJECT_PLAN: EjectPlanView = {
     },
   ],
   conflicts: [],
-  stillNeedLoadout: [],
-  dataFolder: "%LOCALAPPDATA%/Loadout",
+  stillNeedSurjection: [],
+  dataFolder: "%LOCALAPPDATA%/Surjection",
 };
 
 /** A scan without findings (M40). */
@@ -429,7 +429,7 @@ export function mockAdoptResult(scan: UnmanagedSkills, choices: SkillAdoptChoice
           path: folder.path,
           skillId,
           status,
-          trash: status === "adopted" ? `%LOCALAPPDATA%/Loadout/backups/trash/20261123T101500Z-${folder.client}-${candidate.name}` : null,
+          trash: status === "adopted" ? `%LOCALAPPDATA%/Surjection/backups/trash/20261123T101500Z-${folder.client}-${candidate.name}` : null,
           error: null,
         });
       }
@@ -741,7 +741,7 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     revealSkillFolder: async () => ok(null),
     revealSkillToolFolder: async () => ok(null),
     importToolSkill: async () => ok(MOCK_SKILL_INSTALLED),
-    trashToolSkill: async () => ok("%LOCALAPPDATA%/Loadout/backups/trash/mock"),
+    trashToolSkill: async () => ok("%LOCALAPPDATA%/Surjection/backups/trash/mock"),
     vendorAgentsSkill: async () => ok(MOCK_SKILL_INSTALLED),
     runAgentsSkillCli: async () => ok(""),
     // No updater by default: the mock build is like a package-manager build.
@@ -754,13 +754,14 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     removeAgentSkill: async () => ok(MOCK_SKILL_CHANGE),
     resetAgentSkill: async () => ok(MOCK_SKILL_CHANGE),
     refreshAgentSkill: async () => ok(null),
+    legacyMigrationNotice: async () => ok(null),
     revealAgentSkill: async () => ok(null),
     ejectPreview: async (args) =>
       ok({
         ...MOCK_EJECT_PLAN,
         all: args.clients === null,
         skills: args.keepAgentSkill
-          ? MOCK_EJECT_PLAN.skills.map((skill) => (skill.skillId === "loadout" ? { ...skill, action: "copy" } : skill))
+          ? MOCK_EJECT_PLAN.skills.map((skill) => (skill.skillId === "surjection" ? { ...skill, action: "copy" } : skill))
           : MOCK_EJECT_PLAN.skills,
       }),
     // Runs what the preview (default or override) plans, and remembers the run for the status.

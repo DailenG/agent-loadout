@@ -18,9 +18,9 @@
 // fail when their buttons are off screen.
 //
 // Clips need ffmpeg (libx264 and libwebp_anim encoders): on PATH, in
-// LOADOUT_FFMPEG, or in a common install location. Without it, clips are
+// SURJECTION_FFMPEG, or in a common install location. Without it, clips are
 // skipped with a message and the screenshots are still captured. Set
-// LOADOUT_BROWSER to a browser executable to skip the browser lookup. Render
+// SURJECTION_BROWSER to a browser executable to skip the browser lookup. Render
 // on Windows so the app's system font (Segoe UI) matches the real app.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -239,8 +239,10 @@ async function captureShot(browser, baseUrl, shot, theme, binary) {
 
 function findFfmpeg() {
   const candidates = [];
-  if (process.env.LOADOUT_FFMPEG) {
-    candidates.push(process.env.LOADOUT_FFMPEG);
+  // LOADOUT_FFMPEG: the name before the rename to Surjection.
+  const configured = process.env.SURJECTION_FFMPEG || process.env.LOADOUT_FFMPEG;
+  if (configured) {
+    candidates.push(configured);
   }
   const exe = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
   for (const dir of (process.env.PATH ?? "").split(process.platform === "win32" ? ";" : ":")) {
@@ -273,7 +275,7 @@ function ffmpeg(binary, args) {
 async function recordClip(browser, baseUrl, clip, binary) {
   const viewport = clip.viewport ?? VIEWPORT;
   const page = await openApp(browser, baseUrl, { theme: clip.theme ?? "light", query: clip.query ?? "", viewport, scale: 1, still: false });
-  const work = mkdtempSync(join(tmpdir(), "loadout-docs-clip-"));
+  const work = mkdtempSync(join(tmpdir(), "surjection-docs-clip-"));
   try {
     await runSteps(page, clip.setup ?? [], { clip: false });
     await page.moveTo(clip.pointer?.x ?? viewport.width * 0.6, clip.pointer?.y ?? viewport.height * 0.55);
@@ -572,7 +574,7 @@ async function capture(args) {
     console.warn(
       "ffmpeg not found: skipping the clips, and the screenshots use the browser's larger WebP encoder.\n" +
         "  Install it (Windows: winget install Gyan.FFmpeg; macOS: brew install ffmpeg; Linux: your package manager),\n" +
-        "  or set LOADOUT_FFMPEG to an ffmpeg executable with the libx264, libwebp and libwebp_anim encoders, then run this again.",
+        "  or set SURJECTION_FFMPEG to an ffmpeg executable with the libx264, libwebp and libwebp_anim encoders, then run this again.",
     );
   }
   const buildHash = binary ? buildFingerprint() : null;

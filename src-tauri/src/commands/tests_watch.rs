@@ -6,9 +6,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::skills::link;
-use agent_loadout_testkit::TempHome;
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::skills::link;
+use surjection_testkit::TempHome;
 
 use super::tests::{Fx, unbound_project};
 use super::watch::{DEBOUNCE, DriftWatch, TargetsChanged, WatchSet};
@@ -81,7 +81,7 @@ fn the_set_covers_every_target_kind() {
     let set = WatchSet::derive(&fx.core);
     assert!(set.files.contains(&fx.claude()), "{set:?}");
     assert!(set.files.contains(&root.join(".mcp.json")), "{set:?}");
-    assert!(set.folders.contains(&root.join(".loadout")), "{set:?}");
+    assert!(set.folders.contains(&root.join(".surjection")), "{set:?}");
     let skills = link::skills_dir(&fx.core.env, "claude-code", TargetScope::User, None).unwrap();
     assert!(set.folders.contains(&skills), "{set:?}");
     let project_skills = link::skills_dir(
@@ -121,7 +121,7 @@ fn a_project_file_edit_is_an_event() {
     write(&root.join(".mcp.json"), "{\"mcpServers\": {}}\n");
     run.expect_one("an edit of <P>/.mcp.json");
     write(
-        &root.join(".loadout/project.toml"),
+        &root.join(".surjection/project.toml"),
         "schema = 1\nid = \"app-a1b2\"\nname = \"app\"\n",
     );
     run.expect_one("an edit of the manifest");

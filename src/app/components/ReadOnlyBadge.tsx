@@ -1,6 +1,6 @@
 // The "Read only" indicator (M38, #4): a lock and a label, with a tooltip
 // that says in plain words why this account cannot write the file or folder
-// and names its placeholder path. Loadout shows read-only contexts and never
+// and names its placeholder path. Surjection shows read-only contexts and never
 // writes them; the controls that would write are disabled with the same text
 // (`readOnlyTooltip`), never hidden.
 //
@@ -26,7 +26,7 @@ export function readOnlyReason(kind: ReadOnlyKind): string {
   return t(KIND_KEYS[kind]);
 }
 
-/** The whole explanation: the path (when given), the reason, and that Loadout leaves it as it is. */
+/** The whole explanation: the path (when given), the reason, and that Surjection leaves it as it is. */
 export function readOnlyTooltip(readOnly: ReadOnly, path?: string | null): string {
   const reason = readOnlyReason(readOnly.kind);
   return path ? t("readOnly.tooltipPath", { path: displayPath(path), reason }) : t("readOnly.tooltip", { reason });

@@ -1,4 +1,4 @@
-// Loadout site: patch cables, install tabs, copy buttons and the OS-aware
+// Surjection site: patch cables, install tabs, copy buttons and the OS-aware
 // download button. Everything here is an enhancement: without JS the lists
 // read correctly, every install panel is shown, and downloads link to the
 // latest GitHub release page.
@@ -6,7 +6,7 @@
 
 document.documentElement.classList.add("js");
 
-const REPO = document.documentElement.dataset.repo || "DailenG/agent-loadout";
+const REPO = document.documentElement.dataset.repo || "DailenG/surjection";
 const RELEASES = `https://github.com/${REPO}/releases/latest`;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -184,14 +184,16 @@ function detectOS() {
 }
 
 // Release assets carry the version in their names, so "latest" is resolved
-// through the GitHub API. Any failure keeps the release-page links.
+// through the GitHub API. Any failure keeps the release-page links. The
+// second name in each pattern is the 1.0.x (Loadout) one, which is still the
+// latest release until the first Surjection release is published.
 const ASSETS = {
-  windows: /^Loadout_.+_x64-setup\.exe$/,
-  appimage: /^agent-loadout_.+_amd64\.AppImage$/,
-  deb: /^agent-loadout_.+_amd64\.deb$/,
-  rpm: /^agent-loadout-.+\.x86_64\.rpm$/,
+  windows: /^(?:Surjection|Loadout)_.+_x64-setup\.exe$/,
+  appimage: /^(?:surjection|agent-loadout)_.+_amd64\.AppImage$/,
+  deb: /^(?:surjection|agent-loadout)_.+_amd64\.deb$/,
+  rpm: /^(?:surjection|agent-loadout)-.+\.x86_64\.rpm$/,
 };
-const CACHE_KEY = "loadout-latest-release";
+const CACHE_KEY = "surjection-latest-release";
 const CACHE_MS = 60 * 60 * 1000;
 
 async function latestRelease() {
@@ -264,7 +266,7 @@ if (heroButton) {
   } else if (os === "macos") {
     heroButton.textContent = "Install on macOS";
     heroButton.href = "#install";
-    setMeta("No macOS app yet: the loadout CLI installs with cargo. ", link("How to install", "#install"));
+    setMeta("No macOS app yet: the surject CLI installs with cargo. ", link("How to install", "#install"));
     heroButton.addEventListener("click", () => { const t = tabFor("macos"); if (t) selectTab(t, false); });
   }
 }

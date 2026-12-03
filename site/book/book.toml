@@ -10,8 +10,8 @@
 # from site/data/site.json; the repository URL below must match its "repo".
 
 [book]
-title = "Loadout documentation"
-description = "How to install and use Loadout, one store for the MCP servers, skills and secret references of your AI coding clients."
+title = "Surjection documentation"
+description = "How to install and use Surjection, one store for the MCP servers, skills and secret references of your AI coding clients, written onto every client."
 language = "en"
 src = "../../docs"
 
@@ -22,7 +22,7 @@ create-missing = false
 
 # Rewrites links that leave the website to GitHub, turns clips into videos and
 # drops GitHub-only notes. See the header of site/tools/docs-preprocess.mjs.
-[preprocessor.loadout]
+[preprocessor.surjection]
 command = "node ../tools/docs-preprocess.mjs"
 after = ["index", "links"]
 
@@ -31,13 +31,13 @@ default-theme = "light"
 preferred-dark-theme = "navy"
 smart-punctuation = false
 no-section-label = true
-git-repository-url = "https://github.com/DailenG/agent-loadout"
+git-repository-url = "https://github.com/DailenG/surjection"
 # mdBook fills {path} with the src folder included (../../docs/<page>); the
 # browser resolves the dot segments to edit/main/docs/<page>.
-edit-url-template = "https://github.com/DailenG/agent-loadout/edit/main/site/book/{path}"
-site-url = "/agent-loadout/docs/"
-additional-css = ["theme/loadout.css"]
-additional-js = ["theme/loadout.js"]
+edit-url-template = "https://github.com/DailenG/surjection/edit/main/site/book/{path}"
+site-url = "/docs/"
+additional-css = ["theme/surjection.css"]
+additional-js = ["theme/surjection.js"]
 
 # Off: mdBook rewrites img src on the print page but not srcset, poster or
 # <source src>, so screenshots and clips would break there.

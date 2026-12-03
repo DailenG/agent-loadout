@@ -5,11 +5,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use agent_loadout_core::Os;
-use agent_loadout_core::paths::loadout_home;
-use agent_loadout_core::secrets::delivery::DeliveryEnv;
-use agent_loadout_core::store::{LogFilter, Operation, Store};
-use agent_loadout_testkit::{MemKeyring, TempHome};
+use surjection_core::Os;
+use surjection_core::paths::surjection_home;
+use surjection_core::secrets::delivery::DeliveryEnv;
+use surjection_core::store::{LogFilter, Operation, Store};
+use surjection_testkit::{MemKeyring, TempHome};
 
 use super::apply::FileRef;
 use super::effective::LayerKind;
@@ -58,22 +58,22 @@ impl Fx {
         let mut builder = th.env_builder(host_os()).hostname(host);
         if let Some(git) = git {
             let git = Self::link_git(&th, git);
-            builder = agent_loadout_testkit::git_env::with_git_vars(&th, &git, builder);
+            builder = surjection_testkit::git_env::with_git_vars(&th, &git, builder);
         }
         let env = builder.build();
         let fs = th.fs();
-        let home = loadout_home(&env, &fs, Some(&th.root().join("lh"))).unwrap();
+        let home = surjection_home(&env, &fs, Some(&th.root().join("lh"))).unwrap();
         let keyring = Arc::new(MemKeyring::new());
         let launcher = th
             .bin()
-            .join(format!("loadout{}", std::env::consts::EXE_SUFFIX));
+            .join(format!("surject{}", std::env::consts::EXE_SUFFIX));
         let delivery = DeliveryEnv::new(Some(launcher), keyring.clone());
         let core = Core {
             env,
             fs: Box::new(fs),
             home,
             delivery,
-            plan_cache: agent_loadout_core::apply::cache::PlanCache::new(),
+            plan_cache: surjection_core::apply::cache::PlanCache::new(),
         };
         Self { th, core, keyring }
     }
@@ -274,10 +274,10 @@ fn a_missing_secret_blocks_the_pill_with_its_reason() {
 fn preview_renders_each_client_and_masks_inline_values() {
     const VALUE: &str = "fake-inline-value-0001";
     let fx = Fx::new();
-    fx.keyring.insert("loadout", "FAKE_TOKEN", VALUE);
+    fx.keyring.insert("surjection", "FAKE_TOKEN", VALUE);
     fx.stage(&[(
         "secrets.toml",
-        "schema = 1\n\n[secrets.FAKE_TOKEN]\nref = \"keyring://loadout/FAKE_TOKEN\"\n",
+        "schema = 1\n\n[secrets.FAKE_TOKEN]\nref = \"keyring://surjection/FAKE_TOKEN\"\n",
     )]);
     let mut draft = draft("inline", &["claude-code", "codex"]);
     draft.env.push(KeyValue {
@@ -364,10 +364,10 @@ fn paste_anything_detects_the_client_shape() {
     assert!(!serde_json::to_string(&argument).unwrap().contains(literal));
 
     let err = servers::convert(&fx.core, "{ not: [config").unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::ParseError);
+    assert_eq!(err.code, surjection_core::ErrorCode::ParseError);
     // Plain text reads as a YAML scalar: parsed, but no entry in it.
     let err = servers::convert(&fx.core, "this is not config").unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::UnexpectedShape);
+    assert_eq!(err.code, surjection_core::ErrorCode::UnexpectedShape);
 }
 
 #[test]
@@ -393,7 +393,7 @@ fn edits_keep_comments_and_the_toml_tab_checks_the_id() {
         servers::toml_to_draft("fake", "not = [toml")
             .unwrap_err()
             .code,
-        agent_loadout_core::ErrorCode::ParseError
+        surjection_core::ErrorCode::ParseError
     );
 
     let mut edited = servers::get(&fx.core, "fake").unwrap().draft.unwrap();
@@ -409,9 +409,9 @@ fn edits_keep_comments_and_the_toml_tab_checks_the_id() {
         &toml.replace("id = \"fake\"", "id = \"other\""),
     )
     .unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::IdMismatch);
+    assert_eq!(err.code, surjection_core::ErrorCode::IdMismatch);
     let err = servers::save_toml(&fx.core, "fake", "not = [toml").unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::ParseError);
+    assert_eq!(err.code, surjection_core::ErrorCode::ParseError);
 
     // A hand-broken file (the store refuses to commit one, so it is edited
     // in the working tree): the TOML tab still gets its text and fixes it.
@@ -519,7 +519,7 @@ fn tools_list_user_files_from_the_adapter_table() {
     assert_eq!(folder, fx.th.home());
     assert_eq!(
         tools::folder_of(&fx.core, "nope").unwrap_err().code(),
-        agent_loadout_core::ErrorCode::UnknownClient
+        surjection_core::ErrorCode::UnknownClient
     );
 }
 
@@ -534,7 +534,7 @@ fn tools_report_a_private_project_target_from_the_adapter_table() {
         .filter(|tool| tool.private_project_target)
         .map(|tool| tool.id.as_str())
         .collect();
-    let expected: Vec<&str> = agent_loadout_core::adapters::ADAPTERS
+    let expected: Vec<&str> = surjection_core::adapters::ADAPTERS
         .iter()
         .filter(|spec| {
             spec.mcp
@@ -602,7 +602,7 @@ fn tool_homepages_come_from_the_fixed_table() {
     for refused in ["nope", "claude-code", "https://example.com", ""] {
         assert_eq!(
             tools::homepage_of(refused).unwrap_err().code(),
-            agent_loadout_core::ErrorCode::UnknownClient
+            surjection_core::ErrorCode::UnknownClient
         );
     }
 }
@@ -638,7 +638,7 @@ fn help_pages_come_from_the_fixed_table() {
     for refused in ["nope", "https://example.com", ""] {
         assert_eq!(
             tools::help_page(refused).unwrap_err().code(),
-            agent_loadout_core::ErrorCode::InvalidValue
+            surjection_core::ErrorCode::InvalidValue
         );
     }
 }
@@ -732,7 +732,7 @@ fn preview_of_a_stored_server_keeps_its_other_fields() {
 
 fn project(fx: &Fx, name: &str, id: &str) -> PathBuf {
     let root = fx.th.projects().join(name);
-    let manifest = root.join(".loadout");
+    let manifest = root.join(".surjection");
     std::fs::create_dir_all(&manifest).unwrap();
     std::fs::write(
         manifest.join("project.toml"),
@@ -741,12 +741,12 @@ fn project(fx: &Fx, name: &str, id: &str) -> PathBuf {
         ),
     )
     .unwrap();
-    let project = agent_loadout_core::layering::Project::load(fx.core.fs.as_ref(), &root)
+    let project = surjection_core::layering::Project::load(fx.core.fs.as_ref(), &root)
         .unwrap()
         .unwrap();
     let state = fx.core.home.state_dir();
     let mut trust =
-        agent_loadout_core::layering::TrustStore::load(fx.core.fs.as_ref(), &state).unwrap();
+        surjection_core::layering::TrustStore::load(fx.core.fs.as_ref(), &state).unwrap();
     trust.trust(&project);
     trust.save(fx.core.fs.as_ref(), &state).unwrap();
     root
@@ -761,7 +761,7 @@ fn apply_selected_writes_only_the_selected_files() {
     let alpha = project(&fx, "alpha", "alpha-a1b2");
     let beta = project(&fx, "beta", "beta-c3d4");
     let machine =
-        agent_loadout_core::store::Machine::load(fx.core.fs.as_ref(), &fx.core.home.state_dir())
+        surjection_core::store::Machine::load(fx.core.fs.as_ref(), &fx.core.home.state_dir())
             .unwrap()
             .unwrap()
             .id;
@@ -819,7 +819,7 @@ fn apply_selected_writes_only_the_selected_files() {
     assert_eq!(pending.files.len(), 2, "{:#?}", pending.files);
 }
 
-/// Diffs cross IPC: secrets of entries Loadout does not own are masked in
+/// Diffs cross IPC: secrets of entries Surjection does not own are masked in
 /// the context lines too.
 #[test]
 fn drawer_diffs_mask_secrets_of_other_entries() {
@@ -881,7 +881,7 @@ impl Fx {
     }
 
     pub(super) fn store_file(&self, relative: &str) -> String {
-        use agent_loadout_core::store::StoreRead;
+        use surjection_core::store::StoreRead;
         self.core
             .open_store()
             .unwrap()
@@ -913,8 +913,8 @@ const APP_MANIFEST: &str = "schema = 1\nid = \"app-a1b2\"\nname = \"app\"\n\n[de
 /// A folder with a shared manifest that this machine does not know yet.
 pub(super) fn unbound_project(fx: &Fx) -> PathBuf {
     let root = fx.th.projects().join("app");
-    std::fs::create_dir_all(root.join(".loadout")).unwrap();
-    std::fs::write(root.join(".loadout/project.toml"), APP_MANIFEST).unwrap();
+    std::fs::create_dir_all(root.join(".surjection")).unwrap();
+    std::fs::write(root.join(".surjection/project.toml"), APP_MANIFEST).unwrap();
     root
 }
 
@@ -941,8 +941,8 @@ fn init_is_private_by_default_trusted_and_one_commit() {
     let before = fx.commits();
     let done = projects::init(&fx.core, &root, false, None).unwrap();
     assert_eq!(fx.commits(), before + 1, "init is one commit");
-    assert!(root.join(".loadout/project.local.toml").exists());
-    assert!(!root.join(".loadout/project.toml").exists());
+    assert!(root.join(".surjection/project.local.toml").exists());
+    assert!(!root.join(".surjection/project.toml").exists());
     assert_eq!(done.trust, ProjectTrust::Trusted);
     assert!(done.id.starts_with("fresh-"), "{}", done.id);
     assert!(fx.summaries()[0].starts_with("project: init fresh-"));
@@ -956,7 +956,7 @@ fn init_is_private_by_default_trusted_and_one_commit() {
 
     // A second init of the same folder is refused, without the path.
     let err = projects::init(&fx.core, &root, true, None).unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::AlreadyExists);
+    assert_eq!(err.code, surjection_core::ErrorCode::AlreadyExists);
     fx.assert_no_root(&err.message);
 }
 
@@ -969,7 +969,7 @@ fn picked_folders_are_validated() {
             .unwrap_err()
             .code
     };
-    use agent_loadout_core::ErrorCode;
+    use surjection_core::ErrorCode;
     assert_eq!(code(&home), ErrorCode::InvalidPath, "the home folder");
     assert_eq!(code(Path::new("relative/app")), ErrorCode::InvalidPath);
     assert_eq!(
@@ -1012,7 +1012,7 @@ fn add_then_trust_review_shows_the_manifest_and_its_diff() {
     let review = projects::review(&fx.core, "app-a1b2").unwrap();
     assert_eq!(review.files.len(), 1);
     assert_eq!(review.files[0].change, ManifestChangeKind::New);
-    assert_eq!(review.files[0].path, "<P>/.loadout/project.toml");
+    assert_eq!(review.files[0].path, "<P>/.surjection/project.toml");
     assert!(
         review.files[0]
             .content
@@ -1024,9 +1024,9 @@ fn add_then_trust_review_shows_the_manifest_and_its_diff() {
     // The manifest changes after the review: the reviewed hash no longer
     // trusts it.
     let changed = APP_MANIFEST.replace("docs-mcp", "docs-mcp-v2");
-    std::fs::write(root.join(".loadout/project.toml"), &changed).unwrap();
+    std::fs::write(root.join(".surjection/project.toml"), &changed).unwrap();
     let err = projects::trust(&fx.core, "app-a1b2", &review.hash).unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::TrustRequired);
+    assert_eq!(err.code, surjection_core::ErrorCode::TrustRequired);
     assert!(!root.join(".mcp.json").exists());
 
     let review = projects::review(&fx.core, "app-a1b2").unwrap();
@@ -1042,7 +1042,7 @@ fn add_then_trust_review_shows_the_manifest_and_its_diff() {
 
     // A pull changes the manifest: the review shows a diff, under `<P>`.
     std::fs::write(
-        root.join(".loadout/project.toml"),
+        root.join(".surjection/project.toml"),
         changed.replace("docs-mcp-v2", "docs-mcp-v3"),
     )
     .unwrap();
@@ -1053,7 +1053,7 @@ fn add_then_trust_review_shows_the_manifest_and_its_diff() {
     let diff = review.files[0].diff.as_deref().unwrap();
     assert!(diff.contains("-command = \"docs-mcp-v2\""), "{diff}");
     assert!(diff.contains("+command = \"docs-mcp-v3\""), "{diff}");
-    assert!(diff.contains("<P>/.loadout/project.toml") || diff.contains("<P>\\.loadout"));
+    assert!(diff.contains("<P>/.surjection/project.toml") || diff.contains("<P>\\.surjection"));
     fx.assert_no_root(&serde_json::to_string(&review).unwrap());
 
     // Remove from list: one commit, the owned project entries go.
@@ -1078,9 +1078,9 @@ fn trust_status_ignores_another_untrusted_project() {
     )]);
     let root = unbound_project(&fx);
     let other = fx.th.projects().join("other");
-    std::fs::create_dir_all(other.join(".loadout")).unwrap();
+    std::fs::create_dir_all(other.join(".surjection")).unwrap();
     std::fs::write(
-        other.join(".loadout/project.toml"),
+        other.join(".surjection/project.toml"),
         "schema = 1\nid = \"other-c3d4\"\nname = \"other\"\n\n[defaults]\n\
          clients = [\"claude-code\"]\n\n[servers.notes]\ntransport = \"stdio\"\n\
          command = \"notes-mcp\"\n",
@@ -1098,7 +1098,7 @@ fn trust_status_ignores_another_untrusted_project() {
         run.files.iter().all(|file| file
             .error
             .as_ref()
-            .is_none_or(|error| error.code != agent_loadout_core::ErrorCode::TrustRequired)),
+            .is_none_or(|error| error.code != surjection_core::ErrorCode::TrustRequired)),
         "{run:?}"
     );
     assert_eq!(run.status, ApplyStatusKind::Done);
@@ -1159,7 +1159,7 @@ fn matrix_cells_show_provenance() {
 
     // A changed manifest warns on the project's entries.
     let text = format!("{APP_MANIFEST}# pulled\n");
-    std::fs::write(root.join(".loadout/project.toml"), text).unwrap();
+    std::fs::write(root.join(".surjection/project.toml"), text).unwrap();
     let matrix = effective::matrix(&fx.core, "app-a1b2").unwrap();
     let docs = matrix
         .rows
@@ -1173,7 +1173,7 @@ fn matrix_cells_show_provenance() {
     assert!(
         docs.warnings
             .iter()
-            .any(|w| w.code == agent_loadout_core::ErrorCode::TrustRequired),
+            .any(|w| w.code == surjection_core::ErrorCode::TrustRequired),
         "{docs:#?}"
     );
     fx.assert_no_root(&serde_json::to_string(&matrix).unwrap());
@@ -1243,7 +1243,7 @@ fn resolver_overwrites_a_drifted_entry() {
     assert!(skipped.commit.is_none());
     // An action the state does not allow is refused.
     let err = act(&fx.core, &user_entry("fake"), ResolveAction::Recreate).unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::InvalidValue);
+    assert_eq!(err.code, surjection_core::ErrorCode::InvalidValue);
 
     // The file changes after the resolver showed it: refused, nothing done.
     let shown = detail.fingerprint.clone();
@@ -1258,7 +1258,7 @@ fn resolver_overwrites_a_drifted_entry() {
         &shown,
     )
     .unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::EntryChanged);
+    assert_eq!(err.code, surjection_core::ErrorCode::EntryChanged);
     assert_eq!(fx.commits(), before, "nothing committed");
     assert!(
         !fx.store_file("servers/fake.toml")
@@ -1266,22 +1266,22 @@ fn resolver_overwrites_a_drifted_entry() {
     );
     // The core checks again inside the transaction.
     let store = fx.store();
-    let err = agent_loadout_core::apply::resolve::resolve(
+    let err = surjection_core::apply::resolve::resolve(
         &store,
         &fx.core.apply_env(),
-        agent_loadout_core::apply::TargetFilter {
-            scope: agent_loadout_core::model::applied::Scope::User,
+        surjection_core::apply::TargetFilter {
+            scope: surjection_core::model::applied::Scope::User,
             project: None,
             file: fx.claude(),
         },
         "claude-code",
         "fake",
-        agent_loadout_core::apply::EntryState::Drifted,
-        agent_loadout_core::apply::OnConflict::Import,
+        surjection_core::apply::EntryState::Drifted,
+        surjection_core::apply::OnConflict::Import,
         &shown,
     )
     .unwrap_err();
-    assert_eq!(err.code(), agent_loadout_core::ErrorCode::EntryChanged);
+    assert_eq!(err.code(), surjection_core::ErrorCode::EntryChanged);
     drop(store);
     assert_eq!(fx.commits(), before);
 
@@ -1366,7 +1366,7 @@ fn resolver_releases_ownership_on_this_machine_only() {
     let server = a.store_file("servers/fake.toml");
     assert!(server.contains("\"claude-code\""), "{server}");
     let machine =
-        agent_loadout_core::store::Machine::load(a.core.fs.as_ref(), &a.core.home.state_dir())
+        surjection_core::store::Machine::load(a.core.fs.as_ref(), &a.core.home.state_dir())
             .unwrap()
             .unwrap()
             .id;
@@ -1595,47 +1595,47 @@ fn a_link_to_home_is_the_home_folder() {
     let err = projects::inspect(&fx.core, &link, "t".to_owned()).unwrap_err();
     assert_eq!(
         err.code,
-        agent_loadout_core::ErrorCode::InvalidPath,
+        surjection_core::ErrorCode::InvalidPath,
         "{}",
         err.message
     );
     let err = projects::init(&fx.core, &link, false, None).unwrap_err();
-    assert_eq!(err.code, agent_loadout_core::ErrorCode::InvalidPath);
-    assert!(!fx.th.home().join(".loadout").exists());
+    assert_eq!(err.code, surjection_core::ErrorCode::InvalidPath);
+    assert!(!fx.th.home().join(".surjection").exists());
     // Known through the link (an overlay written elsewhere): unusable.
-    std::fs::create_dir_all(fx.th.home().join(".loadout")).unwrap();
+    std::fs::create_dir_all(fx.th.home().join(".surjection")).unwrap();
     std::fs::write(
-        fx.th.home().join(".loadout/project.local.toml"),
+        fx.th.home().join(".surjection/project.local.toml"),
         "schema = 1\nid = \"linked-a1b2\"\n",
     )
     .unwrap();
-    let overlay = agent_loadout_core::model::machine::MachineOverlay {
+    let overlay = surjection_core::model::machine::MachineOverlay {
         projects: Some(
             [(
                 "linked-a1b2".to_owned(),
-                agent_loadout_core::model::machine::MachineProject {
+                surjection_core::model::machine::MachineProject {
                     path: link.to_string_lossy().into_owned(),
                     extra: Default::default(),
                 },
             )]
             .into(),
         ),
-        ..agent_loadout_core::model::machine::MachineOverlay::new(
+        ..surjection_core::model::machine::MachineOverlay::new(
             "01J0000000000000000000000A",
             "test-desk",
             host_os(),
         )
     };
-    let known = agent_loadout_core::layering::known_projects(
+    let known = surjection_core::layering::known_projects(
         fx.core.fs.as_ref(),
         &fx.core.env,
         Some(&overlay),
-        &agent_loadout_core::layering::TrustStore::default(),
+        &surjection_core::layering::TrustStore::default(),
     );
     assert!(
         matches!(
             known[0].status,
-            agent_loadout_core::layering::ProjectStatus::Failed(_)
+            surjection_core::layering::ProjectStatus::Failed(_)
         ),
         "{:?}",
         known[0].status

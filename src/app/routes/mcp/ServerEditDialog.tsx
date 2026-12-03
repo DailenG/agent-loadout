@@ -92,7 +92,7 @@ function emptyDraft(): ServerDraft {
     cwd: null,
     env: [],
     headers: [],
-    // No client until the user picks one, as `loadout server add` without
+    // No client until the user picks one, as `surject server add` without
     // `--client`: a new server never reaches a client file by default.
     clients: { allDetected: false, clients: [] },
     delivery: null,

@@ -26,72 +26,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent-loadout-app"
-version = "1.0.1"
-dependencies = [
- "agent-loadout-core",
- "agent-loadout-testkit",
- "notify",
- "serde",
- "serde_json",
- "specta",
- "specta-typescript",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-updater",
- "tauri-specta",
- "url",
-]
-
-[[package]]
-name = "agent-loadout-core"
-version = "1.0.1"
-dependencies = [
- "dirs 6.0.0",
- "flate2",
- "getrandom 0.4.3",
- "git2",
- "hmac",
- "json5",
- "jsonc-parser",
- "junction",
- "keyring",
- "process-wrap",
- "regex",
- "rustix",
- "saphyr-parser",
- "schemars 1.2.3",
- "secret-service",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "similar",
- "specta",
- "tar",
- "toml 1.2.2+spec-1.1.0",
- "toml_edit 0.25.20+spec-1.1.0",
- "ureq",
- "url",
- "windows-permissions",
- "zip",
-]
-
-[[package]]
-name = "agent-loadout-testkit"
-version = "1.0.1"
-dependencies = [
- "agent-loadout-core",
- "flate2",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tar",
- "tempfile",
- "zip",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4309,6 +4243,72 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "surjection-app"
+version = "1.1.0"
+dependencies = [
+ "notify",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "surjection-core",
+ "surjection-testkit",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
+ "tauri-specta",
+ "url",
+]
+
+[[package]]
+name = "surjection-core"
+version = "1.1.0"
+dependencies = [
+ "dirs 6.0.0",
+ "flate2",
+ "getrandom 0.4.3",
+ "git2",
+ "hmac",
+ "json5",
+ "jsonc-parser",
+ "junction",
+ "keyring",
+ "process-wrap",
+ "regex",
+ "rustix",
+ "saphyr-parser",
+ "schemars 1.2.3",
+ "secret-service",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "similar",
+ "specta",
+ "tar",
+ "toml 1.2.2+spec-1.1.0",
+ "toml_edit 0.25.20+spec-1.1.0",
+ "ureq",
+ "url",
+ "windows-permissions",
+ "zip",
+]
+
+[[package]]
+name = "surjection-testkit"
+version = "1.1.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "surjection-core",
+ "tar",
+ "tempfile",
+ "zip",
+]
 
 [[package]]
 name = "swift-rs"

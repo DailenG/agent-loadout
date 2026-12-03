@@ -3,9 +3,9 @@
 //! drafts. Paths in findings are relative to the scanned root; excerpts
 //! have secret-shaped tokens masked by the core.
 
-use agent_loadout_core::scan::{Finding, ScanReport, Severity, Verdict};
 use serde::Serialize;
 use specta::Type;
+use surjection_core::scan::{Finding, ScanReport, Severity, Verdict};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -48,7 +48,7 @@ impl From<Verdict> for ScanVerdict {
 /// One thing a rule matched.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct ScanFinding {
-    /// `builtin` for Loadout's own scanner.
+    /// `builtin` for Surjection's own scanner.
     pub scanner: String,
     pub rule: String,
     pub severity: ScanSeverity,

@@ -5,7 +5,7 @@ transport = "sse"
 url = "https://beta.example.com/sse"
 
 [enable]
-# "future-client" comes from a newer Loadout; it must survive a rewrite.
+# "future-client" comes from a newer Surjection; it must survive a rewrite.
 clients = ["claude-code", "future-client"]
 
 [client.future-client]

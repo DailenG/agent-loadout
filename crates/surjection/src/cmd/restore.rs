@@ -1,0 +1,320 @@
+//! `surject restore <REV|TAG> [--path ENTITY]... [--apply]`, `surjection
+//! restore --files <APPLY-ID> [--file PATH]` and `surject restore --from
+//! <DIR|ZIP|BARE-REPO> [--machine ID|LABEL] [--apply]` (SPEC 9.5, 9.6, 14).
+//!
+//! A store restore is a new commit (tagged `auto/pre-restore/<ts>`);
+//! client files change only with `--apply`, or at the next `surjection
+//! apply`. A shared project manifest is written back to its project folder
+//! only with `--yes` (exit code 4 without it). `--files` writes the client
+//! file bytes an apply run backed up. `--from` bootstraps a new machine
+//! from a folder remote (listing its machines to pick from), a machine
+//! folder, a bare repository, a mirror or a zip; on a machine that has the
+//! store already, a repository merges and an export restores.
+
+use std::path::{Path, PathBuf};
+
+use clap::Args;
+use serde_json::{Value, json};
+use surjection_core::remote::folder::{self, SourceChoice};
+use surjection_core::remote::restore::{FromOutcome, restore_from};
+use surjection_core::store::merge::MergeOutcome;
+use surjection_core::store::restore::{
+    self, FileOutcome, FileRestore, RestoreReport, RestoreRequest,
+};
+use surjection_core::{CoreError, ErrorCode, brand};
+
+use super::remote::{machine_json, print_machines};
+use super::{
+    Context, EXIT_UNRESOLVED, JSON_SCHEMA, apply_exit_code, client_name, error_json, path_json,
+    print_json, print_report, report_json, require_store,
+};
+
+#[derive(Debug, Args)]
+pub struct RestoreArgs {
+    /// Commit (full or abbreviated id) or tag to restore.
+    #[arg(value_name = "REV|TAG", required_unless_present_any = ["files", "from"])]
+    rev: Option<String>,
+    /// Restore only this entity (repeatable): server/<id>, secrets,
+    /// clients, settings, sources, project/<id>, skill/<id>, machine/<id>.
+    #[arg(long = "path", value_name = "ENTITY", conflicts_with_all = ["files", "from"])]
+    paths: Vec<String>,
+    /// Apply the restored state.
+    #[arg(long, conflicts_with = "files")]
+    apply: bool,
+    /// Restore client files from the backups of this apply run instead.
+    #[arg(long, value_name = "APPLY-ID", conflicts_with_all = ["rev", "from"])]
+    files: Option<String>,
+    /// With --files: only this client file.
+    #[arg(long, value_name = "PATH", requires = "files")]
+    file: Option<PathBuf>,
+    /// Restore from a folder remote, machine folder, bare repository,
+    /// mirror or zip.
+    #[arg(long, value_name = "DIR|ZIP|BARE-REPO", conflicts_with = "rev")]
+    from: Option<PathBuf>,
+    /// With --from: the machine to restore from, by id or label.
+    #[arg(long, value_name = "ID|LABEL", requires = "from")]
+    machine: Option<String>,
+}
+
+pub fn run(ctx: &Context, args: &RestoreArgs) -> Result<u8, CoreError> {
+    if let Some(apply_id) = &args.files {
+        return files(ctx, apply_id, args.file.as_deref());
+    }
+    if let Some(path) = &args.from {
+        return from(ctx, path, args.machine.as_deref(), args.apply);
+    }
+    let store = require_store(ctx, "nothing to restore")?;
+    if let Some(root) = &ctx.home.sync_root {
+        eprintln!(
+            "warning[sync_root_detected]: {}",
+            super::sync_root_warning(root)
+        );
+    }
+    let rev = args
+        .rev
+        .as_deref()
+        .expect("clap requires REV without --files or --from");
+    let request = RestoreRequest {
+        target: store.resolve(rev)?,
+        entities: args.paths.clone(),
+        confirmed: ctx.yes,
+        apply: args.apply,
+    };
+    let report = restore::restore(&store, &ctx.apply_env(), &request)?;
+    print(ctx, &report);
+    Ok(report.apply.as_ref().map_or(0, apply_exit_code))
+}
+
+/// `restore --from`.
+fn from(ctx: &Context, path: &Path, machine: Option<&str>, apply: bool) -> Result<u8, CoreError> {
+    let path = std::path::absolute(path).map_err(|err| {
+        CoreError::new(ErrorCode::InvalidPath, format!("invalid --from: {err}")).with_path(path)
+    })?;
+    let fs = ctx.fs();
+    let (source, entry) = match folder::open_source(fs, &path, machine)? {
+        SourceChoice::One { source, machine } => (source, machine),
+        SourceChoice::Choose(entries) => {
+            let message = format!(
+                "the folder holds {} machines; pick one with --machine <ID|LABEL>",
+                entries.len()
+            );
+            if ctx.json {
+                print_json(&json!({
+                    "schema": JSON_SCHEMA,
+                    "machines": entries.iter().map(machine_json).collect::<Vec<_>>(),
+                    "error": error_json(&CoreError::new(ErrorCode::InvalidValue, &message)),
+                }));
+            } else {
+                print_machines(&entries);
+                eprintln!("error[invalid_value]: {message}");
+            }
+            return Ok(1);
+        }
+    };
+    let label = entry.as_ref().map_or_else(
+        || path.display().to_string(),
+        |e| format!("{} ({})", e.manifest.label, e.machine_id),
+    );
+    let report = restore_from(
+        &ctx.apply_env(),
+        &client_name(),
+        &source,
+        entry.as_deref(),
+        &label,
+        apply,
+    )?;
+    for artifact in &report.artifacts {
+        eprintln!(
+            "info[sync_artifact_ignored]: {} ({}); not restored",
+            artifact.path.display(),
+            artifact.tool
+        );
+    }
+    match &report.outcome {
+        FromOutcome::Created {
+            store_id,
+            head,
+            apply,
+        } => {
+            if ctx.json {
+                print_json(&json!({
+                    "schema": JSON_SCHEMA,
+                    "created": true,
+                    "from": label,
+                    "store_id": store_id,
+                    "head": head.as_str(),
+                    "apply": apply.as_ref().map(|(r, c)| report_json(r, c.as_ref())),
+                }));
+            } else {
+                println!("Restored the store from {label} at {}.", head.short());
+                match apply {
+                    Some((report, commit)) => print_report(report, commit.as_ref()),
+                    None => println!(
+                        "Next: `{bin} secrets check` for this machine, then `{bin} apply`.",
+                        bin = brand::BIN_NAME
+                    ),
+                }
+            }
+            Ok(apply.as_ref().map_or(0, |(r, _)| apply_exit_code(r)))
+        }
+        FromOutcome::Merged {
+            outcome,
+            tag,
+            head,
+            apply,
+        } => {
+            let conflicts = report.conflicts();
+            let name = match outcome {
+                MergeOutcome::UpToDate => "up_to_date",
+                MergeOutcome::FastForward(_) => "fast_forward",
+                MergeOutcome::Merged(_) => "merged",
+                MergeOutcome::Conflicts { .. } => "conflicts",
+            };
+            if ctx.json {
+                print_json(&json!({
+                    "schema": JSON_SCHEMA,
+                    "created": false,
+                    "from": label,
+                    "outcome": name,
+                    "conflicts": conflicts,
+                    "tag": tag,
+                    "head": head.as_str(),
+                    "apply": apply.as_ref().map(|(r, c)| report_json(r, c.as_ref())),
+                }));
+            } else {
+                println!("Restore from {label}: {}.", name.replace('_', " "));
+                if conflicts > 0 {
+                    println!("{conflicts} conflicting field(s); nothing merged.");
+                }
+                if let Some((report, commit)) = apply {
+                    print_report(report, commit.as_ref());
+                }
+            }
+            Ok(if conflicts > 0 {
+                EXIT_UNRESOLVED
+            } else {
+                apply.as_ref().map_or(0, |(r, _)| apply_exit_code(r))
+            })
+        }
+        FromOutcome::Restored(restored) => {
+            print(ctx, restored);
+            Ok(restored.apply.as_ref().map_or(0, apply_exit_code))
+        }
+    }
+}
+
+fn print(ctx: &Context, report: &RestoreReport) {
+    let plan = &report.plan;
+    if ctx.json {
+        print_json(&json!({
+            "schema": JSON_SCHEMA,
+            "restored": plan.target.as_str(),
+            "files": plan.files,
+            "tag": report.tag,
+            "commit": report.commit.as_ref().map(ToString::to_string),
+            "manifests": report.written.iter().map(|path| path_json(path)).collect::<Vec<_>>(),
+            "unplaced_manifests": plan.unplaced,
+            "apply": report.apply.as_ref().map(|r| report_json(r, report.commit.as_ref())),
+        }));
+        return;
+    }
+    if plan.files.is_empty() {
+        println!(
+            "Nothing to restore: the store already matches {}.",
+            plan.target.short()
+        );
+        return;
+    }
+    println!(
+        "Restored {} from {} (commit {}; tag {}).",
+        plan.files.join(", "),
+        plan.target.short(),
+        report.commit.as_ref().map_or("none", |c| c.short()),
+        report.tag.as_deref().unwrap_or("none")
+    );
+    for path in &report.written {
+        println!("Wrote {}.", path.display());
+    }
+    for file in &plan.unplaced {
+        eprintln!(
+            "note: {file} was restored in the store; this machine has no folder for its project"
+        );
+    }
+    match &report.apply {
+        Some(apply) => print_report(apply, report.commit.as_ref()),
+        None => println!(
+            "Run `{bin} apply` (or `{bin} diff` first) to update client files.",
+            bin = brand::BIN_NAME
+        ),
+    }
+}
+
+fn files(ctx: &Context, apply_id: &str, only: Option<&std::path::Path>) -> Result<u8, CoreError> {
+    let only = only
+        .map(|path| {
+            std::path::absolute(path).map_err(|err| {
+                CoreError::new(ErrorCode::InvalidPath, format!("invalid --file: {err}"))
+                    .with_path(path)
+            })
+        })
+        .transpose()?;
+    let results = restore::restore_files(&ctx.apply_env(), apply_id, only.as_deref())?;
+    // A file whose backup was removed is not restored either.
+    let failed = results.iter().any(|result| {
+        matches!(
+            result.outcome,
+            FileOutcome::Failed(_) | FileOutcome::Removed
+        )
+    });
+    if ctx.json {
+        print_json(&json!({
+            "schema": JSON_SCHEMA,
+            "apply_id": apply_id,
+            "files": results.iter().map(file_json).collect::<Vec<_>>(),
+        }));
+    } else {
+        for result in &results {
+            match &result.outcome {
+                FileOutcome::Restored { previous } => println!(
+                    "restored  {}{}",
+                    result.file.display(),
+                    previous
+                        .as_ref()
+                        .map(|p| format!("  (previous bytes in {})", p.display()))
+                        .unwrap_or_default()
+                ),
+                FileOutcome::Unchanged => println!("unchanged {}", result.file.display()),
+                FileOutcome::Failed(err) => {
+                    println!(
+                        "failed    {}  error[{}]: {err}",
+                        result.file.display(),
+                        err.code()
+                    );
+                }
+                FileOutcome::Removed => println!(
+                    "no backup {}  (removed because it held old secret values; the content \
+                     the file had before this apply is no longer kept)",
+                    result.file.display()
+                ),
+            }
+        }
+    }
+    Ok(if failed { 1 } else { 0 })
+}
+
+fn file_json(result: &FileRestore) -> Value {
+    let (outcome, previous, error) = match &result.outcome {
+        FileOutcome::Restored { previous } => {
+            ("restored", previous.as_deref().map(path_json), None)
+        }
+        FileOutcome::Unchanged => ("unchanged", None, None),
+        FileOutcome::Failed(err) => ("failed", None, Some(error_json(err))),
+        FileOutcome::Removed => ("backup_removed", None, None),
+    };
+    json!({
+        "file": path_json(&result.file),
+        "outcome": outcome,
+        "previous": previous,
+        "error": error,
+    })
+}

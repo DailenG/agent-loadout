@@ -1,44 +1,44 @@
 # Getting started
 
-This walk-through takes you from installing Loadout to your first apply and
+This walk-through takes you from installing Surjection to your first apply and
 back again. For the ideas behind it, read [concepts.md](concepts.md); for
 every option, the [user guide](user-guide.md) and the
 [CLI reference](cli.md).
 
 ## 1. Install
 
-Download from the [latest release](https://github.com/DailenG/agent-loadout/releases/latest).
+Download from the [latest release](https://github.com/DailenG/surjection/releases/latest).
 
 | OS | Install |
 |---|---|
-| Windows | Run `Loadout_X.Y.Z_x64-setup.exe` (per user, no administrator rights, signed). It installs the app and puts `loadout` on your user `PATH`; open a new terminal afterward. Also `winget install --id DailenG.AgentLoadout` or `choco install agent-loadout` once those packages are published. |
-| Arch Linux | AUR `agent-loadout-bin` or `agent-loadout` once published; until then `makepkg -si` in `packaging/aur/agent-loadout-bin` of this repository. |
-| Debian, Ubuntu | `sudo apt install ./agent-loadout_X.Y.Z_amd64.deb` |
-| Fedora, openSUSE | `sudo dnf install ./agent-loadout-X.Y.Z-1.x86_64.rpm` |
-| Other Linux | `chmod +x agent-loadout_X.Y.Z_amd64.AppImage` and run it (desktop app only) |
-| macOS, or CLI only | `cargo install --git https://github.com/DailenG/agent-loadout agent-loadout` (no desktop app) |
+| Windows | Run `Surjection_X.Y.Z_x64-setup.exe` (per user, no administrator rights, signed). It installs the app and puts `surject` on your user `PATH`; open a new terminal afterward. Also `winget install --id DailenG.Surjection` or `choco install surjection` once those packages are published. |
+| Arch Linux | AUR `surjection-bin` or `surjection` once published; until then `makepkg -si` in `packaging/aur/surjection-bin` of this repository. |
+| Debian, Ubuntu | `sudo apt install ./surjection_X.Y.Z_amd64.deb` |
+| Fedora, openSUSE | `sudo dnf install ./surjection-X.Y.Z-1.x86_64.rpm` |
+| Other Linux | `chmod +x surjection_X.Y.Z_amd64.AppImage` and run it (desktop app only) |
+| macOS, or CLI only | `cargo install --git https://github.com/DailenG/surjection surjection` (no desktop app) |
 
-Check the CLI: `loadout --version` prints `loadout X.Y.Z`. If it prints
-something else, another program named `loadout` comes first on your `PATH`;
-see [troubleshooting](troubleshooting.md#another-program-named-loadout).
+Check the CLI: `surject --version` prints `surject X.Y.Z`. Coming from
+Loadout? The `loadout` command still works and your setup moves over on the
+first start; see [Coming from Loadout](user-guide.md#coming-from-loadout).
 
 Full details per OS (checksums, packages, updater): [user guide, Install](user-guide.md#install).
 
 ## 2. First run
 
-Start **Loadout** from the Start menu (or `agent-loadout-app` on Linux).
-The data directory is created on first change: `%LOCALAPPDATA%\Loadout` on
-Windows, `~/.local/share/loadout` on Linux. `loadout doctor --paths` shows
+Start **Surjection** from the Start menu (or `surjection` on Linux).
+The data directory is created on first change: `%LOCALAPPDATA%\Surjection` on
+Windows, `~/.local/share/surjection` on Linux. `surject doctor --paths` shows
 the folder in use.
 
 On a new data folder the app opens with a short **welcome** in three
 steps. **Skip**, or the close button on any step, ends it, and it is not
-shown again on this machine. If you already use Loadout elsewhere, step 1
+shown again on this machine. If you already use Surjection elsewhere, step 1
 also offers **Restore from remote...**.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="media/first-run-welcome.dark.webp"><img src="media/first-run-welcome.light.webp" alt="Step 1 of 3 of the welcome: Loadout found 6 MCP servers in 4 clients and 3 skills on this machine, with Migrate from SkillDock, Restore from remote, Skip and Next." width="908" height="382"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/first-run-welcome.dark.webp"><img src="media/first-run-welcome.light.webp" alt="Step 1 of 3 of the welcome: Surjection found 6 MCP servers in 4 clients and 3 skills on this machine, with Migrate from SkillDock, Restore from remote, Skip and Next." width="908" height="382"></picture>
 
-1. **Welcome** says what Loadout found on this machine, for example "6 MCP
+1. **Welcome** says what Surjection found on this machine, for example "6 MCP
    servers in 4 clients and 3 skills". Finding them only reads your
    clients' files. If nothing is found, choose **Add a server**, **Browse
    catalogs** or **Finish**. If SkillDock data is on this machine, the step
@@ -50,7 +50,7 @@ also offers **Restore from remote...**.
    OS keyring by default, or to a 1Password reference or an environment
    variable; the store keeps only a `${secret:ALIAS}` reference. **Import
    selected**.
-3. **Done** shows what was imported. In the default instant mode Loadout
+3. **Done** shows what was imported. In the default instant mode Surjection
    now manages those entries: the ones that already matched were adopted
    without a write, the others were rewritten to use the stored server.
    (In review mode the client files change only when you apply in Pending
@@ -59,22 +59,22 @@ also offers **Restore from remote...**.
    backup remote...** link offers a backup to a git host or a folder; it
    is optional, and **Settings > Versioning** has it too.
 
-Open **Tools** to see which clients Loadout detected and where their
+Open **Tools** to see which clients Surjection detected and where their
 config files are. The welcome's content stays on the **Import** page
 (**Open guided import...**). If your clients get more MCP servers or skill
 folders later, a one-line notice at the bottom of the sidebar counts them,
 for example "7 not managed"; click it to see the details, then **Review**
 (opens the Import page) or **Dismiss**.
 
-On the command line, `loadout status` (or `server ls`, `skills ls`) on a
-machine with no store yet points at `loadout import --scan`.
+On the command line, `surject status` (or `server ls`, `skills ls`) on a
+machine with no store yet points at `surject import --scan`.
 
 ## 3. Bring in what you already have
 
-Your clients probably have MCP servers already. Loadout does not manage
+Your clients probably have MCP servers already. Surjection does not manage
 them until you import them (they are *foreign* entries, see
 [concepts](concepts.md#ownership-managed-and-foreign-entries)). The MCP
-page lists them under **Not managed by Loadout**, and each Tools card
+page lists them under **Not managed by Surjection**, and each Tools card
 counts its client's.
 
 **In the app**, open **Import** (in the sidebar, after Install). Scanning
@@ -89,10 +89,10 @@ only reads; nothing changes until you confirm.
   like a secret goes to the OS keyring by default, or to a 1Password
   reference or an environment variable; the store keeps only a
   `${secret:ALIAS}` reference. **Review import...**, then **Import**.
-- **Skills**: the skill folders of your clients that Loadout does not
+- **Skills**: the skill folders of your clients that Surjection does not
   manage. **Adopt** copies each into the store, enables it for the
   clients where it was found, and replaces each folder whose content
-  matches with Loadout's link (the original goes to `backups/trash`).
+  matches with Surjection's link (the original goes to `backups/trash`).
 - **Discover projects**: folders Claude Code, Codex, omp and Pi already
   know. **Add selected** adds them untrusted; each one waits for
   **Review & trust**.
@@ -104,22 +104,22 @@ Details for each section: [user guide, Importing in the app](user-guide.md#impor
 **On the command line:**
 
 ```sh
-loadout import --scan             # list the servers your clients have; changes nothing
-loadout import                    # import all of them and take ownership
-loadout import github linear      # or only some, by name
-loadout import --client omp       # or only one client's
-loadout import --only             # copy definitions without taking ownership
-loadout import --pick docs=omp    # an entry that differs between clients: take omp's
-loadout import --extract chatty=keyring  # a literal secret: send it to the OS keyring
-loadout skills adopt              # list unmanaged skill folders; changes nothing
-loadout skills adopt --all        # adopt every name that has one content
-loadout project discover          # folders your clients know; --add ID or --all adds them
-loadout migrate skilldock         # report; add --apply to migrate
+surject import --scan             # list the servers your clients have; changes nothing
+surject import                    # import all of them and take ownership
+surject import github linear      # or only some, by name
+surject import --client omp       # or only one client's
+surject import --only             # copy definitions without taking ownership
+surject import --pick docs=omp    # an entry that differs between clients: take omp's
+surject import --extract chatty=keyring  # a literal secret: send it to the OS keyring
+surject skills adopt              # list unmanaged skill folders; changes nothing
+surject skills adopt --all        # adopt every name that has one content
+surject project discover          # folders your clients know; --add ID or --all adds them
+surject migrate skilldock         # report; add --apply to migrate
 ```
 
 An import that moved secrets out of a client file says that the backup
 its apply took still holds the old values; **Remove those backups now**
-in the app, or `loadout import --remove-old-backups`, deletes exactly
+in the app, or `surject import --remove-old-backups`, deletes exactly
 those backups.
 
 ## 4. Add a server
@@ -134,32 +134,32 @@ shows the result.
 On the command line:
 
 ```sh
-loadout server add github --client omp --client claude-code \
+surject server add github --client omp --client claude-code \
   --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_PAT}' \
   -- npx -y @modelcontextprotocol/server-github
-loadout secrets set GITHUB_PAT --ref 'op://Developer/GitHub PAT/credential'
+surject secrets set GITHUB_PAT --ref 'op://Developer/GitHub PAT/credential'
 ```
 
 Use single quotes so your shell leaves `${...}` alone. The server stays
 blocked for its clients until the alias resolves on this machine
-(`loadout secrets check`).
+(`surject secrets check`).
 
-In the default instant mode both the app and `loadout server add` apply the
+In the default instant mode both the app and `surject server add` apply the
 change at once: the client files are written (each one backed up first)
-and the result is printed. No separate `loadout apply` is needed. Then
+and the result is printed. No separate `surject apply` is needed. Then
 restart the client (Claude Desktop in particular reads servers only at
 launch) and check that the server appears in its own MCP view.
 
 To look before or after:
 
 ```sh
-loadout status          # state of every entry
-loadout diff            # what the next apply would change (empty when all is applied)
-loadout apply --dry-run # the plan, without writing
+surject status          # state of every entry
+surject diff            # what the next apply would change (empty when all is applied)
+surject apply --dry-run # the plan, without writing
 ```
 
 In review mode (`apply_mode = "review"` in `store/settings.toml`) changes
-wait in Pending changes; `loadout apply` writes them (one commit; every
+wait in Pending changes; `surject apply` writes them (one commit; every
 file backed up first).
 
 ## 5. Install a skill or MCP server from Git or a folder
@@ -171,12 +171,12 @@ local repository) or a folder on this machine.
 
 - **Install > Skill**, **Git** (a repository URL, optionally a branch or
   tag and a folder in it) or **Local** (a folder or a `.zip`/`.skill`
-  archive), then **Review and install**. Loadout fetches and scans first
+  archive), then **Review and install**. Surjection fetches and scans first
   and shows a review: the source, whether you trust it, the files and the
   scan's findings. Nothing is installed until you press **Install**.
 - **Install > MCP > From Git or folder**: a repository URL (with an
   optional folder and branch, tag or commit) or a folder you pick, then
-  **Find servers**. Loadout reads the repository's `server.json` (MCP
+  **Find servers**. Surjection reads the repository's `server.json` (MCP
   Registry), MCPB `manifest.json`, committed client configs such as
   `.mcp.json`, or treats the repository itself as the server, and
   proposes servers. Nothing runs and nothing is saved yet: tick the ones
@@ -187,9 +187,9 @@ local repository) or a folder on this machine.
 **On the command line:**
 
 ```sh
-loadout skills add https://github.com/acme/skills --path skills/release-notes
-loadout server add --from https://github.com/acme/weather --dry-run   # list proposed servers and findings
-loadout server add --from https://github.com/acme/weather --pick weather --client omp
+surject skills add https://github.com/acme/skills --path skills/release-notes
+surject server add --from https://github.com/acme/weather --dry-run   # list proposed servers and findings
+surject server add --from https://github.com/acme/weather --pick weather --client omp
 ```
 
 Two checks run before anything from the source is saved:
@@ -202,10 +202,10 @@ Two checks run before anything from the source is saved:
   unless you pass `--trust-source` (once) or `--trust-source=repo`
   (always). `--yes` never answers it. A folder you pick for an MCP server
   is asked about too; a skill folder or archive you pick is not.
-  **Settings > Sources** and `loadout source ls` list your decisions. Only trust a
+  **Settings > Sources** and `surject source ls` list your decisions. Only trust a
   source whose author you know: skills instruct your agents, and MCP
   servers run programs on your computer.
-- **The built-in scan.** Loadout scans the fetched files (and an MCP
+- **The built-in scan.** Surjection scans the fetched files (and an MCP
   server's command lines) offline with its own rules: download-and-run
   commands, credential theft, hidden text, prompt injection, native
   binaries, unpinned packages. Warnings are shown and never block. A
@@ -214,7 +214,7 @@ Two checks run before anything from the source is saved:
   (`--allow-dangerous`). Trusting a source never skips the scan, and a
   clean scan is not a guarantee: still read what you install.
 
-Commands are pinned to the commit or package version Loadout reviewed. A
+Commands are pinned to the commit or package version Surjection reviewed. A
 server that runs code from the repository's own files keeps a copy of
 it on this machine; a server added from a folder runs only on this
 machine. Details: [user guide, Servers from a Git repository or
@@ -229,7 +229,7 @@ Anthropic's skills (with its Claude Code plugin marketplace) and any MCP
 registry or Git repository ("tap") you add. Searching them contacts those
 sites, so **online catalogs are off until you turn them on**.
 
-- **In the app:** **Install > Browse**. The first time, Loadout asks once
+- **In the app:** **Install > Browse**. The first time, Surjection asks once
   and names the hosts it would contact; nothing is requested before you
   answer. Search, open a result's **Details**, then **Review MCP server**
   or **Review skill**: that opens the same review, trust question and scan
@@ -239,11 +239,11 @@ sites, so **online catalogs are off until you turn them on**.
 - **On the command line:**
 
   ```sh
-  loadout catalog online on                 # once, on this machine
-  loadout catalog search weather
-  loadout catalog show mcp-registry/io.github.acme/weather
-  loadout server add --from catalog:mcp-registry/io.github.acme/weather --dry-run
-  loadout skills add catalog:anthropic-skills/pdf
+  surject catalog online on                 # once, on this machine
+  surject catalog search weather
+  surject catalog show mcp-registry/io.github.acme/weather
+  surject server add --from catalog:mcp-registry/io.github.acme/weather --dry-run
+  surject skills add catalog:anthropic-skills/pdf
   ```
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="media/skill-catalog-browse.dark.webp"><img src="media/skill-catalog-browse.light.webp" alt="Install, Browse after searching pdf: Anthropic skills lists pdf marked Official, skills.sh lists three results, each with Details." width="1280" height="800"></picture>
@@ -256,45 +256,45 @@ question names what it runs (its package or its remote host), not the
 repository the publisher claims. Settings > Catalogs turns catalogs on or
 off and adds your own. Details: [user guide, Catalogs](user-guide.md#catalogs).
 
-## 7. Give your agents the Loadout skill
+## 7. Give your agents the Surjection skill
 
-Loadout ships a skill that teaches coding agents how to read your setup:
+Surjection ships a skill that teaches coding agents how to read your setup:
 which servers each client loads and why, what an apply or import would do,
 what an error code means. Turn it on per client in **Settings > Agent
 integration**, or:
 
 ```sh
-loadout agent install                  # every detected client with a skill folder
-loadout agent install --client omp     # or only some
-loadout agent status
+surject agent install                  # every detected client with a skill folder
+surject agent install --client omp     # or only some
+surject agent status
 ```
 
 The skill is read only. An agent with a shell could answer any question
-Loadout asks, so the skill never lets it change anything: for an install,
+Surjection asks, so the skill never lets it change anything: for an install,
 apply, trust decision or restore it gives you the exact command or the app
-page, and you decide. It updates with Loadout (at the next app start, store
-change or `loadout agent install`), and a copy you edited is never
-overwritten on its own. Details: [user guide, The Loadout skill for
-agents](user-guide.md#the-loadout-skill-for-agents).
+page, and you decide. It updates with Surjection (at the next app start, store
+change or `surject agent install`), and a copy you edited is never
+overwritten on its own. Details: [user guide, The Surjection skill for
+agents](user-guide.md#the-surjection-skill-for-agents).
 
 ## 8. Undo
 
 - App: the notification's undo, or **History**, pick the apply, **Undo this
   apply**.
-- CLI: `loadout rollback last` (or an apply id from `loadout history`).
+- CLI: `surject rollback last` (or an apply id from `surject history`).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="media/undo-history.dark.webp"><img src="media/undo-history.light.webp" alt="History with an apply selected and Undo this apply highlighted among its actions." width="1280" height="800"></picture>
 
 Rollback restores the store to before that run and applies the result;
 entries you edited by hand since are not overwritten without asking. To put
 a client file back exactly as it was, byte for byte:
-`loadout restore --files <apply-id>` (History, Client file backups tab).
+`surject restore --files <apply-id>` (History, Client file backups tab).
 
 ## Next steps
 
 - Per-project servers and trust: [user guide, Projects and trust](user-guide.md#projects-and-trust).
 - Install from anywhere, safely: [concepts, Sources, trust and the scan](concepts.md#sources-trust-and-the-scan).
-- Catalogs and the agent skill: [concepts, Catalogs](concepts.md#catalogs) and [The Loadout skill for agents](concepts.md#the-loadout-skill-for-agents).
+- Catalogs and the agent skill: [concepts, Catalogs](concepts.md#catalogs) and [The Surjection skill for agents](concepts.md#the-surjection-skill-for-agents).
 - Secrets from the keyring or 1Password: [user guide, Secrets](user-guide.md#secrets).
 - Backups and other machines: [user guide, History, restore and remotes](user-guide.md#history-restore-and-remotes).
 - Something wrong? [troubleshooting.md](troubleshooting.md) and [faq.md](faq.md).

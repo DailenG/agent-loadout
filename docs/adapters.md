@@ -1,12 +1,12 @@
 # Client adapters
 
-Loadout writes MCP servers (and, for some clients, skills) into the native
+Surjection writes MCP servers (and, for some clients, skills) into the native
 config files of 38 AI coding clients. This page lists every adapter, where
 it writes, what it can express, and how far each one has been checked
 against the real client. The design is in [SPEC.md](../SPEC.md) section 7;
 the user guide is [user-guide.md](user-guide.md).
 
-omp (oh-my-pi) is the recommended client: Loadout is built and tested with
+omp (oh-my-pi) is the recommended client: Surjection is built and tested with
 omp first, and the app lists it first and marks it "Recommended" wherever it
 shows clients. That order is presentation only. The generated table below
 keeps the adapter table's order, which detection, scans and apply follow.
@@ -14,21 +14,21 @@ keeps the adapter table's order, which detection, scans and apply follow.
 ## Supported clients
 
 The table below is generated from the adapter table in
-`crates/agent-loadout-core/src/adapters/` by the test
-`crates/agent-loadout-core/tests/docs_adapters.rs`. Do not edit it by hand:
+`crates/surjection-core/src/adapters/` by the test
+`crates/surjection-core/tests/docs_adapters.rs`. Do not edit it by hand:
 change the code, then run
 
 ```
-LOADOUT_UPDATE_DOCS=1 cargo test -p agent-loadout-core --test docs_adapters
+SURJECTION_UPDATE_DOCS=1 cargo test -p surjection-core --test docs_adapters
 ```
 
-(in PowerShell, set `$env:LOADOUT_UPDATE_DOCS = "1"` first).
+(in PowerShell, set `$env:SURJECTION_UPDATE_DOCS = "1"` first).
 
 How to read it:
 
 - **Tier**: A and B are the daily clients (checked at gates V1 and V2), C is
   supported, D is best effort or ported from SkillDock (SPEC 20.2). "read
-  only" means Loadout imports from and shows the client's files but never
+  only" means Surjection imports from and shows the client's files but never
   writes them.
 - **OS**: the operating systems the client has an MCP config on ("all" is
   Windows, Linux and macOS).
@@ -42,19 +42,19 @@ How to read it:
   `~/.config`, on every OS including Windows. `${VAR:-x}` means the value of
   the environment variable `VAR` when it is set to an absolute path (for
   `PI_CONFIG_DIR`, a folder name under home), else `x`. `<P>` is the project
-  folder. When a cell lists several files joined by "or", Loadout writes the
+  folder. When a cell lists several files joined by "or", Surjection writes the
   first one that exists, or creates the first one.
 - **Project file / Project-local file**: the shared project file (meant to
   be committed) and the private one. "none" means the client has no such
-  scope in Loadout, and project servers for that client are reported as
+  scope in Surjection, and project servers for that client are reported as
   not supported at that scope.
-- **Native disable**: how Loadout turns an entry off without removing it.
+- **Native disable**: how Surjection turns an entry off without removing it.
   "none" means a disabled server's entry is removed instead.
 - **Hide a user server in a project**: how a project manifest's
   `enabled = false` for a system server is written for this client. "none"
   means it cannot be expressed (`cannot_suppress_in_project`).
-- **Skill folders**: where `loadout skills enable` links or copies skills
-  for the client (user scope, then project scope). "none" means Loadout does
+- **Skill folders**: where `surject skills enable` links or copies skills
+  for the client (user scope, then project scope). "none" means Surjection does
   not distribute skills to that client yet.
 
 <!-- adapters:begin -->
@@ -107,7 +107,7 @@ fixed path; the table shows the default.
 
 | Client | How the user file is chosen |
 |---|---|
-| `vscode-legacy` | `<AppData>/<variant>/User/mcp.json` plus `User/profiles/<id>/mcp.json` for the selected profiles. Variants (`Code`, `Code - Insiders`, `VSCodium`) and profiles come from `import_variants` and `import_profiles` in `store/clients.toml` (default: `Code`, default profile only). Read only: Loadout never writes these files. |
+| `vscode-legacy` | `<AppData>/<variant>/User/mcp.json` plus `User/profiles/<id>/mcp.json` for the selected profiles. Variants (`Code`, `Code - Insiders`, `VSCodium`) and profiles come from `import_variants` and `import_profiles` in `store/clients.toml` (default: `Code`, default profile only). Read only: Surjection never writes these files. |
 | `devin` | `%APPDATA%\devin\mcp_config.json` on Windows; `~/.config/devin/mcp_config.json` on Linux and macOS (whatever `XDG_CONFIG_HOME` says). |
 | `trae`, `trae-cn` | `User/mcp.json` plus every existing `User/profiles/<id>/mcp.json`, as SkillDock did. |
 | `continue` | `~/.continue/config.yaml`. While Continue still uses only `config.json`, the target is refused (`read_only_format`) instead of creating `config.yaml`, which would replace the JSON setup. |
@@ -128,7 +128,7 @@ environment, the apply engine); the ids below are about real clients only.
 | Id | Status | Checked | Open checks |
 |---|---|---|---|
 | `claude-code` | verified | V1, Windows and Arch Linux (WSL): CC-1 to CC-11 | macOS not checked |
-| `omp` | verified | V1, Windows and Arch Linux (WSL): OMP-1 to OMP-5, OMP-7 to OMP-9, OMP-11; V2: OMP-6, OMP-10 | OMP-9 unclear (omp's own `enabledServers` list, which Loadout never edits); macOS not checked |
+| `omp` | verified | V1, Windows and Arch Linux (WSL): OMP-1 to OMP-5, OMP-7 to OMP-9, OMP-11; V2: OMP-6, OMP-10 | OMP-9 unclear (omp's own `enabledServers` list, which Surjection never edits); macOS not checked |
 | `pi` | verified | V2, Windows: PI-1 to PI-12 | Linux and macOS not checked |
 | `codex` | verified | V1, Windows and Arch Linux (WSL): CX-1 to CX-8, CX-11; V2: CX-9, CX-10 | macOS not checked |
 | `claude-desktop` | verified (Windows) | V1 and V2, Windows: CD-1, CD-3 to CD-6 | CD-2 (MSIX copy), CD-7 (macOS) |
@@ -172,13 +172,13 @@ ones for users:
 
 - Claude Code keys `projects` in `~/.claude.json` by the exact spelling of
   the folder path it was started in (CC-3). Start Claude Code from the
-  folder path with the same case Loadout uses.
+  folder path with the same case Surjection uses.
 - Claude Desktop starts newly added servers only after a full restart
   (quit it from the system tray or menu bar too); the apply report says so
   (`restart_required`).
 - Grok Build (the desktop app formerly named Cursor; it still reads
   `.cursor/`) lists servers from `<P>/.cursor/mcp.json` as disabled until
-  you turn each on once in Grok Build (Customize > MCPs); Loadout reports
+  you turn each on once in Grok Build (Customize > MCPs); Surjection reports
   `client_enable_required`. It runs a same-named user and project server
   side by side (`duplicate_across_layers`).
 - omp applies an entry's `timeout` (milliseconds) to server startup too, so

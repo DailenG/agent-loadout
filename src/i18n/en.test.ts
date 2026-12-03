@@ -10,7 +10,7 @@ describe("failureSentence", () => {
   it("keeps the generic text for any other missing or failing program (diagnostic detail is never shown)", () => {
     for (const message of [
       "cannot run git: Access is denied. (os error 5)",
-      "the agents `skills` CLI is not installed or not on PATH; Loadout never runs it through npx",
+      "the agents `skills` CLI is not installed or not on PATH; Surjection never runs it through npx",
       "cannot start xdg-open: No such file or directory",
     ]) {
       expect(failureSentence({ code: "tool_not_found", message })).toBe("A required program is not installed or not on PATH.");

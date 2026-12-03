@@ -1,0 +1,55 @@
+[package]
+name = "surjection"
+description = "Surjection CLI: manage MCP servers, skills and secret references for AI coding clients"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[[bin]]
+name = "surject"
+path = "src/main.rs"
+
+# The `loadout` command of Loadout 1.0.x: forwards to `surject` (contract:
+# legacy shim). Built only with `--features legacy-shim`, so
+# `cargo install surjection` installs only `surject`.
+[[bin]]
+name = "loadout"
+path = "src/bin/loadout.rs"
+required-features = ["legacy-shim"]
+
+[features]
+legacy-shim = []
+
+[dependencies]
+surjection-core.workspace = true
+clap.workspace = true
+# `surject completions`.
+clap_complete.workspace = true
+# Ctrl+C during an external scan cancels it (`interrupt.rs`).
+ctrlc.workspace = true
+serde_json.workspace = true
+# `project trust` shows manifest changes as a unified diff.
+similar.workspace = true
+toml.workspace = true
+# `project share` moves server tables between manifests with their comments.
+toml_edit.workspace = true
+
+# `surject exec` ties the server to a kill-on-close Job Object (SPEC 11.5).
+[target.'cfg(windows)'.dependencies]
+win32job.workspace = true
+
+[build-dependencies]
+static_vcruntime.workspace = true
+
+[dev-dependencies]
+surjection-testkit.workspace = true
+# Project repositories in `cli_project.rs`.
+git2.workspace = true
+
+[lints]
+workspace = true

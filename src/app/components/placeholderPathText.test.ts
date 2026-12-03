@@ -26,7 +26,7 @@ describe("formatPlaceholderPath (#39)", () => {
       "~/.claude/skills",
       "<P>/.mcp.json",
       "%APPDATA%/Claude/claude_desktop_config.json",
-      "%LOCALAPPDATA%/Loadout",
+      "%LOCALAPPDATA%/Surjection",
       "$CODEX_HOME/config.toml",
       "%CODEX_HOME%/config.toml",
       "$XDG_CONFIG_HOME/opencode/opencode.json",
@@ -55,8 +55,8 @@ describe("displayPath with an external project folder", () => {
 
 describe("formatPlaceholderPathsIn (#39)", () => {
   it("formats every external path inside free text and leaves the rest", () => {
-    expect(formatPlaceholderPathsIn("npm install --prefix %EXTERNAL%/Loadout/servers/weather")).toBe(
-      "npm install --prefix …\\Loadout\\servers\\weather",
+    expect(formatPlaceholderPathsIn("npm install --prefix %EXTERNAL%/Surjection/servers/weather")).toBe(
+      "npm install --prefix …\\Surjection\\servers\\weather",
     );
     expect(formatPlaceholderPathsIn("cp $EXTERNAL/a/b ~/c; run $EXTERNAL/d")).toBe("cp …/a/b ~/c; run …/d");
     expect(formatPlaceholderPathsIn("(%EXTERNAL%/x), %APPDATA%/y")).toBe("(…\\x), %APPDATA%/y");

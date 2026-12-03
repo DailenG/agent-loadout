@@ -1,10 +1,10 @@
-// The "not managed by Loadout" notice (#9 option A): after the drift
+// The "not managed by Surjection" notice (#9 option A): after the drift
 // triggers (watcher, window focus, Refresh) the shell reads the entries not
 // acknowledged yet from the shared every-scope summary (`unmanaged.ts`) and
 // the skill folders of the user scope, and shows a one-line notice in the
 // sidebar, "5 not managed" (M36: the full message and its buttons pushed the
 // nav out of view). It expands on click or Enter/Space into the message,
-// "omp has 5 MCP servers not managed by Loadout.", with Review and Dismiss,
+// "omp has 5 MCP servers not managed by Surjection.", with Review and Dismiss,
 // floating above the line so the sidebar never grows. Review opens the
 // Import page; Review and Dismiss both acknowledge what was shown, so the
 // same entries never come back. Settings turns it off (on by default), kept

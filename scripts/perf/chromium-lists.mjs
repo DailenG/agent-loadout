@@ -177,7 +177,7 @@ async function typeSearch(cdp, text) {
 }
 
 async function run(variant) {
-  const profile = mkdtempSync(join(tmpdir(), "loadout-perf-"));
+  const profile = mkdtempSync(join(tmpdir(), "surjection-perf-"));
   const browser = spawn(browserPath, [
     "--headless=new",
     `--remote-debugging-port=${PORT}`,

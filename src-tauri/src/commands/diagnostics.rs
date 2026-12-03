@@ -10,12 +10,12 @@ use std::io::Write as _;
 use std::process::{Command, Stdio};
 use std::time::Instant;
 
-use agent_loadout_core::diagnostics::log;
-use agent_loadout_core::diagnostics::report::{self, ReportOptions};
-use agent_loadout_core::process::hide_window;
-use agent_loadout_core::{Os, brand};
 use serde::Serialize;
 use specta::Type;
+use surjection_core::diagnostics::log;
+use surjection_core::diagnostics::report::{self, ReportOptions};
+use surjection_core::process::hide_window;
+use surjection_core::{Os, brand};
 
 use super::{AppState, CmdResult, Core, IpcError, blocking};
 
@@ -186,7 +186,7 @@ mod tests {
     use std::path::Path;
     use std::sync::Mutex;
 
-    use agent_loadout_core::diagnostics::log::Logger;
+    use surjection_core::diagnostics::log::Logger;
 
     use super::*;
     use crate::commands::tests::Fx;
@@ -203,6 +203,7 @@ mod tests {
             reviews: Mutex::new(Reviews::default()),
             scanner: Default::default(),
             newer,
+            legacy_notice: Mutex::new(None),
         }
     }
 
@@ -246,7 +247,7 @@ mod tests {
             // An early error is logged too.
             let failed: CmdResult<()> = logged("m55_failed_probe", async {
                 Err(IpcError {
-                    code: agent_loadout_core::ErrorCode::NotFound,
+                    code: surjection_core::ErrorCode::NotFound,
                     message: "gone".to_owned(),
                 })
             })
@@ -381,10 +382,10 @@ mod tests {
         assert!(done.copied);
         assert_eq!(copied, done.report);
         let text = &done.report;
-        assert!(text.starts_with("# Loadout diagnostic report"), "{text}");
+        assert!(text.starts_with("# Surjection diagnostic report"), "{text}");
         assert!(
             text.contains(&format!(
-                "Program: loadout-app/{}",
+                "Program: surjection-app/{}",
                 env!("CARGO_PKG_VERSION")
             )),
             "{text}"
@@ -402,7 +403,7 @@ mod tests {
 
         let failed = copy_report(&fx.core, None, |_| Err("no clipboard".to_owned()));
         assert!(!failed.copied);
-        assert!(failed.report.starts_with("# Loadout diagnostic report"));
+        assert!(failed.report.starts_with("# Surjection diagnostic report"));
     }
 
     #[test]

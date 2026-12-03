@@ -6,18 +6,18 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use agent_loadout_core::adapters::detect::detect;
-use agent_loadout_core::adapters::location::Location;
-use agent_loadout_core::adapters::spec::Tier;
-use agent_loadout_core::adapters::{ADAPTERS, AdapterSpec, adapter};
-use agent_loadout_core::apply::placeholder_path;
-use agent_loadout_core::apply::render::DesiredState;
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::model::clients::ClientPrefs;
-use agent_loadout_core::store::Machine;
-use agent_loadout_core::{CoreError, ErrorCode};
 use serde::Serialize;
 use specta::Type;
+use surjection_core::adapters::detect::detect;
+use surjection_core::adapters::location::Location;
+use surjection_core::adapters::spec::Tier;
+use surjection_core::adapters::{ADAPTERS, AdapterSpec, adapter};
+use surjection_core::apply::placeholder_path;
+use surjection_core::apply::render::DesiredState;
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::model::clients::ClientPrefs;
+use surjection_core::store::Machine;
+use surjection_core::{CoreError, ErrorCode};
 
 use super::{AppState, CmdResult, Core, IpcError, NO_REGISTRY, ReadOnly, blocking, read_only_of};
 
@@ -68,7 +68,7 @@ pub struct ToolInfo {
     pub detected: bool,
     /// Has an MCP config on this operating system.
     pub supported: bool,
-    /// Loadout only reads this client (`vscode-legacy`).
+    /// Surjection only reads this client (`vscode-legacy`).
     pub read_only: bool,
     /// User-scope MCP files (the first existing one is used).
     pub user_files: Vec<ToolFile>,
@@ -266,7 +266,7 @@ pub(super) fn os_open(target: &OsStr) -> Result<(), CoreError> {
     } else {
         "xdg-open"
     };
-    agent_loadout_core::process::hide_window(&mut std::process::Command::new(program))
+    surjection_core::process::hide_window(&mut std::process::Command::new(program))
         .arg(target)
         .spawn()
         .map(drop)
@@ -318,7 +318,7 @@ pub async fn open_tool_homepage(
 const HELP_PAGES: &[(&str, &str)] = &[
     (
         "git_missing",
-        "https://github.com/DailenG/agent-loadout/blob/main/docs/troubleshooting.md#git-isnt-installed-so-git-catalogs-cant-be-searched",
+        "https://github.com/DailenG/surjection/blob/main/docs/troubleshooting.md#git-isnt-installed-so-git-catalogs-cant-be-searched",
     ),
     // SkillSpector (#30): the project at the tested tag, and uv's
     // installation page (Prepare needs uv), linked from Settings > Security.

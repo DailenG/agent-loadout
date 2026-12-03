@@ -19,10 +19,10 @@ describe("StopManagingSection", () => {
     const { user, transport } = renderWithProviders(<StopManagingSection />);
     expect(
       await screen.findByText(
-        "Hand every client file and skill folder back to the clients so they keep working without Loadout. Nothing in Loadout's data folder is deleted.",
+        "Hand every client file and skill folder back to the clients so they keep working without Surjection. Nothing in Surjection's data folder is deleted.",
       ),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: "Keep the Loadout agent skill" }));
+    await user.click(screen.getByRole("checkbox", { name: "Keep the Surjection agent skill" }));
     await user.click(screen.getByRole("button", { name: "Stop managing…" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "Stop managing?" });
@@ -39,13 +39,13 @@ describe("StopManagingSection", () => {
     expect(transport.calls).not.toContain("ejectRun");
 
     await user.click(within(dialog).getByRole("button", { name: "Stop managing" }));
-    const result = await screen.findByRole("dialog", { name: "Loadout stopped managing" });
+    const result = await screen.findByRole("dialog", { name: "Surjection stopped managing" });
     expect(transport.invocations).toContainEqual({ command: "ejectRun", args: [{ clients: null, keepAgentSkill: true }] });
     expect(within(result).getByRole("region", { name: "Environment variables to set" })).toHaveTextContent("GITHUB_TOKEN");
     const manual = within(result).getByRole("region", { name: "Values to paste by hand" });
     expect(manual).toHaveTextContent("Claude Desktop: github, env key GITHUB_PERSONAL_ACCESS_TOKEN");
-    expect(within(result).getByText(/delete its data folder: %LOCALAPPDATA%\/Loadout/)).toBeInTheDocument();
-    expect(within(result).queryByRole("region", { name: "Still need Loadout" })).not.toBeInTheDocument();
+    expect(within(result).getByText(/delete its data folder: %LOCALAPPDATA%\/Surjection/)).toBeInTheDocument();
+    expect(within(result).queryByRole("region", { name: "Still need Surjection" })).not.toBeInTheDocument();
 
     await user.click(within(result).getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(transport.calls).toContain("ejectRollback"));
@@ -58,7 +58,7 @@ describe("StopManagingSection", () => {
         ejectStatus: async () => ok({ since: "2026-11-30T10:00:00Z", all: true, clients: null, clientNames: null, leftOver: 0 }),
       },
     });
-    expect(await screen.findByText(/^Loadout stopped managing this machine on /)).toBeInTheDocument();
+    expect(await screen.findByText(/^Surjection stopped managing this machine on /)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Stop managing…" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start managing again" }));
     await waitFor(() => expect(transport.calls).toContain("ejectResume"));
@@ -75,7 +75,7 @@ describe("StopManagingSection", () => {
     await waitFor(() => expect(transport.calls).toContain("ejectPreview"));
   });
 
-  it("lists what still needs Loadout and warns to keep the data folder", async () => {
+  it("lists what still needs Surjection and warns to keep the data folder", async () => {
     const plan = {
       ...MOCK_EJECT_PLAN,
       clients: MOCK_EJECT_PLAN.clients.map((client) =>
@@ -85,7 +85,7 @@ describe("StopManagingSection", () => {
       ),
       conflicts: [{ name: "API_KEY", secrets: ["openai", "anthropic"], entries: ["Codex: a", "Codex: b"] }],
       manual: MOCK_EJECT_PLAN.manual.map((manual) => ({ ...manual, conflictsWith: "openai" })),
-      stillNeedLoadout: [
+      stillNeedSurjection: [
         { client: "claude-code", clientName: "Claude Code", entry: "jira", file: "~/.claude.json", reason: "manual" as const, detail: null },
         { client: "cursor", clientName: "Grok Build", entry: null, file: "~/.cursor/mcp.json", reason: "blocked" as const, detail: null },
       ],
@@ -95,11 +95,11 @@ describe("StopManagingSection", () => {
     });
     await user.click(await screen.findByRole("button", { name: "Stop managing…" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Stop managing?" });
-    const still = await within(dialog).findByRole("region", { name: "Still need Loadout" });
-    expect(still).toHaveTextContent("Claude Code: jira in ~/.claude.json (still runs Loadout)");
+    const still = await within(dialog).findByRole("region", { name: "Still need Surjection" });
+    expect(still).toHaveTextContent("Claude Code: jira in ~/.claude.json (still runs Surjection)");
     expect(still).toHaveTextContent("Grok Build: ~/.cursor/mcp.json (read-only, not rewritten)");
-    expect(within(dialog).getByText("Still run Loadout (cannot be rewritten): jira (cannot rewrite)")).toBeInTheDocument();
-    expect(within(dialog).getByText("Use files in Loadout's data folder: notes")).toBeInTheDocument();
+    expect(within(dialog).getByText("Still run Surjection (cannot be rewritten): jira (cannot rewrite)")).toBeInTheDocument();
+    expect(within(dialog).getByText("Use files in Surjection's data folder: notes")).toBeInTheDocument();
     expect(within(dialog).getByRole("region", { name: "Variable names with different secrets" })).toHaveTextContent(
       "API_KEY is used for different secrets: openai, anthropic; the later entries need the value pasted by hand (Codex: a, Codex: b).",
     );
@@ -108,22 +108,22 @@ describe("StopManagingSection", () => {
     );
 
     await user.click(within(dialog).getByRole("button", { name: "Stop managing" }));
-    const result = await screen.findByRole("dialog", { name: "Loadout stopped managing" });
-    expect(within(result).getByRole("alert")).toHaveTextContent("Keep Loadout's data folder (%LOCALAPPDATA%/Loadout)");
+    const result = await screen.findByRole("dialog", { name: "Surjection stopped managing" });
+    expect(within(result).getByRole("alert")).toHaveTextContent("Keep Surjection's data folder (%LOCALAPPDATA%/Surjection)");
     expect(within(result).queryByText(/delete its data folder/)).not.toBeInTheDocument();
   });
 
   it("names files and folders outside the home folder without %EXTERNAL% (#39)", async () => {
     const plan = {
       ...MOCK_EJECT_PLAN,
-      dataFolder: "%EXTERNAL%/Loadout",
+      dataFolder: "%EXTERNAL%/Surjection",
       files: [
         { file: "%EXTERNAL%/blocked.json", clients: ["cursor"], project: null, outcome: "blocked" as const, readOnly: { kind: "acl" as const }, error: null },
         { file: "%EXTERNAL%/failed.json", clients: ["cursor"], project: null, outcome: "failed" as const, readOnly: null, error: "denied" },
       ],
       skills: [{ ...MOCK_EJECT_PLAN.skills[0], path: "%EXTERNAL%/code-review", error: "denied" }],
       manual: MOCK_EJECT_PLAN.manual.map((manual) => ({ ...manual, file: "%EXTERNAL%/claude_desktop_config.json" })),
-      stillNeedLoadout: [
+      stillNeedSurjection: [
         { client: "cursor", clientName: "Cursor", entry: null, file: "%EXTERNAL%/blocked.json", reason: "blocked" as const, detail: null },
       ],
     };
@@ -143,12 +143,12 @@ describe("StopManagingSection", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Stop managing?" });
     const blocked = await within(dialog).findByRole("region", { name: "Blocked files" });
     expect(within(blocked).getByText("…\\blocked.json")).toBeInTheDocument();
-    expect(within(dialog).getByRole("region", { name: "Still need Loadout" })).toHaveTextContent("Cursor: …\\blocked.json");
+    expect(within(dialog).getByRole("region", { name: "Still need Surjection" })).toHaveTextContent("Cursor: …\\blocked.json");
     expectNoExternalToken();
 
     await user.click(within(dialog).getByRole("button", { name: "Stop managing" }));
-    const result = await screen.findByRole("dialog", { name: "Loadout stopped managing" });
-    expect(within(result).getByRole("alert")).toHaveTextContent("…\\Loadout");
+    const result = await screen.findByRole("dialog", { name: "Surjection stopped managing" });
+    expect(within(result).getByRole("alert")).toHaveTextContent("…\\Surjection");
     expectNoExternalToken();
     await user.click(within(result).getByRole("button", { name: "Undo" }));
     expect(await screen.findByText(/changed since: …\\blocked\.json/)).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe("StopManagingSection", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Stop managing?" });
     await within(dialog).findByRole("list", { name: "Plan by client" });
     await user.click(within(dialog).getByRole("button", { name: "Stop managing" }));
-    const result = await screen.findByRole("dialog", { name: "Loadout stopped managing" });
+    const result = await screen.findByRole("dialog", { name: "Surjection stopped managing" });
     await user.click(within(result).getByRole("button", { name: "Undo" }));
     expect(
       await screen.findByText(
@@ -187,7 +187,7 @@ describe("StopManagingSection", () => {
           }),
       },
     });
-    expect(await screen.findByText(/^Loadout stopped managing these clients on .*: Claude Code, Grok Build\.$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Surjection stopped managing these clients on .*: Claude Code, Grok Build\.$/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start managing again" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Stop managing…" })).toBeInTheDocument();
   });

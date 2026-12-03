@@ -1,11 +1,11 @@
 {
-  "name": "agent-loadout",
-  "version": "1.0.1",
-  "description": "Loadout desktop app frontend (never published to npm)",
+  "name": "surjection",
+  "version": "1.1.0",
+  "description": "Surjection desktop app frontend (never published to npm)",
   "license": "MIT",
-  "repository": "https://github.com/DailenG/agent-loadout",
-  "homepage": "https://daileng.github.io/agent-loadout/",
-  "bugs": "https://github.com/DailenG/agent-loadout/issues",
+  "repository": "https://github.com/DailenG/surjection",
+  "homepage": "https://surject.dev/",
+  "bugs": "https://github.com/DailenG/surjection/issues",
   "private": true,
   "type": "module",
   "scripts": {

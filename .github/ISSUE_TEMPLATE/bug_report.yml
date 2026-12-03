@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Loadout does not work as documented.
+description: Something in Surjection does not work as documented.
 labels: [bug]
 body:
   - type: markdown
@@ -11,8 +11,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Loadout version
-      description: Output of `loadout --version`, or the About page in the app.
+      label: Surjection version
+      description: Output of `surject --version`, or the About page in the app.
       placeholder: "0.2.0"
     validations:
       required: true
@@ -48,7 +48,7 @@ body:
       label: Where it happens
       options:
         - Desktop app
-        - loadout CLI
+        - surject CLI
         - Both
     validations:
       required: true
@@ -69,8 +69,8 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. loadout server add ...
-        2. loadout apply
+        1. surject server add ...
+        2. surject apply
         3. ...
     validations:
       required: true

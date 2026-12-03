@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Loadout",
-  "mainBinaryName": "agent-loadout-app",
-  "identifier": "dev.dailen.loadout",
+  "productName": "Surjection",
+  "mainBinaryName": "surjection",
+  "identifier": "dev.surject.surjection",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Loadout",
+        "title": "Surjection",
         "width": 1088,
         "height": 680,
         "minWidth": 960,
@@ -32,10 +32,10 @@
     "targets": "all",
     "license": "MIT",
     "publisher": "DailenG",
-    "homepage": "https://daileng.github.io/agent-loadout/",
+    "homepage": "https://surject.dev/",
     "category": "DeveloperTool",
     "shortDescription": "Manage MCP servers, skills and secret references for AI coding clients",
-    "longDescription": "Loadout manages MCP servers, skills and secret references for AI coding clients from one versioned, offline store. It writes each client's native config files, never touches entries it did not create, and keeps secret values out of the store.",
+    "longDescription": "Surjection manages MCP servers, skills and secret references for AI coding clients from one versioned, offline store. It writes each client's native config files, never touches entries it did not create, and keeps secret values out of the store.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -44,7 +44,7 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../crates/agent-loadout-core/agent-skill/loadout/": "agent-skill/loadout/"
+      "../crates/surjection-core/agent-skill/surjection/": "agent-skill/surjection/"
     },
     "windows": {
       "signCommand": {

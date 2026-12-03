@@ -2,13 +2,13 @@
 
 For anyone who applied something and wants it back the way it was: a
 server you just saved, an import, a skill install, or a client file that
-should be exactly what it was before Loadout wrote it. At the end, the
+should be exactly what it was before Surjection wrote it. At the end, the
 store and your client files are back to the earlier state, and the undo
 itself is recorded, so you can redo it.
 
 ## What you can undo
 
-Every change to Loadout's store is a commit, and every apply backs up each
+Every change to Surjection's store is a commit, and every apply backs up each
 client file before writing it. That gives three ways back:
 
 | You want to | Use | What changes |
@@ -38,7 +38,7 @@ Choose it, and the change is rolled back and applied.
 1. Open **History** and select the apply, for example "apply: 3 files
    (omp, claude-code)". Its actions appear under it.
 2. Choose **Undo this apply**. For the latest apply it runs at once; if
-   later applies changed the same entries, Loadout asks first ("Later
+   later applies changed the same entries, Surjection asks first ("Later
    applies changed the same entries.", **Undo anyway**).
 
    <picture><source media="(prefers-color-scheme: dark)" srcset="../media/undo-history.dark.webp"><img src="../media/undo-history.light.webp" alt="History with the apply &quot;apply: 3 files (omp, claude-code)&quot; selected and its actions, Undo this apply highlighted." width="1280" height="800"></picture>
@@ -62,7 +62,7 @@ apply** too.
    secret values is reported as **Backup removed**.
 
 Restoring a file does not change the store. If the file and the store
-now differ, `loadout status` shows it, and the next apply asks what to do
+now differ, `surject status` shows it, and the next apply asks what to do
 with the file (in the app, **Resolve...** in **Pending changes**).
 
 ![Undo in motion: History, the apply, Undo this apply, then Client file backups and Restore.](../media/undo.webp)
@@ -78,19 +78,19 @@ can return to it.
 ## On the command line
 
 ```sh
-loadout history                       # commits, with apply ids
-loadout rollback last                 # undo this machine's latest apply
-loadout rollback <APPLY-ID>           # or an older one (asks first; --yes to skip)
-loadout restore --files <APPLY-ID>    # client files back from that apply's backups
-loadout restore --files <APPLY-ID> --file ~/.claude.json   # only one file
-loadout restore <REV> --path server/github --apply         # one server from an earlier commit
+surject history                       # commits, with apply ids
+surject rollback last                 # undo this machine's latest apply
+surject rollback <APPLY-ID>           # or an older one (asks first; --yes to skip)
+surject restore --files <APPLY-ID>    # client files back from that apply's backups
+surject restore --files <APPLY-ID> --file ~/.claude.json   # only one file
+surject restore <REV> --path server/github --apply         # one server from an earlier commit
 ```
 
 ## Check that it worked
 
-- `loadout status` shows the entries as in sync (or lists those that
+- `surject status` shows the entries as in sync (or lists those that
   differ after a file restore).
-- `loadout history` shows the rollback or restore as a new commit.
+- `surject history` shows the rollback or restore as a new commit.
 - Open the client file, or the client's MCP view, and check the server is
   back (or gone).
 
@@ -98,7 +98,7 @@ loadout restore <REV> --path server/github --apply         # one server from an 
 
 A rollback and a restore are commits too: undo the rollback's own apply
 the same way, or restore the `auto/pre-rollback/...` or
-`auto/pre-restore/...` tag Loadout made before it.
+`auto/pre-restore/...` tag Surjection made before it.
 
 ## More detail
 

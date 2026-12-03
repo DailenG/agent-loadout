@@ -1,28 +1,28 @@
 <!doctype html>
-<html lang="en" data-repo="DailenG/agent-loadout">
+<html lang="en" data-repo="DailenG/surjection">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Loadout: one store for every AI coding agent's MCP servers and skills</title>
-  <meta name="description" content="Loadout keeps MCP servers, skills and secret references in one versioned, offline store and writes each AI coding client's native config file, without touching entries it did not write. Open source, MIT.">
+  <title>Surjection: the same MCP servers, skills and secrets onto every AI coding client</title>
+  <meta name="description" content="Surjection (formerly Loadout) keeps MCP servers, skills and secret references in one versioned, offline store and writes them into each AI coding client's native config file, without touching entries it did not write. Open source, MIT.">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#120d2b" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f7f4ff" media="(prefers-color-scheme: light)">
   <link rel="canonical" href="%SITE_URL%">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Loadout">
-  <meta property="og:title" content="Loadout: patch every AI coding agent from one store">
-  <meta property="og:description" content="MCP servers, skills and secret references in one versioned, offline store, written into each client's own config file. 38 client adapters. Open source, MIT.">
+  <meta property="og:site_name" content="Surjection">
+  <meta property="og:title" content="Surjection: the same setup, onto every client">
+  <meta property="og:description" content="MCP servers, skills and secret references in one versioned, offline store, written into each AI coding client's own config file. 38 client adapters. Open source, MIT. Formerly Loadout.">
   <meta property="og:url" content="%SITE_URL%">
   <meta property="og:image" content="%SITE_URL%img/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Loadout: one store patched into omp, Claude Code, Codex, Cursor and more.">
+  <meta property="og:image:alt" content="Surjection: the same setup, onto every client. One store mapped onto omp, Claude Code, Codex, Grok Build and more.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Loadout: patch every AI coding agent from one store">
-  <meta name="twitter:description" content="MCP servers, skills and secret references in one versioned, offline store, written into each client's own config file. Open source, MIT.">
+  <meta name="twitter:title" content="Surjection: the same setup, onto every client">
+  <meta name="twitter:description" content="MCP servers, skills and secret references in one versioned, offline store, written into each AI coding client's own config file. Open source, MIT.">
   <meta name="twitter:image" content="%SITE_URL%img/og.png">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="img/mark-small.svg" type="image/svg+xml">
@@ -31,14 +31,30 @@
   <link rel="preload" href="fonts/bricolage-grotesque-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/site.css">
   <script src="js/site.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Surjection",
+    "alternateName": "Loadout",
+    "description": "One versioned, offline store for the MCP servers, skills and secret references of AI coding clients, written into each client's own config file.",
+    "url": "%SITE_URL%",
+    "image": "%SITE_URL%img/og.png",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Windows, Linux, macOS (CLI)",
+    "license": "https://opensource.org/licenses/MIT",
+    "sameAs": "https://github.com/DailenG/surjection",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="top">
-    <a class="brand" href="./" aria-label="Loadout home">
+    <a class="brand" href="./" aria-label="Surjection home">
       <img class="brand__mark" src="img/mark.svg" width="32" height="32" alt="">
-      <span>Loadout</span>
+      <span>Surjection</span>
     </a>
     <nav class="top__nav" aria-label="Primary">
       <ul class="nav">
@@ -50,7 +66,7 @@
         <li><a href="#safety">Safety</a></li>
         <li><a href="#install">Install</a></li>
         <li><a href="docs/">Docs</a></li>
-        <li><a class="nav__gh" href="https://github.com/DailenG/agent-loadout">GitHub</a></li>
+        <li><a class="nav__gh" href="https://github.com/DailenG/surjection">GitHub</a></li>
       </ul>
     </nav>
   </header>
@@ -59,14 +75,15 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero__copy">
         <p class="readout"><span class="led led--on" aria-hidden="true"></span>Open source · MIT · Windows and Linux · Early development</p>
-        <h1 id="hero-title">Patch every agent<br>from <em>one store.</em></h1>
-        <p class="lede">Loadout keeps your MCP servers, skills and secret references in one versioned, offline store and writes them into each AI coding client's own config file. It changes only the entries it wrote, and secret values stay out of the store.</p>
+        <h1 id="hero-title">The same setup,<br>onto <em>every client.</em></h1>
+        <p class="lede">Surjection keeps your MCP servers, skills and secret references in one versioned, offline store and writes them into each AI coding client's own config file. It changes only the entries it wrote, and secret values stay out of the store.</p>
         <div class="cta">
           <div class="cta__row">
-            <a class="btn btn--signal" id="hero-download" href="#install">Download Loadout</a>
-            <a class="btn btn--line" href="https://github.com/DailenG/agent-loadout">View source</a>
+            <a class="btn btn--signal" id="hero-download" href="#install">Download Surjection</a>
+            <a class="btn btn--line" href="https://github.com/DailenG/surjection">View source</a>
           </div>
           <p class="cta__meta mono" id="hero-meta">Windows and Linux apps, and a CLI for macOS. <a href="#install">All install options</a></p>
+          <p class="cta__meta cta__former mono">Formerly Loadout. Existing installs move over on their own, and the <code>loadout</code> command keeps working. <a href="docs/#formerly-loadout">What changed</a></p>
         </div>
       </div>
 
@@ -104,7 +121,7 @@
           </section>
           <svg class="cables" aria-hidden="true"></svg>
         </div>
-        <figcaption id="bay-cap" class="bay__cap mono">Each cable is one native entry Loadout wrote and owns. Hand-written entries stay where they are.</figcaption>
+        <figcaption id="bay-cap" class="bay__cap mono">Each cable is one native entry Surjection wrote and owns. Hand-written entries stay where they are.</figcaption>
       </figure>
     </section>
 
@@ -157,7 +174,7 @@ GITHUB_PERSONAL_ACCESS_TOKEN =
 ~/.codex/config.toml   <span class="a">+1</span> ~0 -0
 ~/.cursor/mcp.json     +0 <span class="m">~1</span> -0
 <span class="c">not managed (foreign)  2 · skipped</span></code></pre>
-          <p>The plan compares what the store wants, what each file holds and what Loadout last wrote, per file and per entry. <code>loadout diff</code> shows the exact file diffs.</p>
+          <p>The plan compares what the store wants, what each file holds and what Surjection last wrote, per file and per entry. <code>surject diff</code> shows the exact file diffs.</p>
         </li>
         <li class="unit">
           <p class="unit__n mono">03 / Apply</p>
@@ -176,8 +193,8 @@ commit    <span class="k">0cc3f1a</span></code></pre>
          <span class="undo">Undo this apply</span>
 
 <span class="c">or on the command line</span>
-$ loadout rollback last</code></pre>
-          <p><b>Undo this apply</b> in History, or <code>loadout rollback last</code>. Entries you edited by hand since are not overwritten without asking.</p>
+$ surject rollback last</code></pre>
+          <p><b>Undo this apply</b> in History, or <code>surject rollback last</code>. Entries you edited by hand since are not overwritten without asking.</p>
         </li>
       </ol>
     </section>
@@ -186,30 +203,30 @@ $ loadout rollback last</code></pre>
       <header class="sec-head">
         <p class="readout">Bring your setup in</p>
         <h2 id="import-title">Start from what you already have.</h2>
-        <p class="sec-lede">Your clients already have MCP servers, skill folders and project folders. Loadout leaves them alone until you bring them in: the first start offers it, and the Import page does it any time. Scanning only reads.</p>
+        <p class="sec-lede">Your clients already have MCP servers, skill folders and project folders. Surjection leaves them alone until you bring them in: the first start offers it, and the Import page does it any time. Scanning only reads.</p>
       </header>
       <ul class="mods" role="list">
-        <li class="mod"><h3>Import MCP servers</h3><p>Reads your user files and the files of every project this machine knows. An entry that is the same everywhere becomes one server; one that differs shows its definitions side by side, to use one or keep both. Literal secrets move to the OS keyring, 1Password or an environment variable, and the store keeps a reference. <code>loadout import --scan</code></p></li>
-        <li class="mod"><h3>Adopt skill folders</h3><p>Skill folders a client already has become store skills, enabled where they were found. A folder that matches the store copy is replaced by Loadout's link and moved to the trash; one that would lose something is left as it is, with the reason. <code>loadout skills adopt</code></p></li>
-        <li class="mod"><h3>Discover projects</h3><p>Folders Claude Code, Codex, omp and Pi already know are offered as projects. They are added untrusted, so nothing applies until you review and trust each one. <code>loadout project discover</code></p></li>
-        <li class="mod"><h3>A welcome on first start</h3><p>A new install opens with what Loadout found on this machine ("6 MCP servers in 3 clients and 4 skills") and imports them in a few clicks, each secret sent to a reference. Already use Loadout on another machine? <b>Restore from remote</b> instead. Skip it, and it's not shown again.</p></li>
+        <li class="mod"><h3>Import MCP servers</h3><p>Reads your user files and the files of every project this machine knows. An entry that is the same everywhere becomes one server; one that differs shows its definitions side by side, to use one or keep both. Literal secrets move to the OS keyring, 1Password or an environment variable, and the store keeps a reference. <code>surject import --scan</code></p></li>
+        <li class="mod"><h3>Adopt skill folders</h3><p>Skill folders a client already has become store skills, enabled where they were found. A folder that matches the store copy is replaced by Surjection's link and moved to the trash; one that would lose something is left as it is, with the reason. <code>surject skills adopt</code></p></li>
+        <li class="mod"><h3>Discover projects</h3><p>Folders Claude Code, Codex, omp and Pi already know are offered as projects. They are added untrusted, so nothing applies until you review and trust each one. <code>surject project discover</code></p></li>
+        <li class="mod"><h3>A welcome on first start</h3><p>A new install opens with what Surjection found on this machine ("6 MCP servers in 3 clients and 4 skills") and imports them in a few clicks, each secret sent to a reference. Already use Surjection on another machine? <b>Restore from remote</b> instead. Skip it, and it's not shown again.</p></li>
         <li class="mod"><h3>Paste any config</h3><p>Paste a server snippet from a README or a service's setup page, in any client's JSON, TOML or YAML shape. A token in it goes to the OS keyring, 1Password or an environment variable before anything is saved, and never comes back to the window; a placeholder like <code>&lt;YOUR_TOKEN&gt;</code> becomes a secret to fill in later.</p></li>
-        <li class="mod"><h3>Coming from SkillDock?</h3><p>The migration brings in SkillDock's servers, skills, tags, settings and backup repository in one commit, with each plaintext secret sent to a reference. <code>~/.skilldock</code> is only read, so you can go back. <code>loadout migrate skilldock</code></p></li>
+        <li class="mod"><h3>Coming from SkillDock?</h3><p>The migration brings in SkillDock's servers, skills, tags, settings and backup repository in one commit, with each plaintext secret sent to a reference. <code>~/.skilldock</code> is only read, so you can go back. <code>surject migrate skilldock</code></p></li>
       </ul>
-      <p class="aside"><b>Not managed by Loadout</b> lists each client's other entries on the MCP page and in Tools, with <b>Import…</b> on each, and a one-line sidebar notice (“7 not managed”) says when new ones appear. An import that moved secrets out of a file offers to remove the backups that still hold the old values. Details: <a href="docs/user-guide.html#importing-in-the-app">user guide, Importing in the app</a>.</p>
+      <p class="aside"><b>Not managed by Surjection</b> lists each client's other entries on the MCP page and in Tools, with <b>Import…</b> on each, and a one-line sidebar notice (“7 not managed”) says when new ones appear. An import that moved secrets out of a file offers to remove the backups that still hold the old values. Details: <a href="docs/user-guide.html#importing-in-the-app">user guide, Importing in the app</a>.</p>
     </section>
 
     <section class="sec sources" id="sources" aria-labelledby="sources-title">
       <header class="sec-head">
         <p class="readout">Install from anywhere, safely</p>
         <h2 id="sources-title">Ask first. Scan always. Pin everything.</h2>
-        <p class="sec-lede">Skills and MCP servers can come from any Git repository or folder. Code from someone else runs with your permissions, so Loadout asks before it trusts a new source, scans what it fetched before anything is saved, and pins what it installs to the exact commit or version it checked.</p>
+        <p class="sec-lede">Skills and MCP servers can come from any Git repository or folder. Code from someone else runs with your permissions, so Surjection asks before it trusts a new source, scans what it fetched before anything is saved, and pins what it installs to the exact commit or version it checked.</p>
       </header>
       <ul class="mods" role="list">
-        <li class="mod"><h3>MCP servers from Git or a folder</h3><p>Point Install at a repository or folder. Loadout reads its MCP Registry <code>server.json</code>, MCPB manifest or committed client configs, or treats the repository itself as the server, and proposes drafts you review, edit and enable per client. Commands are pinned to the resolved commit or package version (a package without a version is marked Not pinned), and secrets become references. <code>loadout server add --from &lt;url|path&gt;</code></p></li>
-        <li class="mod"><h3>Do you trust this source?</h3><p>The first install, update or save from a source you have not trusted asks: this time only, always (the repository, its owner, or a self-hosted host), or cancel. A force-push or a moved repository makes trust lapse, and an unencrypted <code>http://</code> or <code>git://</code> address is never covered by HTTPS trust. Settings &gt; Sources lists every decision, and a block beats any trust. <code>loadout source ls</code></p></li>
+        <li class="mod"><h3>MCP servers from Git or a folder</h3><p>Point Install at a repository or folder. Surjection reads its MCP Registry <code>server.json</code>, MCPB manifest or committed client configs, or treats the repository itself as the server, and proposes drafts you review, edit and enable per client. Commands are pinned to the resolved commit or package version (a package without a version is marked Not pinned), and secrets become references. <code>surject server add --from &lt;url|path&gt;</code></p></li>
+        <li class="mod"><h3>Do you trust this source?</h3><p>The first install, update or save from a source you have not trusted asks: this time only, always (the repository, its owner, or a self-hosted host), or cancel. A force-push or a moved repository makes trust lapse, and an unencrypted <code>http://</code> or <code>git://</code> address is never covered by HTTPS trust. Settings &gt; Sources lists every decision, and a block beats any trust. <code>surject source ls</code></p></li>
         <li class="mod"><h3>Built-in offline scan</h3><p>Every skill and server draft is scanned on your machine before it is saved: download-and-run commands, credential theft, hidden text and prompt overrides, native binaries, unpinned commands. Dangerous findings block until you choose <b>Install anyway</b>; trusting a source never skips the scan.</p></li>
-        <li class="mod"><h3>A second opinion, on your machine</h3><p>Optionally add NVIDIA SkillSpector: <b>Set up SkillSpector</b> in Settings &gt; Security gets it in one step. Without uv on your PATH, Loadout downloads a hash-pinned uv into its own data folder, then the pinned 2.13.7 and Python 3.13; nothing outside that folder changes, and <b>Remove</b> undoes it. Your own uv or <code>skillspector</code> works too. Scans are static, local and bounded (a skill with scripts takes a minute or more; the review shows the time so far), with AI provider keys kept out of its environment; only a skill's dependency names and versions go to OSV.dev. It is off until you turn it on; a dangerous verdict needs the same <b>Install anyway</b>, and "not scanned" never blocks. <code>loadout scanner setup</code></p></li>
+        <li class="mod"><h3>A second opinion, on your machine</h3><p>Optionally add NVIDIA SkillSpector: <b>Set up SkillSpector</b> in Settings &gt; Security gets it in one step. Without uv on your PATH, Surjection downloads a hash-pinned uv into its own data folder, then the pinned 2.13.7 and Python 3.13; nothing outside that folder changes, and <b>Remove</b> undoes it. Your own uv or <code>skillspector</code> works too. Scans are static, local and bounded (a skill with scripts takes a minute or more; the review shows the time so far), with AI provider keys kept out of its environment; only a skill's dependency names and versions go to OSV.dev. It is off until you turn it on; a dangerous verdict needs the same <b>Install anyway</b>, and "not scanned" never blocks. <code>surject scanner setup</code></p></li>
       </ul>
       <p class="aside">Trust is never implicit: <code>--yes</code> never grants it, and a run without a terminal needs an explicit <code>--trust-source</code>. Details: <a href="docs/user-guide.html#source-trust">user guide, Source trust</a> and <a href="docs/security.html">Security model</a>.</p>
     </section>
@@ -218,21 +235,21 @@ $ loadout rollback last</code></pre>
       <header class="sec-head">
         <p class="readout">Catalogs and agents</p>
         <h2 id="catalogs-title">Find it, check it, then install it.</h2>
-        <p class="sec-lede">Browse MCP servers and skills from public catalogs inside Loadout, and give your coding agent a skill that explains your setup without letting it change anything.</p>
+        <p class="sec-lede">Browse MCP servers and skills from public catalogs inside Surjection, and give your coding agent a skill that explains your setup without letting it change anything.</p>
       </header>
       <ul class="mods" role="list">
-        <li class="mod"><h3>Browse catalogs</h3><p>Search the Official MCP Registry, Anthropic's skills and plugin marketplace, and any MCP registry, Git repository of skills or Claude Code plugin marketplace you add. Each result shows who published it, what it needs and how it is pinned. Installing goes through the same review, trust question and scan as any Git source. <code>loadout catalog search &lt;words&gt;</code></p></li>
-        <li class="mod"><h3>Online only when you say so</h3><p>Online catalogs stay off until you turn them on, and Loadout asks before it contacts each new catalog host. It contacts a catalog only when you open Browse, search, open an entry or install, never in the background, and keeps results for a day so they still show offline, labeled with their age. Installing a skill from a Git tap is a Git install and contacts that host like any other.</p></li>
-        <li class="mod"><h3>A Loadout skill for agents</h3><p>Settings &gt; Agent integration adds a read-only skill to omp and your other clients. It teaches the agent Loadout's status, diff, scan and dry-run commands, and hands every change back to you as a command to run or a place in the app. <code>loadout agent install</code></p></li>
+        <li class="mod"><h3>Browse catalogs</h3><p>Search the Official MCP Registry, Anthropic's skills and plugin marketplace, and any MCP registry, Git repository of skills or Claude Code plugin marketplace you add. Each result shows who published it, what it needs and how it is pinned. Installing goes through the same review, trust question and scan as any Git source. <code>surject catalog search &lt;words&gt;</code></p></li>
+        <li class="mod"><h3>Online only when you say so</h3><p>Online catalogs stay off until you turn them on, and Surjection asks before it contacts each new catalog host. It contacts a catalog only when you open Browse, search, open an entry or install, never in the background, and keeps results for a day so they still show offline, labeled with their age. Installing a skill from a Git tap is a Git install and contacts that host like any other.</p></li>
+        <li class="mod"><h3>A Surjection skill for agents</h3><p>Settings &gt; Agent integration adds a read-only skill to omp and your other clients. It teaches the agent Surjection's status, diff, scan and dry-run commands, and hands every change back to you as a command to run or a place in the app. <code>surject agent install</code></p></li>
       </ul>
-      <p class="aside">Registry trust is keyed on what actually runs (the package or the server's host), never on the repository a publisher claims, which is shown as unverified. Data from the Official MCP Registry is shown as published there, with no endorsement implied, and the Official mark is kept for Anthropic's own skills and plugins. Details: <a href="docs/user-guide.html#catalogs">user guide, Catalogs</a> and <a href="docs/user-guide.html#the-loadout-skill-for-agents">The Loadout skill for agents</a>.</p>
+      <p class="aside">Registry trust is keyed on what actually runs (the package or the server's host), never on the repository a publisher claims, which is shown as unverified. Data from the Official MCP Registry is shown as published there, with no endorsement implied, and the Official mark is kept for Anthropic's own skills and plugins. Details: <a href="docs/user-guide.html#catalogs">user guide, Catalogs</a> and <a href="docs/user-guide.html#the-surjection-skill-for-agents">The Surjection skill for agents</a>.</p>
     </section>
 
     <section class="sec dialects" id="dialects" aria-labelledby="dialects-title">
       <header class="sec-head">
         <p class="readout">One entry, many dialects</p>
         <h2 id="dialects-title">Written the way each client reads it.</h2>
-        <p class="sec-lede">You define a server once. Loadout renders it into each client's own file, in that client's own syntax, down to how it spells a secret reference. Here the alias <code>GITHUB_PAT</code> points at an environment variable.</p>
+        <p class="sec-lede">You define a server once. Surjection renders it into each client's own file, in that client's own syntax, down to how it spells a secret reference. Here the alias <code>GITHUB_PAT</code> points at an environment variable.</p>
       </header>
       <div class="rosetta">
         <article class="rosetta__src">
@@ -274,14 +291,14 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
           </article>
         </div>
       </div>
-      <p class="aside">When the alias points at the OS keyring or 1Password, or a client cannot expand references, Loadout starts the server through <code>loadout exec</code>, which fetches the value in memory at launch. A secret that cannot be resolved on a machine blocks that server there instead of writing an empty value.</p>
+      <p class="aside">When the alias points at the OS keyring or 1Password, or a client cannot expand references, Surjection starts the server through <code>surject exec</code>, which fetches the value in memory at launch. A secret that cannot be resolved on a machine blocks that server there instead of writing an empty value.</p>
     </section>
 
     <section class="sec clients" id="clients" aria-labelledby="clients-title">
       <header class="sec-head">
         <p class="readout">Clients</p>
         <h2 id="clients-title">38 client adapters, native formats.</h2>
-        <p class="sec-lede">JSON, JSONC, JSON5, TOML and YAML, edited in place. Client names are trademarks of their owners; Loadout is not affiliated with any of them.</p>
+        <p class="sec-lede">JSON, JSONC, JSON5, TOML and YAML, edited in place. Client names are trademarks of their owners; Surjection is not affiliated with any of them.</p>
       </header>
       <div class="tiers">
         <section class="tier tier--daily" aria-labelledby="tier-daily">
@@ -313,7 +330,7 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
           </ul>
         </section>
       </div>
-      <p class="aside">omp is listed first because Loadout is built and tested with omp first. Tiers C and D are built from each client's documentation and covered by automated tests; their checks against the real clients are still open. Every file path, format and capability: <a href="docs/adapters.html">Supported clients</a>.</p>
+      <p class="aside">omp is listed first because Surjection is built and tested with omp first. Tiers C and D are built from each client's documentation and covered by automated tests; their checks against the real clients are still open. Every file path, format and capability: <a href="docs/adapters.html">Supported clients</a>.</p>
     </section>
 
     <section class="sec safety" id="safety" aria-labelledby="safety-title">
@@ -322,29 +339,29 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
         <h2 id="safety-title">Built so it can't make a mess.</h2>
       </header>
       <ul class="mods" role="list">
-        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Owns only what it wrote</h3><p>A machine-local ledger records every entry Loadout wrote. Everything else is foreign: never edited, disabled or removed, unless you import or adopt it.</p></li>
+        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Owns only what it wrote</h3><p>A machine-local ledger records every entry Surjection wrote. Everything else is foreign: never edited, disabled or removed, unless you import or adopt it.</p></li>
         <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Secrets by reference</h3><p>Env vars, the OS keyring or 1Password. A leak scanner checks every store commit and refuses anything that looks like a secret value.</p></li>
         <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Every change is a commit</h3><p>Local git history with diffs, tags and restore. Client files are backed up before each write and can be put back byte for byte.</p></li>
-        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Projects need trust</h3><p>A project manifest can start programs, so Loadout applies it only after you review its diff and trust that exact content.</p></li>
-        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Format-preserving edits</h3><p>Comments, key order, indentation and every entry Loadout does not own stay byte for byte the same.</p></li>
-        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>No vendor in the loop</h3><p>No account and no telemetry. Everything works offline; the only request Loadout makes on its own is the app's update check, which Settings &gt; Updates turns off. Optional remotes are any git URL or a plain folder. Ledger, trust and secret values never leave the machine.</p></li>
-        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Leave any time</h3><p><b>Settings &gt; Stop managing</b> hands every client file and skill folder back in the client's own format, so everything keeps working without Loadout, and lists any environment variable you'd need to set. It has <b>Undo</b>. <code>loadout eject</code></p></li>
-        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Safe upgrades</h3><p>The data folder is versioned. A newer Loadout upgrades older data in place; an older one refuses data written by a newer version instead of damaging it.</p></li>
-        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Bug reports without leaks</h3><p>A local, redacted log and <b>Copy diagnostic report</b> (<code>loadout doctor --report</code>): versions, counts and recent events, with no secrets, file contents or full paths. Nothing is sent anywhere.</p></li>
+        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Projects need trust</h3><p>A project manifest can start programs, so Surjection applies it only after you review its diff and trust that exact content.</p></li>
+        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Format-preserving edits</h3><p>Comments, key order, indentation and every entry Surjection does not own stay byte for byte the same.</p></li>
+        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>No vendor in the loop</h3><p>No account and no telemetry. Everything works offline; the only request Surjection makes on its own is the app's update check, which Settings &gt; Updates turns off. Optional remotes are any git URL or a plain folder. Ledger, trust and secret values never leave the machine.</p></li>
+        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Leave any time</h3><p><b>Settings &gt; Stop managing</b> hands every client file and skill folder back in the client's own format, so everything keeps working without Surjection, and lists any environment variable you'd need to set. It has <b>Undo</b>. <code>surject eject</code></p></li>
+        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Safe upgrades</h3><p>The data folder is versioned. A newer Surjection upgrades older data in place; an older one refuses data written by a newer version instead of damaging it.</p></li>
+        <li class="mod"><span class="sw" aria-hidden="true"></span><h3>Bug reports without leaks</h3><p>A local, redacted log and <b>Copy diagnostic report</b> (<code>surject doctor --report</code>): versions, counts and recent events, with no secrets, file contents or full paths. Nothing is sent anywhere.</p></li>
       </ul>
-      <p class="aside">Threat model and design: <a href="docs/security.html">Security model</a>. Report a vulnerability: <a href="https://github.com/DailenG/agent-loadout/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+      <p class="aside">Threat model and design: <a href="docs/security.html">Security model</a>. Report a vulnerability: <a href="https://github.com/DailenG/surjection/blob/main/SECURITY.md">SECURITY.md</a>.</p>
     </section>
 
     <section class="sec readonly" id="read-only" aria-labelledby="readonly-title">
       <header class="sec-head">
         <p class="readout">Read-only aware</p>
         <h2 id="readonly-title">Locked files stay locked.</h2>
-        <p class="sec-lede">Some client files can be read but not written by your account: a project folder managed by a security-focused installer, a file marked read only, a read-only network share. Loadout shows them, says why, and plans around them.</p>
+        <p class="sec-lede">Some client files can be read but not written by your account: a project folder managed by a security-focused installer, a file marked read only, a read-only network share. Surjection shows them, says why, and plans around them.</p>
       </header>
       <ul class="mods" role="list">
         <li class="mod"><h3>Says why</h3><p>A lock marks each read-only file, skill folder and project with its reason: the permissions (<code>acl</code>), the read-only attribute, another owner, or a share or drive that denies writing. The CLI prints <code>read-only (&lt;kind&gt;)</code> after the file.</p></li>
         <li class="mod"><h3>Blocked, not failed</h3><p>Entries that would write a read-only file are blocked (<code>read_only_target</code>) before anything is written, every other file still applies, and the exit code ignores them. A file that turns read only during the run is reported the same way.</p></li>
-        <li class="mod"><h3>Still useful</h3><p>You can still view a read-only file, diff it and import a definition from it into the store; Loadout never overwrites the entry there. The check itself never writes and gives up after two seconds on a stalled share.</p></li>
+        <li class="mod"><h3>Still useful</h3><p>You can still view a read-only file, diff it and import a definition from it into the store; Surjection never overwrites the entry there. The check itself never writes and gives up after two seconds on a stalled share.</p></li>
       </ul>
     </section>
 
@@ -352,13 +369,13 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
       <header class="sec-head">
         <p class="readout">The desktop app</p>
         <h2 id="screens-title">Everything in view.</h2>
-        <p class="sec-lede">The app and the <code>loadout</code> command line work on the same data. Screenshots use sample data.</p>
+        <p class="sec-lede">The app and the <code>surject</code> command line work on the same data. Screenshots use sample data.</p>
       </header>
       <div class="gallery">
         <figure class="monitor">
           <picture>
             <source srcset="img/screens/mcp.webp" type="image/webp">
-            <img src="img/screens/mcp.png" width="1088" height="680" loading="lazy" decoding="async" alt="The MCP page in light mode: the line 7 managed, 7 not managed by Loadout above servers such as GitHub, Context7, Filesystem, Sentry, Playwright and Linear, each with its transport and how many clients it is enabled for. GitHub and Filesystem carry a Read only badge, Sentry shows the warning A secret has no value, and the sidebar shows 7 not managed.">
+            <img src="img/screens/mcp.png" width="1088" height="680" loading="lazy" decoding="async" alt="The MCP page in light mode: the line 8 managed, 7 not managed by Surjection above servers such as GitHub, Context7, Filesystem, Sentry, Playwright and Linear, each with its transport and how many clients it is enabled for. GitHub and Filesystem carry a Read only badge, Sentry shows the warning A secret has no value, and the sidebar shows 7 not managed.">
           </picture>
           <figcaption class="mono">MCP · one list for every client</figcaption>
         </figure>
@@ -372,14 +389,14 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
         <figure class="monitor">
           <picture>
             <source srcset="img/screens/skills-adopt.webp" type="image/webp">
-            <img src="img/screens/skills-adopt.png" width="1088" height="680" loading="lazy" decoding="async" alt="The Skills page in dark mode on Claude Code's skill folder, ~/.claude/skills: code-review is managed by Loadout, and pdf-tools, release-notes and My Notes are unmanaged real folders, each with an Adopt button, plus Adopt all identical at the top.">
+            <img src="img/screens/skills-adopt.png" width="1088" height="680" loading="lazy" decoding="async" alt="The Skills page in dark mode on Claude Code's skill folder, ~/.claude/skills: code-review is managed by Surjection, and pdf-tools, release-notes and My Notes are unmanaged real folders, each with an Adopt button, plus Adopt all identical at the top.">
           </picture>
           <figcaption class="mono">Skills · adopt the folders you already have</figcaption>
         </figure>
         <figure class="monitor">
           <picture>
             <source srcset="img/screens/apply-drawer.webp" type="image/webp">
-            <img src="img/screens/apply-drawer.png" width="1088" height="680" loading="lazy" decoding="async" alt="The Pending changes drawer in dark mode: omp's and Codex's user files each add one entry. Cursor's ~/.cursor/mcp.json and a project's .mcp.json are marked Read only and blocked, with the note that Loadout does not write those files and applies the others. Below, a store change waits with a Discard button.">
+            <img src="img/screens/apply-drawer.png" width="1088" height="680" loading="lazy" decoding="async" alt="The Pending changes drawer in dark mode: omp's and Codex's user files each add one entry. Cursor's ~/.cursor/mcp.json and a project's .mcp.json are marked Read only and blocked, with the note that Surjection does not write those files and applies the others. Below, a store change waits with a Discard button.">
           </picture>
           <figcaption class="mono">Pending changes · read-only files blocked, not failed</figcaption>
         </figure>
@@ -414,14 +431,14 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
         <figure class="monitor">
           <picture>
             <source srcset="img/screens/browse.webp" type="image/webp">
-            <img src="img/screens/browse.png" width="1088" height="680" loading="lazy" decoding="async" alt="Install, Browse in light mode: a search for weather. The Official MCP Registry section, with Data from the Official MCP Registry, lists Weather, pinned to version 1.2.0, and Weather (legacy), marked Deprecated and Not pinned, each with its publisher and the note namespace ownership checked by the registry. Below, Anthropic skills, marked Official, shows 0 results saved 2 hours ago, and Team skills shows stale saved results because it could not be refreshed.">
+            <img src="img/screens/browse.png" width="1088" height="680" loading="lazy" decoding="async" alt="Install, Browse in light mode: a search for weather. The Official MCP Registry section, with Data from the Official MCP Registry, lists Weather, pinned to version 1.2.0, and Weather (legacy), marked Deprecated and Not pinned, each with its publisher and the note namespace ownership checked by the registry. Below, Anthropic skills, marked Official, shows 0 results saved 2 hours ago, followed by skills.sh and Team skills.">
           </picture>
           <figcaption class="mono">Browse · catalogs, with their age and pins</figcaption>
         </figure>
         <figure class="monitor">
           <picture>
             <source srcset="img/screens/agent-integration.webp" type="image/webp">
-            <img src="img/screens/agent-integration.png" width="1088" height="680" loading="lazy" decoding="async" alt="Settings, Agent integration in light mode: the Loadout skill for agents, a read-only skill that teaches coding agents Loadout's status, plan and scan commands and gives you the command for any change, with View skill files; version 0.6.0 in the store and up to date, with Remove from store; and a checkbox per client, oh-my-pi turned on, Claude Code and Codex off.">
+            <img src="img/screens/agent-integration.png" width="1088" height="680" loading="lazy" decoding="async" alt="Settings, Agent integration in light mode: the Surjection skill for agents, a read-only skill that teaches coding agents Surjection's status, plan and scan commands and gives you the command for any change, with View skill files; version 0.6.0 in the store and up to date, with Remove from store; and a checkbox per client, oh-my-pi turned on, Claude Code and Codex off.">
           </picture>
           <figcaption class="mono">Agent integration · a read-only skill for agents</figcaption>
         </figure>
@@ -431,8 +448,8 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
     <section class="sec install" id="install" aria-labelledby="install-title">
       <header class="sec-head">
         <p class="readout">Patch in</p>
-        <h2 id="install-title">Install Loadout</h2>
-        <p class="sec-lede">Downloads come from the <a href="https://github.com/DailenG/agent-loadout/releases/latest">latest GitHub release</a><span data-release-version></span>. Each release lists the SHA-256 hash of every file in <code>SHA256SUMS</code>.</p>
+        <h2 id="install-title">Install Surjection</h2>
+        <p class="sec-lede">Downloads come from the <a href="https://github.com/DailenG/surjection/releases/latest">latest GitHub release</a><span data-release-version></span>. Each release lists the SHA-256 hash of every file in <code>SHA256SUMS</code>.</p>
       </header>
       <div class="console">
         <div class="tabs" role="tablist" aria-label="Operating system" hidden>
@@ -442,22 +459,22 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
         </div>
         <section class="panel" id="p-windows" aria-labelledby="h-windows">
           <h3 class="panel__h" id="h-windows">Windows</h3>
-          <p>Signed per-user installer: no administrator rights, puts <code>loadout</code> on your <code>PATH</code> and updates itself. Windows 11, x64.</p>
+          <p>Signed per-user installer: no administrator rights, puts <code>surject</code> on your <code>PATH</code> and updates itself. Windows 11, x64.</p>
           <div class="dl">
-            <a class="btn btn--signal" data-asset="windows" href="https://github.com/DailenG/agent-loadout/releases/latest">Download the installer</a>
-            <span class="dl__file mono" data-asset-name="windows">Loadout_X.Y.Z_x64-setup.exe</span>
+            <a class="btn btn--signal" data-asset="windows" href="https://github.com/DailenG/surjection/releases/latest">Download the installer</a>
+            <span class="dl__file mono" data-asset-name="windows">Surjection_X.Y.Z_x64-setup.exe</span>
           </div>
           <ul class="chans" role="list">
             <!-- channels:windows -->
             <li class="chan" data-channel="winget" data-status="pending">
               <div class="chan__head"><b>winget</b><span class="status status--pending">Pending</span></div>
-              <div class="term"><span class="prompt" aria-hidden="true">PS&gt;</span><code>winget install --id DailenG.AgentLoadout</code><button class="copy" type="button" data-copy="winget install --id DailenG.AgentLoadout" hidden>Copy</button></div>
+              <div class="term"><span class="prompt" aria-hidden="true">PS&gt;</span><code>winget install --id DailenG.Surjection</code><button class="copy" type="button" data-copy="winget install --id DailenG.Surjection" hidden>Copy</button></div>
               <p class="note">Submitted to winget-pkgs (kept at the latest release) and waiting for a moderator's review. Until then, use the installer above.</p>
             </li>
-            <li class="chan" data-channel="chocolatey" data-status="live">
-              <div class="chan__head"><b>Chocolatey</b><span class="status status--live">Available</span></div>
-              <div class="term"><span class="prompt" aria-hidden="true">PS&gt;</span><code>choco install agent-loadout</code><button class="copy" type="button" data-copy="choco install agent-loadout" hidden>Copy</button></div>
-              <p class="note"><a href="https://community.chocolatey.org/packages/agent-loadout">Chocolatey package page</a></p>
+            <li class="chan" data-channel="chocolatey" data-status="pending">
+              <div class="chan__head"><b>Chocolatey</b><span class="status status--pending">Pending</span></div>
+              <div class="term"><span class="prompt" aria-hidden="true">PS&gt;</span><code>choco install surjection</code><button class="copy" type="button" data-copy="choco install surjection" hidden>Copy</button></div>
+              <p class="note">Waiting for moderation on the Chocolatey Community Repository (a new package's first versions are reviewed by hand). It installs per user, like the installer.</p>
             </li>
             <!-- /channels -->
           </ul>
@@ -466,43 +483,43 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
           <h3 class="panel__h" id="h-linux">Linux</h3>
           <p>The AppImage runs on most distributions and updates itself. Prefer your package manager? Use the <code>.deb</code> or <code>.rpm</code>. x86_64.</p>
           <div class="dl">
-            <a class="btn btn--signal" data-asset="appimage" href="https://github.com/DailenG/agent-loadout/releases/latest">Download the AppImage</a>
-            <a class="btn btn--line" data-asset="deb" href="https://github.com/DailenG/agent-loadout/releases/latest">.deb</a>
-            <a class="btn btn--line" data-asset="rpm" href="https://github.com/DailenG/agent-loadout/releases/latest">.rpm</a>
+            <a class="btn btn--signal" data-asset="appimage" href="https://github.com/DailenG/surjection/releases/latest">Download the AppImage</a>
+            <a class="btn btn--line" data-asset="deb" href="https://github.com/DailenG/surjection/releases/latest">.deb</a>
+            <a class="btn btn--line" data-asset="rpm" href="https://github.com/DailenG/surjection/releases/latest">.rpm</a>
           </div>
-          <div class="term"><span class="prompt" aria-hidden="true">$</span><code>chmod +x agent-loadout_*_amd64.AppImage</code><button class="copy" type="button" data-copy="chmod +x agent-loadout_*_amd64.AppImage" hidden>Copy</button></div>
-          <div class="term"><span class="prompt" aria-hidden="true">$</span><code>sudo apt install ./agent-loadout_*_amd64.deb</code><button class="copy" type="button" data-copy="sudo apt install ./agent-loadout_*_amd64.deb" hidden>Copy</button></div>
-          <div class="term"><span class="prompt" aria-hidden="true">$</span><code>sudo dnf install ./agent-loadout-*.x86_64.rpm</code><button class="copy" type="button" data-copy="sudo dnf install ./agent-loadout-*.x86_64.rpm" hidden>Copy</button></div>
+          <div class="term"><span class="prompt" aria-hidden="true">$</span><code>chmod +x surjection_*_amd64.AppImage</code><button class="copy" type="button" data-copy="chmod +x surjection_*_amd64.AppImage" hidden>Copy</button></div>
+          <div class="term"><span class="prompt" aria-hidden="true">$</span><code>sudo apt install ./surjection_*_amd64.deb</code><button class="copy" type="button" data-copy="sudo apt install ./surjection_*_amd64.deb" hidden>Copy</button></div>
+          <div class="term"><span class="prompt" aria-hidden="true">$</span><code>sudo dnf install ./surjection-*.x86_64.rpm</code><button class="copy" type="button" data-copy="sudo dnf install ./surjection-*.x86_64.rpm" hidden>Copy</button></div>
           <ul class="chans" role="list">
             <!-- channels:linux -->
             <li class="chan" data-channel="aur-bin" data-status="pending">
-              <div class="chan__head"><b>AUR: agent-loadout-bin</b><span class="status status--pending">Pending</span></div>
-              <div class="term"><span class="prompt" aria-hidden="true">$</span><code>yay -S agent-loadout-bin</code><button class="copy" type="button" data-copy="yay -S agent-loadout-bin" hidden>Copy</button></div>
+              <div class="chan__head"><b>AUR: surjection-bin</b><span class="status status--pending">Pending</span></div>
+              <div class="term"><span class="prompt" aria-hidden="true">$</span><code>yay -S surjection-bin</code><button class="copy" type="button" data-copy="yay -S surjection-bin" hidden>Copy</button></div>
               <p class="note">Not on the AUR yet: AUR account registration is closed for now. Until then, build it from the repository (below).</p>
             </li>
             <li class="chan" data-channel="aur" data-status="pending">
-              <div class="chan__head"><b>AUR: agent-loadout (source)</b><span class="status status--pending">Pending</span></div>
-              <div class="term"><span class="prompt" aria-hidden="true">$</span><code>yay -S agent-loadout</code><button class="copy" type="button" data-copy="yay -S agent-loadout" hidden>Copy</button></div>
+              <div class="chan__head"><b>AUR: surjection (source)</b><span class="status status--pending">Pending</span></div>
+              <div class="term"><span class="prompt" aria-hidden="true">$</span><code>yay -S surjection</code><button class="copy" type="button" data-copy="yay -S surjection" hidden>Copy</button></div>
               <p class="note">Not on the AUR yet: AUR account registration is closed for now.</p>
             </li>
             <!-- /channels -->
           </ul>
-          <p class="note">Arch Linux, until the AUR packages are published: <code>git clone https://github.com/DailenG/agent-loadout</code>, then <code>makepkg -si</code> in <code>packaging/aur/agent-loadout-bin</code>.</p>
+          <p class="note">Arch Linux, until the AUR packages are published: <code>git clone https://github.com/DailenG/surjection</code>, then <code>makepkg -si</code> in <code>packaging/aur/surjection-bin</code>.</p>
         </section>
         <section class="panel" id="p-macos" aria-labelledby="h-macos">
           <h3 class="panel__h" id="h-macos">macOS and CLI</h3>
-          <p>A macOS app is in development, and we need testers: if you have a Mac and would like to help, <a href="https://github.com/DailenG/agent-loadout/issues/new?title=macOS%20tester">say so in an issue</a>. Until then, the <code>loadout</code> command line builds on macOS, and on any system with stable Rust, straight from the repository:</p>
-          <div class="term"><span class="prompt" aria-hidden="true">$</span><code>cargo install --git https://github.com/DailenG/agent-loadout agent-loadout</code><button class="copy" type="button" data-copy="cargo install --git https://github.com/DailenG/agent-loadout agent-loadout" hidden>Copy</button></div>
+          <p>A macOS app is in development, and we need testers: if you have a Mac and would like to help, <a href="https://github.com/DailenG/surjection/issues/new?title=macOS%20tester">say so in an issue</a>. Until then, the <code>surject</code> command line builds on macOS, and on any system with stable Rust, straight from the repository:</p>
+          <div class="term"><span class="prompt" aria-hidden="true">$</span><code>cargo install --git https://github.com/DailenG/surjection surjection</code><button class="copy" type="button" data-copy="cargo install --git https://github.com/DailenG/surjection surjection" hidden>Copy</button></div>
           <ul class="chans" role="list">
             <!-- channels:cli -->
             <li class="chan" data-channel="crates" data-status="pending">
               <div class="chan__head"><b>crates.io</b><span class="status status--pending">Pending</span></div>
-              <div class="term"><span class="prompt" aria-hidden="true">$</span><code>cargo install agent-loadout</code><button class="copy" type="button" data-copy="cargo install agent-loadout" hidden>Copy</button></div>
-              <p class="note">Not on crates.io yet; use the git install above. The crates.io crate named loadout is an unrelated project.</p>
+              <div class="term"><span class="prompt" aria-hidden="true">$</span><code>cargo install surjection</code><button class="copy" type="button" data-copy="cargo install surjection" hidden>Copy</button></div>
+              <p class="note">Not on crates.io yet; use the git install above.</p>
             </li>
             <!-- /channels -->
           </ul>
-          <p class="note">Check the install with <code>loadout --version</code>. Then follow <a href="docs/getting-started.html">Getting started</a>.</p>
+          <p class="note">Check the install with <code>surject --version</code>. Then follow <a href="docs/getting-started.html">Getting started</a>.</p>
         </section>
       </div>
       <p class="aside">Per-OS details, checksums, updates and uninstalling: <a href="docs/user-guide.html#install">user guide, Install</a>.</p>
@@ -515,28 +532,28 @@ clients = ["omp", "cursor", "opencode"]</code></pre>
         <p class="sec-lede">MIT licensed and developed in the open. Every claim on this page can be checked against the repository.</p>
       </header>
       <ul class="links" role="list">
-        <li><a href="https://github.com/DailenG/agent-loadout"><b>GitHub</b><span>Source, issues and pull requests</span></a></li>
+        <li><a href="https://github.com/DailenG/surjection"><b>GitHub</b><span>Source, issues and pull requests</span></a></li>
         <li><a href="docs/getting-started.html"><b>Getting started</b><span>From install to your first apply and back</span></a></li>
         <li><a href="docs/how-to/index.html"><b>How-to guides</b><span>Step-by-step guides for common tasks</span></a></li>
         <li><a href="docs/user-guide.html"><b>User guide</b><span>Every task in the app and the CLI</span></a></li>
-        <li><a href="docs/cli.html"><b>CLI reference</b><span>Every <code>loadout</code> command and option</span></a></li>
+        <li><a href="docs/cli.html"><b>CLI reference</b><span>Every <code>surject</code> command and option</span></a></li>
         <li><a href="docs/adapters.html"><b>Client adapters</b><span>Files, formats and checks per client</span></a></li>
-        <li><a href="https://deepwiki.com/DailenG/agent-loadout"><b>DeepWiki</b><span>Ask questions about the code</span></a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/releases"><b>Releases</b><span>Downloads, checksums and notes</span></a></li>
+        <li><a href="https://deepwiki.com/DailenG/surjection"><b>DeepWiki</b><span>Ask questions about the code</span></a></li>
+        <li><a href="https://github.com/DailenG/surjection/releases"><b>Releases</b><span>Downloads, checksums and notes</span></a></li>
       </ul>
     </section>
   </main>
 
   <footer class="foot">
-    <div class="foot__brand"><img src="img/mark.svg" width="28" height="28" alt=""> <span>Loadout</span></div>
+    <div class="foot__brand"><img src="img/mark.svg" width="28" height="28" alt=""> <span>Surjection</span></div>
     <nav aria-label="Footer">
       <ul class="foot__links">
-        <li><a href="https://github.com/DailenG/agent-loadout">GitHub</a></li>
+        <li><a href="https://github.com/DailenG/surjection">GitHub</a></li>
         <li><a href="docs/">Documentation</a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/blob/main/CHANGELOG.md">Changelog</a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/blob/main/SECURITY.md">Security policy</a></li>
-        <li><a href="https://github.com/DailenG/agent-loadout/blob/main/LICENSE">MIT License</a></li>
-        <li><a href="https://deepwiki.com/DailenG/agent-loadout">DeepWiki</a></li>
+        <li><a href="https://github.com/DailenG/surjection/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="https://github.com/DailenG/surjection/blob/main/SECURITY.md">Security policy</a></li>
+        <li><a href="https://github.com/DailenG/surjection/blob/main/LICENSE">MIT License</a></li>
+        <li><a href="https://deepwiki.com/DailenG/surjection">DeepWiki</a></li>
       </ul>
     </nav>
     <p class="foot__fine mono">MIT licensed. Built and tested with omp first. Not affiliated with any AI client vendor. No cookies, no analytics.</p>

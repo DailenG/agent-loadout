@@ -3,7 +3,7 @@ schema = 1
 id = "filesystem"
 transport = "stdio"
 args = ["-y", "@modelcontextprotocol/server-filesystem", "${home}/Code", "$${not-a-var}"]
-cwd = "${loadout_home}"
+cwd = "${surjection_home}"
 env = { LOG_LEVEL = "info", HOME_HINT = "${env:HOME}" }
 
 [os.windows]

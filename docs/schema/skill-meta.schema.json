@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Loadout skill metadata (store/skill-meta/<id>.toml)",
+  "title": "Surjection skill metadata (store/skill-meta/<id>.toml)",
   "type": "object",
   "properties": {
     "bundled": {
-      "description": "The bundled copy Loadout wrote (the Loadout skill for agents, #8).\nMarks the skill as bundled on its own, without `[source]`: 0.5.x\nreads an unknown `[source] kind` as an error but keeps this table.",
+      "description": "The bundled copy Surjection wrote (the Surjection skill for agents, #8).\nMarks the skill as bundled on its own, without `[source]`: 0.5.x\nreads an unknown `[source] kind` as an error but keeps this table.",
       "$ref": "#/$defs/BundledCopy"
     },
     "enable": {
@@ -41,7 +41,7 @@
   ],
   "$defs": {
     "BundledCopy": {
-      "description": "The copy of a bundled skill Loadout last wrote into the store: content\nwith another hash was edited by the user and is never updated.",
+      "description": "The copy of a bundled skill Surjection last wrote into the store: content\nwith another hash was edited by the user and is never updated.",
       "type": "object",
       "properties": {
         "hash": {
@@ -49,7 +49,7 @@
           "type": "string"
         },
         "version": {
-          "description": "The Loadout version the content shipped with.",
+          "description": "The Surjection version the content shipped with.",
           "type": "string"
         }
       },

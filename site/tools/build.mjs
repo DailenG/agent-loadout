@@ -17,13 +17,17 @@
 // Package channels come from site/data/channels.json and are rendered between
 // <!-- channels:OS --> and <!-- /channels --> markers.
 
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDocs, checkSite } from "./docs.mjs";
 
 const SITE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const EXCLUDE = new Set(["design", "tools", "previews", "book"]);
+// wrangler.jsonc configures the deploy (Cloudflare Workers static assets) and
+// is not served, nor is .wrangler (local `wrangler dev` state); _headers and
+// _redirects are copied and read by Workers.
+const EXCLUDE = new Set(["design", "tools", "previews", "book", "wrangler.jsonc", ".wrangler"]);
 const TEXT = new Set([".html", ".xml", ".txt", ".webmanifest"]);
 
 const args = process.argv.slice(2);
@@ -106,6 +110,35 @@ if (out) {
     }
   };
   walk(out);
+  fillDocsCsp(out, docs);
   checkSite(out, siteUrl, config.repo);
   console.log(`built ${files} files, ${(bytes / 1024).toFixed(1)} KiB, for ${siteUrl.href} into ${out}`);
+}
+
+// The docs CSP in _headers allows mdBook's inline scripts and style attributes
+// by SHA-256 instead of 'unsafe-inline'; the hashes come from the built pages.
+function fillDocsCsp(outDir, docsDir) {
+  const headers = join(outDir, "_headers");
+  const scripts = new Set();
+  const styles = new Set();
+  const hash = (text) => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
+  const scan = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) { scan(path); continue; }
+      if (extname(name) !== ".html") continue;
+      const html = readFileSync(path, "utf8");
+      for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+        if (/\bsrc\s*=/i.test(m[1]) || /\btype\s*=\s*"application\/(ld\+)?json"/i.test(m[1])) continue;
+        scripts.add(hash(m[2]));
+      }
+      for (const m of html.matchAll(/\sstyle\s*=\s*"([^"]*)"/gi)) styles.add(hash(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&")));
+    }
+  };
+  scan(docsDir);
+  const text = readFileSync(headers, "utf8")
+    .replaceAll("%DOCS_SCRIPT_HASHES%", [...scripts].sort().join(" "))
+    .replaceAll("%DOCS_STYLE_ATTR_HASHES%", styles.size ? [...styles].sort().join(" ") : "'none'");
+  if (/%[A-Z_]+%/.test(text)) throw new Error("_headers: unfilled placeholder");
+  writeFileSync(headers, text);
 }

@@ -11,21 +11,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use agent_loadout_core::apply::backup;
-use agent_loadout_core::apply::placeholder_path;
-use agent_loadout_core::model::TomlDocument;
-use agent_loadout_core::model::applied::{AppliedRecord, ApplyTrigger};
-use agent_loadout_core::remote::folder::export_zip;
-use agent_loadout_core::store::diff::{ChangeKind, EntityChange, entity_of};
-use agent_loadout_core::store::merge::read_merge_state;
-use agent_loadout_core::store::restore::{self, FileOutcome, RestoreRequest};
-use agent_loadout_core::store::tags::{TagInfo, TagKind};
-use agent_loadout_core::store::{
-    CommitId, LogEntry, LogFilter, Machine, Scope as TrailerScope, Store, StoreRead, utc_datetime,
-};
-use agent_loadout_core::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::apply::backup;
+use surjection_core::apply::placeholder_path;
+use surjection_core::model::TomlDocument;
+use surjection_core::model::applied::{AppliedRecord, ApplyTrigger};
+use surjection_core::remote::folder::export_zip;
+use surjection_core::store::diff::{ChangeKind, EntityChange, entity_of};
+use surjection_core::store::merge::read_merge_state;
+use surjection_core::store::restore::{self, FileOutcome, RestoreRequest};
+use surjection_core::store::tags::{TagInfo, TagKind};
+use surjection_core::store::{
+    CommitId, LogEntry, LogFilter, Machine, Scope as TrailerScope, Store, StoreRead, utc_datetime,
+};
+use surjection_core::{CoreError, ErrorCode};
 
 use super::apply::mask_diff;
 use super::diagnostics::logged;
@@ -56,7 +56,7 @@ pub struct HistoryFilter {
     pub before: Option<String>,
 }
 
-/// The apply a commit recorded (`Loadout-Apply`).
+/// The apply a commit recorded (`Surjection-Apply`).
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyMark {
@@ -82,7 +82,7 @@ pub struct HistoryEntry {
     /// `system` or `project/<id>`.
     pub scope: Option<String>,
     /// The machine's label (`desktop`), or the author name of a commit
-    /// made outside Loadout.
+    /// made outside Surjection.
     pub machine: String,
     pub this_machine: bool,
     pub apply: Option<ApplyMark>,
@@ -195,7 +195,7 @@ pub struct AppliedDetail {
 #[serde(rename_all = "camelCase")]
 pub struct CommitDetail {
     pub entry: HistoryEntry,
-    /// The message without its `Loadout-*` trailers.
+    /// The message without its `Surjection-*` trailers.
     pub body: String,
     pub changes: Vec<EntityDiff>,
     /// The unified git diff, masked.
@@ -229,7 +229,7 @@ pub struct RestoreResult {
     pub tag: Option<String>,
     pub commit: Option<String>,
     pub files: Vec<String>,
-    /// Manifests written back (`<P>/.loadout/...`).
+    /// Manifests written back (`<P>/.surjection/...`).
     pub manifests: Vec<String>,
 }
 
@@ -330,7 +330,7 @@ impl Marks {
     fn load(core: &Core, store: &Store<'_>) -> Result<Self, IpcError> {
         let machine = machine_id(core)?;
         let applies = match &machine {
-            Some(id) => agent_loadout_core::apply::rollback::apply_commits(store, id)?
+            Some(id) => surjection_core::apply::rollback::apply_commits(store, id)?
                 .iter()
                 .filter_map(|entry| entry.trailers.apply.as_ref().map(|a| a.id.clone()))
                 .collect(),
@@ -513,7 +513,7 @@ pub fn detail(core: &Core, id: &str) -> CmdResult<CommitDetail> {
     let body = message
         .lines()
         .skip(1)
-        .filter(|line| !line.starts_with("Loadout-"))
+        .filter(|line| !line.starts_with("Surjection-"))
         .collect::<Vec<_>>()
         .join("\n")
         .trim()

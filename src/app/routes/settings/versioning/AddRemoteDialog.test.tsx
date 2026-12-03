@@ -6,12 +6,12 @@ import type { AddedRemote, PickedRemoteFolder, RemoteEntry } from "@/ipc/binding
 import { MOCK_REMOTES, ok, type MockTransportOptions } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
 
-const PICKED: PickedRemoteFolder = { token: "remote-folder-1", path: "~/Dropbox/loadout", syncTool: "dropbox" };
+const PICKED: PickedRemoteFolder = { token: "remote-folder-1", path: "~/Dropbox/surjection", syncTool: "dropbox" };
 
 const ENTRY: RemoteEntry = {
   name: "backup",
   kind: "folder",
-  location: "~/Dropbox/loadout",
+  location: "~/Dropbox/surjection",
   mode: "repo_per_machine",
   auth: null,
   username: null,
@@ -54,7 +54,7 @@ describe("AddRemoteDialog", () => {
     });
     await user.click(kindButton("settings.versioning.kind.folder"));
     await user.click(screen.getByRole("button", { name: "Choose folder…" }));
-    expect(await screen.findByText("~/Dropbox/loadout")).toBeInTheDocument();
+    expect(await screen.findByText("~/Dropbox/surjection")).toBeInTheDocument();
     expect(screen.getByText("Inside a Dropbox folder: supported, one subfolder per machine")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: new RegExp(`^${t("settings.versioning.mode.repoPerMachine")}`) })).toBeChecked();
 

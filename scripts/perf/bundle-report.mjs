@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { build } from "vite";
 
-const out = process.env.PERF_OUT ?? join(tmpdir(), "loadout-perf");
+const out = process.env.PERF_OUT ?? join(tmpdir(), "surjection-perf");
 const dist = join(out, "dist-map");
 mkdirSync(out, { recursive: true });
 await build({ logLevel: "warn", build: { outDir: dist, emptyOutDir: true, sourcemap: true } });

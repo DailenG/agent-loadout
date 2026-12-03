@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use agent_loadout_core::ErrorCode;
-use agent_loadout_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
+use surjection_core::ErrorCode;
+use surjection_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
 
 use super::mcp_source::{self, McpDraftKind, McpDraftPick, McpSourceKind};
 use super::skills::SkillUpdateStatus;

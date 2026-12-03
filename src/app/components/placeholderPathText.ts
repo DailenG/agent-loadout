@@ -1,7 +1,7 @@
 // Paths from IPC are under a placeholder root (`~/...`, `<P>/...`,
 // `%APPDATA%/...`, `$CODEX_HOME/...`); a path under none of them is
 // `%EXTERNAL%/<name>` on Windows and `$EXTERNAL/<name>` elsewhere
-// (`agent_loadout_core::apply::placeholder_path`). The GUI never shows the
+// (`surjection_core::apply::placeholder_path`). The GUI never shows the
 // EXTERNAL token (#39): such a path reads as `…\<name>` (`…/<name>`), marked
 // "Outside your home folder".
 

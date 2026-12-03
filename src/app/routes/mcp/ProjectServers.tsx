@@ -1,7 +1,7 @@
 // The MCP page at project scope (SPEC 13.2): the servers of a known project's manifests with
 // per-client pills from the project plan, the store servers the folder inherits, and edits of
-// the manifest (each one commit that trusts and applies what Loadout wrote). An untrusted or
-// changed project is read only until it is reviewed and trusted (SPEC 17, `loadout project
+// the manifest (each one commit that trusts and applies what Surjection wrote). An untrusted or
+// changed project is read only until it is reviewed and trusted (SPEC 17, `surject project
 // trust`). Card, pill and toolbar markup are the store list's (McpPage, ClientPill). A manifest
 // this account cannot write (M38) is shown with its reason, and the edits that would write it
 // are disabled.

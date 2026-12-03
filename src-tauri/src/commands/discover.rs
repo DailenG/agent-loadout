@@ -1,17 +1,17 @@
 //! Discover projects (#3): the folders the clients already know (Claude
 //! Code projects, Codex trusted projects, omp and Pi sessions) that this
 //! machine does not know as projects, and adding the chosen ones. Every
-//! operation is the core's (`layering::discover`), as `loadout project
+//! operation is the core's (`layering::discover`), as `surject project
 //! discover` runs it: one store commit, never a trust (SPEC 17). Folders go
 //! out under their placeholder roots; candidates are named by id.
 
 use std::path::PathBuf;
 
-use agent_loadout_core::apply::placeholder_path;
-use agent_loadout_core::layering::manifest::manifest_dir;
-use agent_loadout_core::layering::{LOCAL_FILE, discover, projects};
 use serde::Serialize;
 use specta::Type;
+use surjection_core::apply::placeholder_path;
+use surjection_core::layering::manifest::manifest_dir;
+use surjection_core::layering::{LOCAL_FILE, discover, projects};
 
 use super::projects::{FoundManifest, ProjectTrust, find, trust_of};
 use super::{AppState, CmdResult, Core, IpcError, ReadOnly, blocking, read_only_of, scrubbed};
@@ -91,7 +91,7 @@ pub fn discover_list(core: &Core) -> CmdResult<ProjectDiscovery> {
     let manifests: Vec<PathBuf> = found
         .candidates
         .iter()
-        .map(|candidate| manifest_dir(&candidate.root).join(LOCAL_FILE))
+        .map(|candidate| manifest_dir(fs, &candidate.root).join(LOCAL_FILE))
         .collect();
     let access = read_only_of(core, &manifests);
     Ok(ProjectDiscovery {

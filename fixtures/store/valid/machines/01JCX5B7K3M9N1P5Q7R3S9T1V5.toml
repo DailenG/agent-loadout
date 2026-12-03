@@ -7,7 +7,7 @@ os = "linux"
 exclude_clients = ["cursor"]
 
 [secrets.GITHUB_PAT]                # per-machine ref override: no 1Password CLI here
-ref = "keyring://loadout/GITHUB_PAT"
+ref = "keyring://surjection/GITHUB_PAT"
 
 [servers.filesystem]                # per-machine field overrides for system servers
 args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/user/Code"]

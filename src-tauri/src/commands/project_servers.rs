@@ -2,28 +2,28 @@
 //! project's manifests with per-client pills from the project plan, the
 //! store servers the folder inherits, and edits of `[servers.<name>]` in
 //! `project.toml` (shared) or `project.local.toml` (private). Every edit is
-//! one commit that trusts what Loadout wrote and applies it (core
+//! one commit that trusts what Surjection wrote and applies it (core
 //! `layering::project_servers`). An untrusted or changed project is read
 //! only: edits are `trust_required` until it is reviewed and trusted, as
-//! `loadout project trust` asks.
+//! `surject project trust` asks.
 
 use std::path::Path;
 
-use agent_loadout_core::access::ReadOnlyKind;
-use agent_loadout_core::adapters::ADAPTERS;
-use agent_loadout_core::apply::render::Detected;
-use agent_loadout_core::apply::{self, PlanOptions, ProjectSelection, ScopeFilter};
-use agent_loadout_core::layering::project_servers::{ServerEdit, edit_server};
-use agent_loadout_core::layering::{
-    EntryBody, EntryLayer, KnownProject, Project, ProjectEntry, project_entries,
-};
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::model::clients::ClientSelection;
-use agent_loadout_core::model::project::ProjectServer;
-use agent_loadout_core::model::server::ServerBody;
-use agent_loadout_core::{CoreError, ErrorCode, apply::placeholder_path};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::access::ReadOnlyKind;
+use surjection_core::adapters::ADAPTERS;
+use surjection_core::apply::render::Detected;
+use surjection_core::apply::{self, PlanOptions, ProjectSelection, ScopeFilter};
+use surjection_core::layering::project_servers::{ServerEdit, edit_server};
+use surjection_core::layering::{
+    EntryBody, EntryLayer, KnownProject, Project, ProjectEntry, project_entries,
+};
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::model::clients::ClientSelection;
+use surjection_core::model::project::ProjectServer;
+use surjection_core::model::server::ServerBody;
+use surjection_core::{CoreError, ErrorCode, apply::placeholder_path};
 
 use super::projects::{self, ProjectTrust};
 use super::servers::{
@@ -235,7 +235,7 @@ fn layers_of(project: &Project, name: &str) -> Vec<ManifestLayerKind> {
         .collect()
 }
 
-/// Clients with an MCP config Loadout writes, `supported` meaning a
+/// Clients with an MCP config Surjection writes, `supported` meaning a
 /// project or project-local config on this OS.
 fn project_clients(core: &Core) -> Vec<ClientInfo> {
     let mut clients = client_infos(core);
@@ -403,7 +403,7 @@ pub fn list(core: &Core, id: &str) -> CmdResult<ProjectServerList> {
             trust: projects::trust_of(&known),
             hash: project.hash(),
             layers,
-            default_clients: choice(&agent_loadout_core::layering::default_clients(&project)),
+            default_clients: choice(&surjection_core::layering::default_clients(&project)),
             read_only: access.read_only,
             read_only_layers,
         },

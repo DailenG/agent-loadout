@@ -215,7 +215,7 @@ describe("SkillSpector in the install review", () => {
   it("names both scanners when both rated the content dangerous", async () => {
     renderReview({ scanner: on(EXTERNAL_DANGEROUS) }, { ...MOCK_SKILL_REVIEW, scan: DANGEROUS_BUILTIN });
     expect(
-      await screen.findByText(/^Loadout's built-in scan and SkillSpector both rated this content dangerous/),
+      await screen.findByText(/^Surjection's built-in scan and SkillSpector both rated this content dangerous/),
     ).toBeInTheDocument();
   });
 

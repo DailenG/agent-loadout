@@ -1,21 +1,81 @@
 # Changelog
 
-All notable changes to Loadout are listed here. The format follows
+All notable changes to Surjection are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). Releases are on
-[GitHub](https://github.com/DailenG/agent-loadout/releases); work in progress
-is tracked in [issues](https://github.com/DailenG/agent-loadout/issues).
+[GitHub](https://github.com/DailenG/surjection/releases); work in progress
+is tracked in [issues](https://github.com/DailenG/surjection/issues).
+
+Surjection was called Loadout up to 1.0.1 (repository
+`DailenG/agent-loadout`, command `loadout`). The entries for those versions
+below keep the old name. What changed for existing users is under
+[Unreleased]; in short, everything moves over on its own and the `loadout`
+command keeps working.
 
 ## [Unreleased]
 
+### Changed
+
+- **Loadout is now Surjection.** The command is `surject`, the desktop app
+  is `surjection`, the repository is
+  [DailenG/surjection](https://github.com/DailenG/surjection) (GitHub
+  redirects the old address) and the website is
+  [surject.dev](https://surject.dev/). New icon: the two-headed surjection
+  arrow. The tagline is "The same setup, onto every client."
+- New names on disk: the data folder is `%LOCALAPPDATA%\Surjection`
+  (`~/.local/share/surjection` on Linux, `~/Library/Application
+  Support/Surjection` on macOS), the log is `logs/surjection.log`, new
+  projects get a `.surjection/` folder, new keyring entries use the service
+  `surjection`, store commits carry `Surjection-*` trailers, and the
+  bundled agent skill is `surjection`. The environment variables are
+  `SURJECTION_HOME` and `SURJECTION_LOG`. The store's own files
+  (`store/loadout.toml` included) keep their names, so remotes and backups
+  stay compatible with 1.0.x machines.
+- Packages: the Windows installer is `Surjection_<version>_x64-setup.exe`
+  and installs into `%LOCALAPPDATA%\Programs\Surjection`; the Linux assets
+  start with `surjection` (`.deb`, `.rpm`, AppImage, tarball) and the
+  `.deb` and `.rpm` replace `agent-loadout`; winget `DailenG.Surjection`,
+  Chocolatey `surjection` (the `agent-loadout` package moves to it) and
+  the AUR packages `surjection` and `surjection-bin`.
+
 ### Added
 
+- `surject migrate loadout` moves a Loadout 1.0.x setup over (`--dry-run`
+  shows what it would do; running it again changes nothing). It runs once
+  on its own at the first start of the CLI or the app, and the Windows
+  installer runs it after installing. It moves the data folder to the new
+  default one (leaving a link at the old path; a folder set with
+  `LOADOUT_HOME` stays where it is), renames the machine-local files that
+  carried the old name, copies the app's preferences, rewrites the launch
+  entries Surjection owns in user and private client files to start
+  `surject` (with backups and one History commit), and replaces the
+  `loadout` agent skill with `surjection` where Loadout installed it.
+  Shared project files keep starting the bare `loadout`, so teammates still
+  on 1.0.x keep working. A Loadout 1.0.x program that reaches the migrated
+  data folder refuses it (`unsupported_schema`) instead of damaging it; its
+  client hooks (`exec`, `secret get`, `secret-header`) still run.
+- A `loadout` command that forwards to `surject`, shipped with the Windows
+  installer and the Linux packages, so scripts and client entries written
+  for Loadout keep working. It prints "loadout is now surject" on stderr,
+  except for `exec` and `secret get`.
+- The Windows installer removes an earlier Loadout install (program files,
+  shortcuts, uninstall entry and `PATH` entry, never its data) before
+  installing.
 - A documentation website at
-  [daileng.github.io/agent-loadout/docs](https://daileng.github.io/agent-loadout/docs/),
+  [surject.dev/docs](https://surject.dev/docs/),
   built from the Markdown in `docs/` with search, a sidebar with each page's
   headings, and light and dark themes that match the website. The website's
   Docs links now lead there. Links to files that stay on GitHub (SPEC.md,
   CONTRIBUTING, the milestone notes) go to GitHub.
+
+### Deprecated
+
+- The old names still work for Loadout setups: the `loadout` command,
+  `LOADOUT_HOME` and `LOADOUT_LOG` (when the `SURJECTION_*` variable is
+  unset), existing `.loadout/` project folders (read and written in place),
+  keyring references `keyring://loadout/...` and `Loadout-*` trailers in
+  History. Use the new names in new scripts. 1.0.x apps find this release
+  through their updater.
 
 ### Fixed
 
@@ -819,18 +879,18 @@ Tagged but never published: both release runs failed before publishing
 anything (0.1.1 at the Linux `.deb` check). The tags are protected, so the
 first published release is 0.1.2.
 
-[Unreleased]: https://github.com/DailenG/agent-loadout/compare/v1.0.1...HEAD
-[1.0.1]: https://github.com/DailenG/agent-loadout/compare/v1.0.0...v1.0.1
-[1.0.0]: https://github.com/DailenG/agent-loadout/compare/v0.9.0...v1.0.0
-[0.9.0]: https://github.com/DailenG/agent-loadout/compare/v0.8.0...v0.9.0
-[0.8.0]: https://github.com/DailenG/agent-loadout/compare/v0.7.1...v0.8.0
-[0.7.1]: https://github.com/DailenG/agent-loadout/compare/v0.7.0...v0.7.1
-[0.7.0]: https://github.com/DailenG/agent-loadout/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/DailenG/agent-loadout/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/DailenG/agent-loadout/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/DailenG/agent-loadout/compare/v0.3.1...v0.4.0
-[0.3.1]: https://github.com/DailenG/agent-loadout/compare/v0.2.1...v0.3.1
-[0.2.1]: https://github.com/DailenG/agent-loadout/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/DailenG/agent-loadout/compare/v0.1.3...v0.2.0
-[0.1.3]: https://github.com/DailenG/agent-loadout/compare/v0.1.2...v0.1.3
-[0.1.2]: https://github.com/DailenG/agent-loadout/releases/tag/v0.1.2
+[Unreleased]: https://github.com/DailenG/surjection/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/DailenG/surjection/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/DailenG/surjection/compare/v0.9.0...v1.0.0
+[0.9.0]: https://github.com/DailenG/surjection/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/DailenG/surjection/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/DailenG/surjection/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/DailenG/surjection/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/DailenG/surjection/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/DailenG/surjection/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/DailenG/surjection/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/DailenG/surjection/compare/v0.2.1...v0.3.1
+[0.2.1]: https://github.com/DailenG/surjection/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/DailenG/surjection/compare/v0.1.3...v0.2.0
+[0.1.3]: https://github.com/DailenG/surjection/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/DailenG/surjection/releases/tag/v0.1.2

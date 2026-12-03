@@ -78,7 +78,7 @@ describe("ClientPill", () => {
       state: "drift",
       label: "Codex: drift",
       className: "is-drift",
-      tooltip: "Changed outside Loadout. Click to review in Pending changes",
+      tooltip: "Changed outside Surjection. Click to review in Pending changes",
       selected: true,
     },
   ];

@@ -3,9 +3,9 @@
 // runs on this computer and exactly what can leave the machine (dependency
 // names and versions to OSV.dev; the one-time PyPI download on Prepare; uv
 // from GitHub on Set up). The status says whether uvx (the user's uv, or the
-// uv Loadout installed in its data folder) or a skillspector on PATH can run
+// uv Surjection installed in its data folder) or a skillspector on PATH can run
 // it. Prepare downloads the pinned uvx form once (uv's lines as progress,
-// Cancel). With neither found, Set up downloads the pinned uv into Loadout's
+// Cancel). With neither found, Set up downloads the pinned uv into Surjection's
 // data folder (a determinate bar) and then prepares with it; Remove deletes
 // that folder. The manual setup instructions stay below. The switch stays off
 // until it can run here; it can always be turned off.
@@ -359,7 +359,7 @@ export function SecuritySection() {
 
   const data = status.data;
   const privateUv = data?.privateUv ?? null;
-  // Loadout's uv folder, installed or a leftover (a failed or canceled Set up, uv's cache).
+  // Surjection's uv folder, installed or a leftover (a failed or canceled Set up, uv's cache).
   const privateUvShown = privateUv !== null || data?.privateUvPresent === true;
   const showSetup = settingUp || (data?.availability === "not_available" && data.setupSupported);
 
@@ -598,7 +598,7 @@ export function SecuritySection() {
           description={
             <span className="sources-meaning">
               <span>{t("settings.security.snyk.description")}</span>
-              <code>loadout scanner remove</code>
+              <code>surject scanner remove</code>
             </span>
           }
         />

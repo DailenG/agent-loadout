@@ -9,10 +9,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/**  Version and platform. Brand strings are constants in the bindings. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
-	/**  The resolved `LOADOUT_HOME` (SPEC 4.5). Reads nothing inside it. */
+	/**  The resolved `SURJECTION_HOME` (SPEC 4.5). Reads nothing inside it. */
 	dataHome: (options?: InvokeOptions) => typedError<DataHome, IpcError>(__TAURI_INVOKE("data_home", undefined, options)),
 	/**
-	 *  Whether the data folder was written by a newer Loadout, checked once at
+	 *  Whether the data folder was written by a newer Surjection, checked once at
 	 *  startup: `null` when it can be used. The window shows a blocking screen
 	 *  otherwise.
 	 */
@@ -191,7 +191,7 @@ export const commands = {
 	openCatalogLink: (catalog: string, entry: string | null, link: CatalogLink, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_catalog_link", { catalog, entry, link }, options)),
 	scannerStatus: (options?: InvokeOptions) => typedError<ExternalScannerStatus, IpcError>(__TAURI_INVOKE("scanner_status", undefined, options)),
 	/**
-	 *  Downloads the pinned SkillSpector once (uv on `PATH`, or the uv Loadout
+	 *  Downloads the pinned SkillSpector once (uv on `PATH`, or the uv Surjection
 	 *  installed), emitting `ScannerPrepareProgress`;
 	 *  `cancel_external_scan(null)` stops it (`canceled`). Does not turn the
 	 *  scanner on. `locked` while a Prepare or Set up runs.
@@ -199,8 +199,8 @@ export const commands = {
 	prepareScanner: (options?: InvokeOptions) => typedError<ExternalScannerStatus, IpcError>(__TAURI_INVOKE("prepare_scanner", undefined, options)),
 	/**
 	 *  Sets SkillSpector up: with no uv on `PATH`, downloads the pinned uv
-	 *  from GitHub into Loadout's data folder (checked against the SHA-256
-	 *  values built into Loadout), then prepares with it, emitting
+	 *  from GitHub into Surjection's data folder (checked against the SHA-256
+	 *  values built into Surjection), then prepares with it, emitting
 	 *  `ScannerPrepareProgress` (`received`/`total` while uv downloads, then
 	 *  uv's lines). Shares Prepare's slot: `locked` while a Prepare or Set up
 	 *  runs; `cancel_external_scan(null)` stops it (`canceled`), also before it
@@ -208,7 +208,7 @@ export const commands = {
 	 */
 	setupScanner: (options?: InvokeOptions) => typedError<ExternalScannerStatus, IpcError>(__TAURI_INVOKE("setup_scanner", undefined, options)),
 	/**
-	 *  Deletes the uv Loadout installed in its data folder, with its cache,
+	 *  Deletes the uv Surjection installed in its data folder, with its cache,
 	 *  SkillSpector's environment and Python. `locked` while a Prepare or Set
 	 *  up runs. Leaves the switch as is.
 	 */
@@ -275,6 +275,11 @@ export const commands = {
 	planSkilldockMigration: (options?: InvokeOptions) => typedError<MigrationReport, IpcError>(__TAURI_INVOKE("plan_skilldock_migration", undefined, options)),
 	applySkilldockMigration: (choices: MigrationSecretChoice[], options?: InvokeOptions) => typedError<MigrationApplied, IpcError>(__TAURI_INVOKE("apply_skilldock_migration", { choices }, options)),
 	replaceSkilldockWrapper: (client: string, name: string, options?: InvokeOptions) => typedError<ChangeResult, IpcError>(__TAURI_INVOKE("replace_skilldock_wrapper", { client, name }, options)),
+	/**
+	 *  The notice of the automatic migration at this start; later calls
+	 *  answer `None`.
+	 */
+	legacyMigrationNotice: (options?: InvokeOptions) => typedError<LegacyMigrationNotice | null, IpcError>(__TAURI_INVOKE("legacy_migration_notice", undefined, options)),
 	setProjectSkill: (project: string, skill: string, enabled: boolean, hash: string, options?: InvokeOptions) => typedError<SkillChange, IpcError>(__TAURI_INVOKE("set_project_skill", { project, skill, enabled, hash }, options)),
 	removeSkill: (id: string, options?: InvokeOptions) => typedError<SkillChange, IpcError>(__TAURI_INVOKE("remove_skill", { id }, options)),
 	setSkillTags: (id: string, tags: string[], options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("set_skill_tags", { id, tags }, options)),
@@ -347,15 +352,15 @@ export const events = {
 };
 
 /* Constants */
-export const APP_ID = "dev.dailen.loadout" as const;
+export const APP_ID = "dev.surject.surjection" as const;
 
-export const BIN_NAME = "loadout" as const;
+export const BIN_NAME = "surject" as const;
 
-export const HOME_ENV_VAR = "LOADOUT_HOME" as const;
+export const HOME_ENV_VAR = "SURJECTION_HOME" as const;
 
-export const PRODUCT_NAME = "Loadout" as const;
+export const PRODUCT_NAME = "Surjection" as const;
 
-export const REPO = "DailenG/agent-loadout" as const;
+export const REPO = "DailenG/surjection" as const;
 
 /* Types */
 /**  What the executor does with an entry (SPEC 8.3). */
@@ -388,7 +393,7 @@ export type AgentSkillClient = {
 	enabled: boolean,
 };
 
-/**  The Loadout skill in the store. */
+/**  The Surjection skill in the store. */
 export type AgentSkillCopy = {
 	version: string,
 	state: AgentSkillState,
@@ -408,7 +413,7 @@ export type AgentSkillState = "current" |
 "outdated" | 
 /**  Edited by the user: never updated. */
 "customized" | 
-/**  From a newer Loadout (a synced store): never replaced. */
+/**  From a newer Surjection (a synced store): never replaced. */
 "newer";
 
 /**  Settings > Agent integration. */
@@ -416,7 +421,7 @@ export type AgentSkillStatus = {
 	bundledVersion: string,
 	/**  `None` when the skill is not in the store. */
 	copy: AgentSkillCopy | null,
-	/**  Another store skill uses the id `loadout`. */
+	/**  Another store skill uses the id `surject`. */
 	taken: boolean,
 	/**  Every client with a skill folder, omp first. */
 	clients: AgentSkillClient[],
@@ -527,7 +532,7 @@ export type AppliedTargetEntry = {
 	outcome: OutcomeKind,
 };
 
-/**  The apply a commit recorded (`Loadout-Apply`). */
+/**  The apply a commit recorded (`Surjection-Apply`). */
 export type ApplyMark = {
 	applyId: string,
 	outcome: OutcomeKind,
@@ -543,13 +548,13 @@ export type ApplyMark = {
  */
 export type ApplyModeKind = "instant" | "review";
 
-/**  An apply run as the app shows it (`loadout apply` report). */
+/**  An apply run as the app shows it (`surject apply` report). */
 export type ApplyRun = {
 	applyId: string,
 	outcome: OutcomeKind,
 	status: ApplyStatusKind,
 	/**
-	 *  Recorded in the store (`applied.toml` and the `Loadout-Apply`
+	 *  Recorded in the store (`applied.toml` and the `Surjection-Apply`
 	 *  trailer), so it can be undone.
 	 */
 	recorded: boolean,
@@ -808,7 +813,7 @@ export type ClientPreview = {
 /**  One commit with its diff against its first parent. */
 export type CommitDetail = {
 	entry: HistoryEntry,
-	/**  The message without its `Loadout-*` trailers. */
+	/**  The message without its `Surjection-*` trailers. */
 	body: string,
 	changes: EntityDiff[],
 	/**  The unified git diff, masked. */
@@ -844,7 +849,7 @@ export type ConvertedServer = {
 
 export type DataHome = {
 	/**
-	 *  The folder under its placeholder root (`%LOCALAPPDATA%/Loadout`),
+	 *  The folder under its placeholder root (`%LOCALAPPDATA%/Surjection`),
 	 *  for display.
 	 */
 	path: string,
@@ -855,7 +860,7 @@ export type DataHome = {
 export type DataHomeSource = 
 /**  The `--home` flag (CLI only; listed so every core source maps). */
 "flag" | 
-/**  The `LOADOUT_HOME` environment variable. */
+/**  The `SURJECTION_HOME` environment variable. */
 "env_var" | 
 /**  The per-OS default (SPEC 4.5). */
 "default";
@@ -934,7 +939,7 @@ export type EffectiveMatrix = {
 export type EjectArgs = {
 	/**  Only these clients; every client when `None`. */
 	clients: string[] | null,
-	/**  Keep the Loadout agent skill in client folders (as a copy). */
+	/**  Keep the Surjection agent skill in client folders (as a copy). */
 	keepAgentSkill: boolean,
 };
 
@@ -942,7 +947,7 @@ export type EjectArgs = {
 export type EjectClientView = {
 	id: string,
 	name: string,
-	/**  No Loadout reference: kept byte for byte. */
+	/**  No Surjection reference: kept byte for byte. */
 	kept: string[],
 	/**  Rewritten into the client's own form. */
 	rewritten: string[],
@@ -955,7 +960,7 @@ export type EjectClientView = {
 	/**  No longer in their file. */
 	gone: string[],
 	/**
-	 *  Entries holding a path into Loadout's data folder: they break when
+	 *  Entries holding a path into Surjection's data folder: they break when
 	 *  it is deleted.
 	 */
 	usesDataFolder: string[],
@@ -997,7 +1002,7 @@ export type EjectFileView = {
 	error: string | null,
 };
 
-/**  An entry that depends on Loadout but cannot be rewritten: left as is. */
+/**  An entry that depends on Surjection but cannot be rewritten: left as is. */
 export type EjectLeftEntry = {
 	name: string,
 	problem: string,
@@ -1039,11 +1044,11 @@ export type EjectPlanView = {
 	/**  Variable names standing for different secrets. */
 	conflicts: EjectConflictView[],
 	/**
-	 *  What still needs Loadout afterward; empty when deleting the data
+	 *  What still needs Surjection afterward; empty when deleting the data
 	 *  folder breaks nothing.
 	 */
-	stillNeedLoadout: EjectStillNeededView[],
-	/**  Loadout's data folder, under its placeholder root. */
+	stillNeedSurjection: EjectStillNeededView[],
+	/**  Surjection's data folder, under its placeholder root. */
 	dataFolder: string,
 };
 
@@ -1062,7 +1067,7 @@ export type EjectSkillAction =
 "copy" | 
 /**  An owned copy stays. */
 "keep" | 
-/**  The Loadout agent skill: removed. */
+/**  The Surjection agent skill: removed. */
 "remove" | 
 /**  Edited since: left as it is. */
 "changed" | "gone";
@@ -1079,7 +1084,7 @@ export type EjectSkillView = {
 	error: string | null,
 };
 
-/**  Loadout is not managing (part of) this machine. */
+/**  Surjection is not managing (part of) this machine. */
 export type EjectStatusView = {
 	/**  The time of the oldest active run (RFC 3339). */
 	since: string,
@@ -1096,7 +1101,7 @@ export type EjectStatusView = {
 	leftOver: number,
 };
 
-/**  Something that still needs Loadout (or its data folder) after the eject. */
+/**  Something that still needs Surjection (or its data folder) after the eject. */
 export type EjectStillNeededView = {
 	client: string,
 	clientName: string,
@@ -1108,11 +1113,11 @@ export type EjectStillNeededView = {
 };
 
 export type EjectStillReason = 
-/**  Cannot be rewritten: still starts `loadout`. */
+/**  Cannot be rewritten: still starts `surject`. */
 "manual" | 
 /**  Holds a path into the data folder. */
 "uses_data_folder" | 
-/**  A read-only file still holding Loadout entries. */
+/**  A read-only file still holding Surjection entries. */
 "blocked" | 
 /**  A file or skill that failed to be handed back. */
 "failed" | 
@@ -1194,7 +1199,7 @@ export type ErrorCode =
 "unknown_client" | 
 /**  An OS name is not `windows`, `linux` or `macos`. Warning: kept as written. */
 "unknown_os" | 
-/**  Another process holds `state/loadout.lock` and the wait timed out. */
+/**  Another process holds `state/surjection.lock` and the wait timed out. */
 "locked" | 
 /**  The store repository could not be read or written. */
 "git_error" | 
@@ -1328,7 +1333,7 @@ export type ErrorCode =
  */
 "secret_error" | 
 /**
- *  `launch` delivery needs the absolute path of the `loadout` binary
+ *  `launch` delivery needs the absolute path of the `surject` binary
  *  and it could not be resolved (SPEC 11.4, 11.5). The entry is
  *  blocked; nothing falls back to `inline`.
  */
@@ -1348,7 +1353,7 @@ export type ErrorCode =
 "secret_in_shared_file" | 
 /**
  *  Warning: a `${env:NAME}` reference is written as the value of
- *  Loadout's own environment, because the client cannot expand it
+ *  Surjection's own environment, because the client cannot expand it
  *  there and `launch` cannot carry it (SPEC 11.4 rule 1).
  */
 "inline_env_fallback" | 
@@ -1380,7 +1385,7 @@ export type ErrorCode =
 /**  A git remote refused the credentials, or none were available. */
 "remote_auth_failed" | 
 /**
- *  An external program Loadout needs for this (git, gh) is not
+ *  An external program Surjection needs for this (git, gh) is not
  *  installed or not on `PATH`.
  */
 "tool_not_found" | 
@@ -1408,7 +1413,7 @@ export type ErrorCode =
 /**
  *  A project's manifests are not trusted on this machine, or changed
  *  since they were trusted (SPEC 17); nothing in that project is
- *  written until `loadout project trust <P>`.
+ *  written until `surject project trust <P>`.
  */
 "trust_required" | 
 /**
@@ -1439,7 +1444,7 @@ export type ErrorCode =
  */
 "personal_path_in_shared_file" | 
 /**
- *  Warning: a client Loadout only reads (`vscode-legacy`, SPEC 7.3) is
+ *  Warning: a client Surjection only reads (`vscode-legacy`, SPEC 7.3) is
  *  named where something would be written for it; nothing is written.
  */
 "read_only_client" | 
@@ -1460,7 +1465,7 @@ export type ErrorCode =
  *  Info: a client lists each new server of its project file as disabled
  *  until the user enables it once in the client (Grok Build > Customize >
  *  MCPs, gate V2 CUR-2). The toggle is the client's own state, so
- *  Loadout cannot read it; the entry is written anyway.
+ *  Surjection cannot read it; the entry is written anyway.
  */
 "client_enable_required" | 
 /**
@@ -1506,9 +1511,9 @@ export type ErrorCode =
 "scan_blocked" | 
 /**
  *  A server added from a Git repository runs from this machine's
- *  checkout (`<LOADOUT_HOME>/servers/<id>`), which is missing or not at
+ *  checkout (`<SURJECTION_HOME>/servers/<id>`), which is missing or not at
  *  the commit the server file names (#5). The entry is blocked until
- *  `loadout server checkout <id>` (or the app's Restore) brings it to
+ *  `surject server checkout <id>` (or the app's Restore) brings it to
  *  that commit; the old code never runs with the new command.
  */
 "checkout_out_of_date" | 
@@ -1520,7 +1525,7 @@ export type ErrorCode =
 /**
  *  Online catalogs are off on this machine (#26): nothing was
  *  contacted. The user turns them on (Install > Browse, or
- *  `loadout catalog online on`).
+ *  `surject catalog online on`).
  */
 "catalogs_off" | 
 /**
@@ -1528,7 +1533,7 @@ export type ErrorCode =
  *  (M60, #40: a host added since the user turned catalogs on, such as
  *  skills.sh after an upgrade from before 0.9): nothing was contacted.
  *  The user allows it (Settings > Catalogs, Install > Browse, or
- *  `loadout catalog online on`).
+ *  `surject catalog online on`).
  */
 "catalog_host_waiting" | 
 /**
@@ -1544,7 +1549,7 @@ export type ErrorCode =
 "scanner_unavailable" | 
 /**
  *  The external scanner could not be downloaded (network, HTTP status,
- *  a redirect to a host Loadout does not download from, too large).
+ *  a redirect to a host Surjection does not download from, too large).
  */
 "scanner_download_failed" | 
 /**
@@ -1592,7 +1597,7 @@ export type ExternalScanner = "skillspector";
 /**  SkillSpector on this machine. */
 export type ExternalScannerStatus = {
 	scanner: ExternalScanner,
-	/**  The version this Loadout is tested with. */
+	/**  The version this Surjection is tested with. */
 	testedVersion: string,
 	/**  The uvx form's interpreter. */
 	python: string,
@@ -1610,7 +1615,7 @@ export type ExternalScannerStatus = {
 	 */
 	timeoutSecs: number,
 	/**
-	 *  A 0.7.0 Snyk Agent Scan install remains (`loadout scanner remove`
+	 *  A 0.7.0 Snyk Agent Scan install remains (`surject scanner remove`
 	 *  deletes it).
 	 */
 	snykInstalled: boolean,
@@ -1620,12 +1625,12 @@ export type ExternalScannerStatus = {
 	 */
 	uvSource: ScannerUvSource | null,
 	/**
-	 *  The version of the uv Loadout installed in its data folder, if any
+	 *  The version of the uv Surjection installed in its data folder, if any
 	 *  (`remove_private_uv` deletes it).
 	 */
 	privateUv: string | null,
 	/**
-	 *  Loadout's uv folder exists, installed or not (a leftover of a failed
+	 *  Surjection's uv folder exists, installed or not (a leftover of a failed
 	 *  or canceled Set up, or uv's cache): `remove_private_uv` deletes it.
 	 */
 	privateUvPresent: boolean,
@@ -1669,7 +1674,7 @@ export type FirstRunState = {
 	 *  Show the welcome: it was not answered on this machine, this machine
 	 *  never answered the backup-remote question of 0.9 and earlier, no
 	 *  remote is configured, and the store is brand-new (none yet, or only
-	 *  what creating it and the bundled Loadout skill write).
+	 *  what creating it and the bundled Surjection skill write).
 	 */
 	showWelcome: boolean,
 	/**  SkillDock data is on this machine: the welcome offers the migration. */
@@ -1718,7 +1723,7 @@ export type HistoryEntry = {
 	scope: string | null,
 	/**
 	 *  The machine's label (`desktop`), or the author name of a commit
-	 *  made outside Loadout.
+	 *  made outside Surjection.
 	 */
 	machine: string,
 	thisMachine: boolean,
@@ -1849,7 +1854,7 @@ export type ImportSecretChoice = {
  *  destination takes it from the client file inside core.
  */
 export type ImportSecretTarget = 
-/**  The OS keyring (`keyring://loadout/<alias>`). */
+/**  The OS keyring (`keyring://surjection/<alias>`). */
 { kind: "keyring" } | 
 /**
  *  A 1Password item (`op://vault/item/field`, or
@@ -1905,7 +1910,7 @@ export type ImportVariant = {
 	/**  Why it cannot be imported. */
 	error: IpcError | null,
 	/**
-	 *  Found in a user file Loadout writes, so importing enables it for
+	 *  Found in a user file Surjection writes, so importing enables it for
 	 *  those clients. Otherwise (project files only) the import is a
 	 *  definition only; offer "add to the project's manifest"
 	 *  (`save_project_server` with `from`, after a trust review for an
@@ -1959,7 +1964,7 @@ export type LastError = {
 
 /**  The layer an entry comes from (SPEC 6.4); the legend's S, P, L, F, C. */
 export type LayerKind = "system" | "project" | "project_local" | 
-/**  An entry Loadout does not own in one of the client's files. */
+/**  An entry Surjection does not own in one of the client's files. */
 "foreign" | 
 /**  An entry the client reads from another tool's file. */
 "client_compat";
@@ -1970,6 +1975,28 @@ export type LayerRef = {
 	file: string,
 	/**  This account cannot write the file (SPEC 8.2). */
 	readOnly: ReadOnly | null,
+};
+
+/**
+ *  What the automatic `surject migrate loadout` did at this start, for a
+ *  short notice. Counts and step names only (no paths cross IPC).
+ */
+export type LegacyMigrationNotice = {
+	/**  The former data folder was moved to the new one. */
+	movedDataFolder: boolean,
+	/**  Machine-local files renamed. */
+	renamedFiles: number,
+	/**  The app's former UI preferences were copied. */
+	copiedProfile: boolean,
+	/**  Client entries rewritten to the new launcher. */
+	repairedEntries: number,
+	/**  The bundled `loadout` skill was replaced by `surjection`. */
+	swappedSkill: boolean,
+	/**
+	 *  Steps that failed (`data_folder`, `launchers`, ...); the next start
+	 *  tries again.
+	 */
+	failed: string[],
 };
 
 /**  How a manifest file compares with the content last trusted. */
@@ -1984,9 +2011,9 @@ export type ManifestLayerKind =
 
 /**  The manifest files of a project folder (SPEC 5.5). */
 export type ManifestLayout = 
-/**  Only `.loadout/project.local.toml`. */
+/**  Only `.surjection/project.local.toml`. */
 "private" | 
-/**  Only `.loadout/project.toml`. */
+/**  Only `.surjection/project.toml`. */
 "shared" | 
 /**  Both files. */
 "shared_and_local";
@@ -2073,7 +2100,7 @@ export type McpDraft = {
 	pinned: boolean,
 	/**
 	 *  Steps the user runs first (`docker build ...`); never run by
-	 *  Loadout. Paths under their placeholder roots.
+	 *  Surjection. Paths under their placeholder roots.
 	 */
 	setup: string[],
 	/**  Other files with an identical definition. */
@@ -2279,7 +2306,7 @@ export type MigrationExtraction = {
 	alias: string,
 	/**  Why it counts as sensitive. */
 	reason: string,
-	/**  The default destination (`keyring://loadout/<alias>`). */
+	/**  The default destination (`keyring://surjection/<alias>`). */
 	suggestedRef: string,
 };
 
@@ -2337,7 +2364,7 @@ export type MigrationReport = {
  *  only: a keyring value comes in once and never goes back out.
  */
 export type MigrationSecretChoice = 
-/**  The value for the OS keyring (`keyring://loadout/<alias>`). */
+/**  The value for the OS keyring (`keyring://surjection/<alias>`). */
 { kind: "keyring"; alias: string; value: string } | 
 /**
  *  A 1Password item reference: `op://vault/item/field`, or
@@ -2361,7 +2388,7 @@ export type NeededBy = {
 export type NewCatalogKind = "mcp_registry" | "git_tap";
 
 /**
- *  A data folder file a newer Loadout wrote: the app cannot use the folder
+ *  A data folder file a newer Surjection wrote: the app cannot use the folder
  *  until it is updated (M56).
  */
 export type NewerSchema = {
@@ -2952,7 +2979,7 @@ export type ResolverDetail = {
 	server: string | null,
 	state: EntryStateKind,
 	/**
-	 *  The entry as Loadout last wrote it; `None` when it was never
+	 *  The entry as Surjection last wrote it; `None` when it was never
 	 *  written (a collision) or cannot be recovered.
 	 */
 	lastWritten: string | null,
@@ -3024,7 +3051,7 @@ export type RestoreResult = {
 	tag: string | null,
 	commit: string | null,
 	files: string[],
-	/**  Manifests written back (`<P>/.loadout/...`). */
+	/**  Manifests written back (`<P>/.surjection/...`). */
 	manifests: string[],
 };
 
@@ -3042,7 +3069,7 @@ export type RestoreSource =
 export type ReviewedFile = {
 	/**  `project.toml` or `project.local.toml`. */
 	file: string,
-	/**  `<P>/.loadout/<file>`. */
+	/**  `<P>/.surjection/<file>`. */
 	path: string,
 	change: ManifestChangeKind,
 	/**  The file now (masked); for a new file the whole review. */
@@ -3053,7 +3080,7 @@ export type ReviewedFile = {
 
 /**  One thing a rule matched. */
 export type ScanFinding = {
-	/**  `builtin` for Loadout's own scanner. */
+	/**  `builtin` for Surjection's own scanner. */
 	scanner: string,
 	rule: string,
 	severity: ScanSeverity,
@@ -3116,7 +3143,7 @@ export type ScannerRuntime = "uvx" | "path";
 
 /**
  *  Where the uv that runs SkillSpector comes from: the user's own (on
- *  `PATH`) or the one Loadout installed in its data folder.
+ *  `PATH`) or the one Surjection installed in its data folder.
  */
 export type ScannerUvSource = "system" | "private";
 
@@ -3398,7 +3425,7 @@ export type SkillInstalled = {
 	external: ExternalScanResult | null,
 };
 
-/**  An entry Loadout owns in a client skill folder. */
+/**  An entry Surjection owns in a client skill folder. */
 export type SkillLinkInfo = {
 	client: string,
 	scope: FileScope,
@@ -3447,7 +3474,7 @@ export type SkillMethod = "link" | "copy";
 
 /**  Where a store skill came from (SPEC 12.1 `[source] kind`). */
 export type SkillOrigin = "git" | "local" | "agents_cli" | "catalog" | "authored" | 
-/**  Shipped with Loadout (the Loadout skill for agents). */
+/**  Shipped with Surjection (the Surjection skill for agents). */
 "bundled";
 
 /**  The project the Skills page is scoped to. */
@@ -3652,7 +3679,7 @@ export type TagEntry = {
 export type TagKindDto = "user" | "auto";
 
 /**
- *  A watched target file or folder changed outside Loadout's views: the
+ *  A watched target file or folder changed outside Surjection's views: the
  *  pending plan, the pills and the effective views are stale.
  */
 export type TargetsChanged = null;
@@ -3677,7 +3704,7 @@ export type ToolInfo = {
 	detected: boolean,
 	/**  Has an MCP config on this operating system. */
 	supported: boolean,
-	/**  Loadout only reads this client (`vscode-legacy`). */
+	/**  Surjection only reads this client (`vscode-legacy`). */
 	readOnly: boolean,
 	/**  User-scope MCP files (the first existing one is used). */
 	userFiles: ToolFile[],

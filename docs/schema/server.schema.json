@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Loadout MCP server (store/servers/<id>.toml)",
+  "title": "Surjection MCP server (store/servers/<id>.toml)",
   "description": "`store/servers/<id>.toml`: one MCP server.",
   "type": "object",
   "properties": {
@@ -24,7 +24,7 @@
       "type": "string"
     },
     "cwd": {
-      "description": "Working directory (stdio); may use `${home}`, `${project}`, `${loadout_home}`.",
+      "description": "Working directory (stdio); may use `${home}`, `${project}`, `${surjection_home}`.",
       "type": "string"
     },
     "delivery": {
@@ -202,7 +202,7 @@
           "type": "string"
         },
         "checkout": {
-          "description": "The server runs from the machine-local clone\n`<LOADOUT_HOME>/servers/<id>`.",
+          "description": "The server runs from the machine-local clone\n`<SURJECTION_HOME>/servers/<id>`.",
           "type": "boolean"
         },
         "commit": {

@@ -1,6 +1,6 @@
-// Settings > Agent integration (M46, #8): the read-only Loadout skill for
+// Settings > Agent integration (M46, #8): the read-only Surjection skill for
 // coding agents. One checkbox per detected client (omp first) turns the
-// store skill `loadout` on or off there through the normal skill sync; the
+// store skill `surject` on or off there through the normal skill sync; the
 // version row says whether the store copy is current, waiting for an update
 // or customized (never updated). The startup hook runs the update of an
 // older store copy once per app start and says what it did.
@@ -39,7 +39,7 @@ function versionText(status: AgentSkillStatus): string {
 }
 
 /**
- * Once per app start: brings an older store copy of the Loadout skill up to
+ * Once per app start: brings an older store copy of the Surjection skill up to
  * date (or reports a customized one) and says so. A failure is not reported:
  * the skill keeps working as it is, and Settings shows its state.
  */

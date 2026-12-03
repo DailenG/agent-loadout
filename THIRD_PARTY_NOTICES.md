@@ -1,6 +1,6 @@
 # Third-party notices
 
-Loadout (agent-loadout) is MIT licensed (see `LICENSE`). Portions are derived
+Surjection (formerly Loadout) is MIT licensed (see `LICENSE`). Portions are derived
 from the projects below. Every derived source file carries this header:
 
 ```
@@ -17,8 +17,8 @@ from the projects below. Every derived source file carries this header:
 
 | File in this repository | Origin | License | Copyright |
 |---|---|---|---|
-| `crates/agent-loadout-core/src/secrets/classify.rs` (`SENSITIVE_ARGUMENT_NAMES` and the argument-name rule of `is_sensitive_argument_name`, SPEC 11.7) | `src-tauri/src/mcp_manager.rs` (`SENSITIVE_ARGUMENT_NAMES`, `is_sensitive_name`) | MIT | Copyright (c) 2026 wanghuan |
-| `src/styles/tokens.css` (verbatim, plus a marked Loadout section at the end; the dark pre-paint color comes from SkillDock's inline `index.html` style) | `src/styles/tokens.css`, `index.html` | MIT | Copyright (c) 2026 wanghuan |
+| `crates/surjection-core/src/secrets/classify.rs` (`SENSITIVE_ARGUMENT_NAMES` and the argument-name rule of `is_sensitive_argument_name`, SPEC 11.7) | `src-tauri/src/mcp_manager.rs` (`SENSITIVE_ARGUMENT_NAMES`, `is_sensitive_name`) | MIT | Copyright (c) 2026 wanghuan |
+| `src/styles/tokens.css` (verbatim, plus a marked Surjection section at the end; the dark pre-paint color comes from SkillDock's inline `index.html` style) | `src/styles/tokens.css`, `index.html` | MIT | Copyright (c) 2026 wanghuan |
 | `src/app/App.tsx` (shell layout: grid, sidebar, brand block, nav and its icons, header, window chrome, route error boundary) | `src/app/App.tsx` | MIT | Copyright (c) 2026 wanghuan |
 | `src/app/components/AppSelect.tsx` (verbatim) | `src/app/components/AppSelect.tsx` | MIT | Copyright (c) 2026 wanghuan |
 | `src/app/components/AppTooltip.tsx` (verbatim) | `src/app/components/AppTooltip.tsx` | MIT | Copyright (c) 2026 wanghuan |
@@ -35,7 +35,7 @@ from the projects below. Every derived source file carries this header:
 | `src/app/routes/mcp/icons.tsx` | `src/app/routes/mcp.tsx`, `src/features/skills/components/PowerToggleIcon.tsx` | MIT | Copyright (c) 2026 wanghuan |
 | `src/app/routes/tools/ToolsPage.tsx` (grid layout; refresh button markup from `src/app/App.tsx`) | `src/app/routes/tools.tsx` | MIT | Copyright (c) 2026 wanghuan |
 | `src/app/routes/tools/ToolManageDialog.tsx` (dialog shell) | `src/features/skills/components/ToolManageDialog.tsx` | MIT | Copyright (c) 2026 wanghuan |
-| `src/app/components/ToolLogo.tsx` (`McpToolLogo` and the logo manifest, keyed by Loadout client ids) | `src/app/routes/mcp.tsx`, `src/features/skills/utils/tool-logo-manifest.json` | MIT | Copyright (c) 2026 wanghuan |
+| `src/app/components/ToolLogo.tsx` (`McpToolLogo` and the logo manifest, keyed by Surjection client ids) | `src/app/routes/mcp.tsx`, `src/features/skills/utils/tool-logo-manifest.json` | MIT | Copyright (c) 2026 wanghuan |
 | `src/app/routes/skills/SkillsPage.tsx` (toolbar, list/grid/grouped views, grouped section headers, empty states, M19) | `src/features/skills/components/SkillListPage.tsx` | MIT | Copyright (c) 2026 wanghuan |
 | `src/app/routes/skills/SkillCard.tsx` (card markup, enabled-tools badge, tag editor, power toggle, two-click delete, details, grid detail modal) | `src/features/skills/components/SkillCard.tsx` | MIT | Copyright (c) 2026 wanghuan |
 | `src/app/routes/skills/ToolSyncPanel.tsx` ("Enable in Tools" panel and pills) | `src/features/skills/components/ToolSyncPanel.tsx` | MIT | Copyright (c) 2026 wanghuan |

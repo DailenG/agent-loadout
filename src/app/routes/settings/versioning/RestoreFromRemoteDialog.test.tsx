@@ -41,7 +41,7 @@ const RESULT: RestoreFromResult = {
 
 const MISSING: AliasCheck = {
   alias: "GITHUB_PAT",
-  reference: "keyring://loadout/GITHUB_PAT",
+  reference: "keyring://surjection/GITHUB_PAT",
   source: "store",
   status: "missing",
   message: null,
@@ -58,7 +58,7 @@ describe("RestoreFromRemoteDialog", () => {
       <RestoreFromRemoteDialog open onClose={onClose} onRestored={onRestored} onOpenPending={onOpenPending} />,
       {
         commands: {
-          pickRemoteFolder: async () => ok({ token: "restore-1", path: "~/NAS/loadout", syncTool: null }),
+          pickRemoteFolder: async () => ok({ token: "restore-1", path: "~/NAS/surjection", syncTool: null }),
           listRestoreMachines: async () => ok({ direct: false, machines: [LAPTOP, DESKTOP], artifactsIgnored: 0 }),
           restoreFromRemote: async () => ok(RESULT),
           checkSecrets: async () => ok([MISSING]),

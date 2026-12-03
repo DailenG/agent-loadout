@@ -1,0 +1,51 @@
+# Maintainer: DailenG <https://github.com/DailenG>
+#
+# Surjection (formerly Loadout, package agent-loadout-bin) from the release tarball (SPEC 16.2), which the release workflow
+# (.github/workflows/release.yml) cuts from the Ubuntu 22.04 .deb: the CLI
+# /usr/bin/surject, the legacy shim /usr/bin/loadout, the desktop app
+# /usr/bin/surjection, the desktop entry and icons. The in-app updater stays off in this package (it runs
+# only inside the AppImage); update through the AUR. At release time run
+# `updpkgsums` to replace SKIP with the tarball's SHA-256 (also listed in the
+# release's SHA256SUMS), then `makepkg --printsrcinfo > .SRCINFO`.
+
+pkgname=surjection-bin
+_pkgname=surjection
+pkgver=1.1.0
+pkgrel=1
+pkgdesc='Manage MCP servers, skills and secret references for AI coding clients (prebuilt)'
+arch=('x86_64')
+url='https://github.com/DailenG/surjection'
+license=('MIT')
+depends=(
+  'cairo'
+  'dbus'
+  'gdk-pixbuf2'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libgcc'
+  'libsoup3'
+  'webkit2gtk-4.1'
+  'zlib'
+)
+optdepends=(
+  'git: git remotes for backup and sync'
+  'github-cli: gh authentication for git remotes'
+  '1password-cli: 1Password secret references'
+  'gnome-keyring: Secret Service provider for the OS keyring (or KWallet, KeePassXC)'
+)
+provides=("$_pkgname" 'surject' 'loadout' 'agent-loadout' 'agent-loadout-bin')
+conflicts=("$_pkgname" 'agent-loadout' 'agent-loadout-bin')
+replaces=('agent-loadout-bin')
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-$CARCH-linux.tar.gz")
+sha256sums_x86_64=('SKIP')
+
+package() {
+  cd "$_pkgname-$pkgver-$CARCH-linux"
+  cp -a usr "$pkgdir/"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+  install -Dm644 THIRD_PARTY_NOTICES.md "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.md"
+}

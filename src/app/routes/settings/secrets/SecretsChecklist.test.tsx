@@ -20,7 +20,7 @@ const NO_OP_CLI: AliasCheck = {
 
 const MISSING: AliasCheck = {
   alias: "SLACK_TOKEN",
-  reference: "keyring://loadout/SLACK_TOKEN",
+  reference: "keyring://surjection/SLACK_TOKEN",
   source: "store",
   status: "missing",
   message: null,

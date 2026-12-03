@@ -1,7 +1,7 @@
 //! M50, M52: NVIDIA SkillSpector in the app (#30), hermetic: a stub stands
 //! in for `skillspector`, `uvx` and `uv` (testkit `skillspector_stub`) on a
 //! `PATH` of its own, and for the pinned uv Set up downloads (a test
-//! archive behind the debug-only `LOADOUT_TEST_UV_ARCHIVE`, served from
+//! archive behind the debug-only `SURJECTION_TEST_UV_ARCHIVE`, served from
 //! disk); nothing is downloaded from the network. Status per availability,
 //! Prepare (progress, failure, cancel, one at a time), Set up (download
 //! progress, then uv's lines; cancel; sharing Prepare's slot) and removing
@@ -17,15 +17,15 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use agent_loadout_core::brand;
-use agent_loadout_core::scan::external::ExternalReport;
-use agent_loadout_core::scan::external::download::Download;
-use agent_loadout_core::scan::external::skillspector;
-use agent_loadout_core::skills::install::Prepared;
-use agent_loadout_core::skills::{content_hash, install};
-use agent_loadout_core::{CoreError, ErrorCode};
-use agent_loadout_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
-use agent_loadout_testkit::skillspector_stub::{
+use surjection_core::brand;
+use surjection_core::scan::external::ExternalReport;
+use surjection_core::scan::external::download::Download;
+use surjection_core::scan::external::skillspector;
+use surjection_core::skills::install::Prepared;
+use surjection_core::skills::{content_hash, install};
+use surjection_core::{CoreError, ErrorCode};
+use surjection_testkit::git_env::{git_vars, init_bare, system_git_or_skip};
+use surjection_testkit::skillspector_stub::{
     FakeDownload, SkillSpectorStub, StubConfig, output, uv_archive,
 };
 
@@ -64,7 +64,7 @@ fn build_stub_binary() {
             "build",
             "--quiet",
             "-p",
-            "agent-loadout-testkit",
+            "surjection-testkit",
             "--bin",
             "skillspector-stub",
             "--target-dir",
@@ -134,6 +134,7 @@ fn app_state() -> AppState {
         reviews: Mutex::new(Reviews::default()),
         scanner: ScannerState::default(),
         newer: None,
+        legacy_notice: std::sync::Mutex::new(None),
     }
 }
 
@@ -1019,7 +1020,7 @@ fn remove_private_uv_deletes_its_folder_and_leaves_the_switch() {
     assert_eq!(status.private_uv, None);
 }
 
-/// Loadout's uv folder without an installed uv (a failed or canceled Set
+/// Surjection's uv folder without an installed uv (a failed or canceled Set
 /// up, uv's cache): present but no version; Remove deletes it too.
 #[test]
 fn a_leftover_uv_folder_is_present_and_removed() {

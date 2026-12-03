@@ -12,20 +12,20 @@
 
 use std::path::PathBuf;
 
-use agent_loadout_core::apply::backup;
-use agent_loadout_core::apply::import::{
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use surjection_core::apply::backup;
+use surjection_core::apply::import::{
     self, Candidate, ImportRequest, ScanFilter, ScanScope, SecretChoice, SecretDestination,
     VariantChoice, VariantPreview,
 };
-use agent_loadout_core::apply::ledger::Ledger;
-use agent_loadout_core::apply::placeholder_path;
-use agent_loadout_core::apply::render::DesiredState;
-use agent_loadout_core::apply::unmanaged::{self, Seen, finding_id};
-use agent_loadout_core::secrets::extract::env_reference;
-use agent_loadout_core::store::Operation;
-use agent_loadout_core::{CoreError, ErrorCode};
-use serde::{Deserialize, Serialize};
-use specta::Type;
+use surjection_core::apply::ledger::Ledger;
+use surjection_core::apply::placeholder_path;
+use surjection_core::apply::render::DesiredState;
+use surjection_core::apply::unmanaged::{self, Seen, finding_id};
+use surjection_core::secrets::extract::env_reference;
+use surjection_core::store::Operation;
+use surjection_core::{CoreError, ErrorCode};
 
 use super::servers::{ServerDraft, draft_of};
 use super::{
@@ -104,7 +104,7 @@ pub struct ImportVariant {
     pub draft: Option<ServerDraft>,
     /// Why it cannot be imported.
     pub error: Option<IpcError>,
-    /// Found in a user file Loadout writes, so importing enables it for
+    /// Found in a user file Surjection writes, so importing enables it for
     /// those clients. Otherwise (project files only) the import is a
     /// definition only; offer "add to the project's manifest"
     /// (`save_project_server` with `from`, after a trust review for an
@@ -243,7 +243,7 @@ pub struct ImportPick {
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ImportSecretTarget {
-    /// The OS keyring (`keyring://loadout/<alias>`).
+    /// The OS keyring (`keyring://surjection/<alias>`).
     Keyring,
     /// A 1Password item (`op://vault/item/field`, or
     /// `op://vault/item/section/field`) or Environment variable
@@ -411,12 +411,12 @@ pub fn apply_choices(core: &Core, choices: ImportChoices) -> CmdResult<ImportApp
             "nothing is chosen to import",
         )));
     }
-    // Importing takes entries back, so Loadout manages this machine again
+    // Importing takes entries back, so Surjection manages this machine again
     // (M57); before the transaction, or its apply would leave them alone.
     // `resume` takes the store lock itself. A failed import leaves the
     // machine handed back: the resumed runs are made active again.
-    let resumed = agent_loadout_core::eject::resume(core.fs.as_ref(), &core.home)
-        .map_err(|err| fail(&err))?;
+    let resumed =
+        surjection_core::eject::resume(core.fs.as_ref(), &core.home).map_err(|err| fail(&err))?;
     let committed = core.open_store_for_change().and_then(|store| {
         let ax = core.apply_env();
         store.transaction(Operation::new("server.import", "import"), |tx| {
@@ -439,7 +439,7 @@ pub fn apply_choices(core: &Core, choices: ImportChoices) -> CmdResult<ImportApp
         Ok(committed) => committed,
         Err(err) => {
             if !resumed.is_empty() {
-                agent_loadout_core::eject::unresume(core.fs.as_ref(), &core.home, &resumed)
+                surjection_core::eject::unresume(core.fs.as_ref(), &core.home, &resumed)
                     .map_err(|err| fail(&err))?;
             }
             return Err(fail(&err));
@@ -448,7 +448,7 @@ pub fn apply_choices(core: &Core, choices: ImportChoices) -> CmdResult<ImportApp
     let (result, applied) = committed.value;
     // An import that takes nothing back leaves the machine handed back.
     if result.imported.is_empty() && !resumed.is_empty() {
-        agent_loadout_core::eject::unresume(core.fs.as_ref(), &core.home, &resumed)
+        surjection_core::eject::unresume(core.fs.as_ref(), &core.home, &resumed)
             .map_err(|err| fail(&err))?;
     }
     core.plan_cache.invalidate();

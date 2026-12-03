@@ -1,0 +1,26 @@
+# Final release of the crate that installed Loadout's `loadout` command.
+# Loadout is now Surjection (`cargo install surjection`, command `surject`).
+# This package only ships `loadout`, which forwards to `surject`, so client
+# entries and scripts written by Loadout 1.0.x keep working.
+# Published by hand from this folder: `cargo publish`.
+[package]
+name = "agent-loadout"
+version = "1.1.0"
+description = "Loadout is now Surjection: this crate only installs the `loadout` command, which forwards to `surject` (cargo install surjection)"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/DailenG/surjection"
+homepage = "https://surject.dev/"
+readme = "README.md"
+keywords = ["mcp", "surjection", "deprecated"]
+categories = ["command-line-utilities"]
+
+[[bin]]
+name = "loadout"
+path = "src/main.rs"
+
+[dependencies]
+
+# Not part of the repository's workspace.
+[workspace]

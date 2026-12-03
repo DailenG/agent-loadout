@@ -12,7 +12,7 @@
 // - A clip, written as ![alt](../media/<id>.webp) (an animated WebP that
 //   GitHub plays), becomes a <video> of media/<id>.mp4 when that exists,
 //   with <id>.poster.webp as the poster. The alt text becomes the video's
-//   label. site/book/theme/loadout.js decides about playing; docs.mjs leaves
+//   label. site/book/theme/surjection.js decides about playing; docs.mjs leaves
 //   the animated WebP out of the website.
 // - A raw <img> (the <picture> embeds of screenshots) gets loading="lazy",
 //   decoding="async" and a width and height read from the image file where

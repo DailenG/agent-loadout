@@ -94,10 +94,10 @@ const REVIEW: TrustReview = {
   files: [
     {
       file: "project.toml",
-      path: "<P>/.loadout/project.toml",
+      path: "<P>/.surjection/project.toml",
       change: "changed",
       content: null,
-      diff: ["--- trusted project.toml", "+++ <P>/.loadout/project.toml", '+command = "pulled-mcp"'].join("\n"),
+      diff: ["--- trusted project.toml", "+++ <P>/.surjection/project.toml", '+command = "pulled-mcp"'].join("\n"),
     },
   ],
   warnings: [],

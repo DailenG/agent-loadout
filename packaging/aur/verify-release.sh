@@ -10,7 +10,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-for pkg in agent-loadout agent-loadout-bin; do
+for pkg in surjection surjection-bin; do
   cp -r "$root/packaging/aur/$pkg" "$work/$pkg"
   (
     cd "$work/$pkg"

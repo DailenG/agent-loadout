@@ -21,7 +21,7 @@
     bundle in Chromium instead (docs/perf).
 #>
 param(
-    [string]$Installer = 'C:\chocopkg\perf\Loadout_0.1.3_x64-setup.exe',
+    [string]$Installer = 'C:\chocopkg\perf\Surjection_1.1.0_x64-setup.exe',
     [int]$SeriesSeconds = 180,
     [int]$IdleSeconds = 60,
     [int]$ShortSeconds = 30,
@@ -35,9 +35,9 @@ Add-Type -Namespace PerfWin -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr hWnd);
 '@
 
-$InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Loadout'
-$App = Join-Path $InstallDir 'agent-loadout-app.exe'
-$Cli = Join-Path $InstallDir 'loadout.exe'
+$InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Surjection'
+$App = Join-Path $InstallDir 'surjection.exe'
+$Cli = Join-Path $InstallDir 'surject.exe'
 
 function Get-Tree([int]$RootId) {
     $all = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name
@@ -121,7 +121,7 @@ function Start-Measured([string]$Label) {
 function Stop-App($p) {
     $null = $p.CloseMainWindow()
     if (-not $p.WaitForExit(10000)) { Stop-Process -Id $p.Id -Force }
-    Get-Process -Name 'agent-loadout-app' -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process -Name 'surjection' -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Seconds 3
 }
 
@@ -157,7 +157,7 @@ function Measure-Cli([string[]]$CliArgs, [int]$Runs = 7) {
         $times += $sw.Elapsed.TotalMilliseconds
     }
     $sorted = $times | Sort-Object
-    Write-Output ('loadout {0}: min {1:N1} ms, median {2:N1} ms, max {3:N1} ms (exit {4})' -f ($CliArgs -join ' '), $sorted[0], $sorted[[int]($Runs / 2)], $sorted[-1], $LASTEXITCODE)
+    Write-Output ('surject {0}: min {1:N1} ms, median {2:N1} ms, max {3:N1} ms (exit {4})' -f ($CliArgs -join ' '), $sorted[0], $sorted[[int]($Runs / 2)], $sorted[-1], $LASTEXITCODE)
 }
 
 # Per-process CPU in 10 s buckets; only processes above 0.05 % are listed.
@@ -175,7 +175,7 @@ function Write-Series($p, [int]$Seconds, [string]$Label) {
             $before = 0.0
             if ($prev.ById.ContainsKey($id)) { $before = $prev.ById[$id] }
             $pct = ($cur.ById[$id] - $before) / ($size * 10.0)
-            if ($pct -ge 0.05) { $parts += ('{0} {1:N2}' -f ($labels[$id] -replace 'msedgewebview2.exe', 'wv2' -replace 'agent-loadout-app.exe', 'app'), $pct) }
+            if ($pct -ge 0.05) { $parts += ('{0} {1:N2}' -f ($labels[$id] -replace 'msedgewebview2.exe', 'wv2' -replace 'surjection.exe', 'app'), $pct) }
         }
         Write-Output ('  t={0,4}s total {1,6:N2} | {2}' -f ($b * $size), (($cur.CpuMs - $prev.CpuMs) / ($size * 10.0)), ($parts -join '; '))
         $prev = $cur
@@ -201,13 +201,13 @@ $video = @(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }) -
 Write-Output ('display adapters: {0}' -f $video)
 
 # A repeat run in the same sandbox starts from a new WebView2 profile too.
-Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'dev.dailen.loadout') -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'dev.surject.surjection') -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Output '== install'
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $inst = Start-Process -FilePath $Installer -ArgumentList '/S' -PassThru -Wait
 Write-Output ('installer exit {0} in {1:N1} s; app present: {2}; app size {3:N1} MB; cli size {4:N1} MB' -f $inst.ExitCode, $sw.Elapsed.TotalSeconds, (Test-Path $App), ((Get-Item $App).Length / 1MB), ((Get-Item $Cli).Length / 1MB))
-Get-Process -Name 'agent-loadout-app' -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process -Name 'surjection' -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 5
 
 Write-Output '== startup and idle'

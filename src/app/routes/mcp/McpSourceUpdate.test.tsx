@@ -18,7 +18,7 @@ const CHECK: McpUpdateCheck = {
     { os: "windows", line: "npx -y @acme/weather-mcp@1.3.0 --log-file ~/weather.log" },
   ],
   runsRepoCode: true,
-  setup: ["docker build -t loadout-local/weather:0123456789ab ~/.loadout/servers/weather"],
+  setup: ["docker build -t surjection-local/weather:0123456789ab ~/.surjection/servers/weather"],
   setupAgain: true,
   checkoutOutOfDate: true,
   scan: { verdict: "clean", findings: [], rulesVersion: 1, cached: false, customRules: false, warnings: [] },
@@ -114,16 +114,16 @@ describe("McpSourceUpdate", () => {
     expect(within(dialog).getByText("npx -y @acme/weather-mcp@1.3.0")).toBeInTheDocument();
     expect(within(dialog).getByText("On Windows")).toBeInTheDocument();
     expect(within(dialog).getByText("npx -y @acme/weather-mcp@1.3.0 --log-file ~/weather.log")).toBeInTheDocument();
-    expect(within(dialog).getByText("docker build -t loadout-local/weather:0123456789ab ~/.loadout/servers/weather")).toBeInTheDocument();
+    expect(within(dialog).getByText("docker build -t surjection-local/weather:0123456789ab ~/.surjection/servers/weather")).toBeInTheDocument();
     expect(within(dialog).getByText(/run the setup steps again after updating/)).toBeInTheDocument();
   });
 
   it("never shows %EXTERNAL% for a data folder outside the home folder (#39)", async () => {
     const external: McpUpdateCheck = {
       ...CHECK,
-      changes: [{ field: "command", old: "%EXTERNAL%/Loadout/servers/weather/old.sh", new: "%EXTERNAL%/Loadout/servers/weather/run.sh" }],
-      launchLines: [{ os: null, line: "%EXTERNAL%/Loadout/servers/weather/run.sh --port 8080" }],
-      setup: ["npm install --prefix %EXTERNAL%/Loadout/servers/weather"],
+      changes: [{ field: "command", old: "%EXTERNAL%/Surjection/servers/weather/old.sh", new: "%EXTERNAL%/Surjection/servers/weather/run.sh" }],
+      launchLines: [{ os: null, line: "%EXTERNAL%/Surjection/servers/weather/run.sh --port 8080" }],
+      setup: ["npm install --prefix %EXTERNAL%/Surjection/servers/weather"],
     };
     const { user } = renderWithProviders(<McpSourceUpdate serverId="weather" name="Weather" />, {
       commands: { checkMcpSourceUpdate: async () => ok(external) },
@@ -131,9 +131,9 @@ describe("McpSourceUpdate", () => {
     await user.click(screen.getByRole("button", { name: "Check for update" }));
     await user.click(await screen.findByRole("button", { name: "Review update" }));
     const dialog = await screen.findByRole("dialog", { name: "Update Weather" });
-    expect(within(dialog).getByText("…\\Loadout\\servers\\weather\\run.sh")).toBeInTheDocument();
-    expect(within(dialog).getByText("…\\Loadout\\servers\\weather\\run.sh --port 8080")).toBeInTheDocument();
-    expect(within(dialog).getByText("npm install --prefix …\\Loadout\\servers\\weather")).toBeInTheDocument();
+    expect(within(dialog).getByText("…\\Surjection\\servers\\weather\\run.sh")).toBeInTheDocument();
+    expect(within(dialog).getByText("…\\Surjection\\servers\\weather\\run.sh --port 8080")).toBeInTheDocument();
+    expect(within(dialog).getByText("npm install --prefix …\\Surjection\\servers\\weather")).toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/EXTERNAL/);
   });
 

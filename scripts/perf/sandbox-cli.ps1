@@ -3,31 +3,31 @@
     CLI baseline (#10, docs/perf), run inside a disposable Windows Sandbox:
     generates a realistic store (200 servers, 300 skills, 20 projects,
     ~170 commits) and client files with foreign entries in the sandbox
-    profile, then times common `loadout` commands.
+    profile, then times common `surject` commands.
 
 .DESCRIPTION
-    Expects the release `loadout.exe` at $Source (the sandbox maps the
+    Expects the release `surject.exe` at $Source (the sandbox maps the
     host's package folder read-only as C:\chocopkg). Everything is written
     under C:\perf and the sandbox profile; nothing is printed with user
     names or host paths. ASCII only.
 #>
 param(
-    [string]$Source = 'C:\chocopkg\perf\loadout.exe',
+    [string]$Source = 'C:\chocopkg\perf\surject.exe',
     [int]$Runs = 7
 )
 $ErrorActionPreference = 'Stop'
 
 $Root = 'C:\perf'
-$LoadoutHome = Join-Path $Root 'lh'
-$Cli = Join-Path $Root 'loadout.exe'
+$SurjectionHome = Join-Path $Root 'lh'
+$Cli = Join-Path $Root 'surject.exe'
 Remove-Item -LiteralPath $Root -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 Copy-Item -LiteralPath $Source -Destination $Cli
-$env:LOADOUT_HOME = $LoadoutHome
+$env:SURJECTION_HOME = $SurjectionHome
 
-function Invoke-Loadout([string[]]$CliArgs, [int[]]$Ok = @(0)) {
+function Invoke-Surject([string[]]$CliArgs, [int[]]$Ok = @(0)) {
     $out = & $Cli @CliArgs 2>&1
-    if ($Ok -notcontains $LASTEXITCODE) { throw ('loadout {0} failed ({1}): {2}' -f ($CliArgs -join ' '), $LASTEXITCODE, ($out | Out-String)) }
+    if ($Ok -notcontains $LASTEXITCODE) { throw ('surject {0} failed ({1}): {2}' -f ($CliArgs -join ' '), $LASTEXITCODE, ($out | Out-String)) }
 }
 
 function Write-Text([string]$Path, [string]$Text) {
@@ -59,44 +59,44 @@ function Get-ServerToml([int]$i, [string]$Description) {
 
 Write-Output ('== machine: {0} logical cores' -f [Environment]::ProcessorCount)
 Measure-Step 'store + 200 servers (hand edit, backup, apply)' {
-    Invoke-Loadout @('server', 'add', 'server-000', '--client', 'claude-code', '--', 'npx', '-y', '@perf/server-0')
-    $servers = Join-Path $LoadoutHome 'store\servers'
+    Invoke-Surject @('server', 'add', 'server-000', '--client', 'claude-code', '--', 'npx', '-y', '@perf/server-0')
+    $servers = Join-Path $SurjectionHome 'store\servers'
     for ($i = 0; $i -lt 200; $i++) { Write-Text (Join-Path $servers ('server-{0:D3}.toml' -f $i)) (Get-ServerToml $i 'initial') }
-    Invoke-Loadout @('backup', '-m', 'perf: 200 servers')
-    Invoke-Loadout @('apply')
+    Invoke-Surject @('backup', '-m', 'perf: 200 servers')
+    Invoke-Surject @('apply')
 }
 Measure-Step '150 edit commits' {
-    $servers = Join-Path $LoadoutHome 'store\servers'
+    $servers = Join-Path $SurjectionHome 'store\servers'
     for ($e = 0; $e -lt 150; $e++) {
         $i = $e % 200
         Write-Text (Join-Path $servers ('server-{0:D3}.toml' -f $i)) (Get-ServerToml $i ('edit {0}' -f $e))
-        Invoke-Loadout @('backup', '-m', ('perf: edit {0}' -f $e))
+        Invoke-Surject @('backup', '-m', ('perf: edit {0}' -f $e))
     }
-    Invoke-Loadout @('apply')
+    Invoke-Surject @('apply')
 }
 Measure-Step '300 skills (skills add)' {
     for ($i = 0; $i -lt 300; $i++) {
         $dir = Join-Path $Root ('skills\skill-{0:D3}' -f $i)
         Write-Text (Join-Path $dir 'SKILL.md') ("---`nname: skill-{0:D3}`ndescription: Synthetic skill {0} for the performance baseline.`n---`n`n# Skill {0}`n`n{1}" -f $i, ('Some instructions for the agent.' + "`n") * 40)
         Write-Text (Join-Path $dir 'scripts\check.sh') "echo ok`n"
-        Invoke-Loadout @('skills', 'add', $dir)
+        Invoke-Surject @('skills', 'add', $dir)
     }
 }
 Measure-Step 'enable 100 skills for claude-code' {
-    for ($i = 0; $i -lt 300; $i += 3) { Invoke-Loadout @('skills', 'enable', ('skill-{0:D3}' -f $i), '--client', 'claude-code') }
+    for ($i = 0; $i -lt 300; $i += 3) { Invoke-Surject @('skills', 'enable', ('skill-{0:D3}' -f $i), '--client', 'claude-code') }
 }
 Measure-Step '20 projects (add + trust)' {
     for ($i = 0; $i -lt 20; $i++) {
         $dir = Join-Path $Root ('projects\project-{0}' -f $i)
         $text = "schema = 1`nid = `"proj-{0:D2}-perf`"`nname = `"project-{0}`"`n`n[defaults]`nclients = [`"claude-code`", `"cursor`"]`n" -f $i
         for ($n = 0; $n -lt 5; $n++) { $text += "`n[servers.local-$n]`ntransport = `"stdio`"`ncommand = `"project-mcp-$n`"`n" }
-        Write-Text (Join-Path $dir '.loadout\project.toml') $text
-        Invoke-Loadout @('project', 'add', $dir)
+        Write-Text (Join-Path $dir '.surjection\project.toml') $text
+        Invoke-Surject @('project', 'add', $dir)
         # Every fifth project stays untrusted on purpose, so the apply that
         # `project trust` runs ends partial (exit 7) once one exists.
-        if (($i % 5) -ne 4) { Invoke-Loadout @('--yes', 'project', 'trust', $dir) @(0, 7) }
+        if (($i % 5) -ne 4) { Invoke-Surject @('--yes', 'project', 'trust', $dir) @(0, 7) }
     }
-    Invoke-Loadout @('apply') @(0, 7)
+    Invoke-Surject @('apply') @(0, 7)
 }
 
 function Measure-Cli([string]$Label, [string[]]$CliArgs, [string]$Cwd = $Root) {
@@ -118,14 +118,14 @@ function Measure-Cli([string]$Label, [string[]]$CliArgs, [string]$Cwd = $Root) {
 Write-Output ''
 Write-Output '| Command | min ms | median ms | max ms | exit |'
 Write-Output '|---|---|---|---|---|'
-Measure-Cli 'loadout --version' @('--version')
-Measure-Cli 'loadout status' @('status')
-Measure-Cli 'loadout status --json' @('--json', 'status')
-Measure-Cli 'loadout effective (project folder)' @('effective') (Join-Path $Root 'projects\project-0')
-Measure-Cli 'loadout effective (no project)' @('effective')
-Measure-Cli 'loadout diff (apply dry run)' @('diff')
-Measure-Cli 'loadout server ls' @('server', 'ls')
-Measure-Cli 'loadout skills ls' @('skills', 'ls')
-Measure-Cli 'loadout history' @('history')
-Measure-Cli 'loadout project ls' @('project', 'ls')
-Measure-Cli 'loadout apply (nothing to do)' @('apply')
+Measure-Cli 'surject --version' @('--version')
+Measure-Cli 'surject status' @('status')
+Measure-Cli 'surject status --json' @('--json', 'status')
+Measure-Cli 'surject effective (project folder)' @('effective') (Join-Path $Root 'projects\project-0')
+Measure-Cli 'surject effective (no project)' @('effective')
+Measure-Cli 'surject diff (apply dry run)' @('diff')
+Measure-Cli 'surject server ls' @('server', 'ls')
+Measure-Cli 'surject skills ls' @('skills', 'ls')
+Measure-Cli 'surject history' @('history')
+Measure-Cli 'surject project ls' @('project', 'ls')
+Measure-Cli 'surject apply (nothing to do)' @('apply')

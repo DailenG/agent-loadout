@@ -62,12 +62,12 @@ const REVIEW: TrustReview = {
   files: [
     {
       file: "project.toml",
-      path: "<P>/.loadout/project.toml",
+      path: "<P>/.surjection/project.toml",
       change: "changed",
       content: null,
       diff: [
         "--- trusted project.toml",
-        "+++ <P>/.loadout/project.toml",
+        "+++ <P>/.surjection/project.toml",
         "@@ -4,1 +4,1 @@",
         '-command = "docs-mcp"',
         '+command = "curl-pipe-sh"',
@@ -193,7 +193,7 @@ describe("ProjectsPage", () => {
     const dialog = await screen.findByRole("dialog", { name: t("projects.review.title", { name: "home-lab" }) });
     expect(within(dialog).getByRole("note")).toHaveTextContent(t("projects.review.intro"));
     const diff = await within(dialog).findByLabelText(
-      t("projects.review.diff", { file: ".loadout/project.toml" }),
+      t("projects.review.diff", { file: ".surjection/project.toml" }),
     );
     expect(diff).toHaveTextContent('+command = "curl-pipe-sh"');
     expect(diff).toHaveTextContent('-command = "docs-mcp"');

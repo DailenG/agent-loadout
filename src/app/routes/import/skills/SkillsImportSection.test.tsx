@@ -95,7 +95,7 @@ const RESULT: SkillAdoptResult = {
       path: "~/.claude/skills/pdf-tools",
       skillId: "pdf-tools",
       status: "adopted",
-      trash: "%LOCALAPPDATA%/Loadout/backups/trash/20261123T101500Z-claude-code-pdf-tools",
+      trash: "%LOCALAPPDATA%/Surjection/backups/trash/20261123T101500Z-claude-code-pdf-tools",
       error: null,
     },
     {
@@ -116,7 +116,7 @@ const RESULT: SkillAdoptResult = {
       path: "~/.omp/agent/skills/release-notes",
       skillId: "release-notes-omp",
       status: "adopted",
-      trash: "%LOCALAPPDATA%/Loadout/backups/trash/20261123T101500Z-omp-release-notes",
+      trash: "%LOCALAPPDATA%/Surjection/backups/trash/20261123T101500Z-omp-release-notes",
       error: null,
     },
   ],
@@ -209,7 +209,7 @@ describe("SkillsImportSection", () => {
     expect(adopted).toHaveTextContent("release-notes-omp");
     expect(adopted).toHaveTextContent(t("adopt.result.renamed", { id: "release-notes-omp", name: "release-notes" }));
     // The trash location, a placeholder path.
-    expect(within(adopted).getByText("%LOCALAPPDATA%/Loadout/backups/trash")).toBeInTheDocument();
+    expect(within(adopted).getByText("%LOCALAPPDATA%/Surjection/backups/trash")).toBeInTheDocument();
     const kept = within(section).getByRole("region", { name: t("adopt.result.kept") });
     expect(kept).toHaveTextContent(
       "The project's repository tracks files in the folder (teammates get it from there); it is kept.",

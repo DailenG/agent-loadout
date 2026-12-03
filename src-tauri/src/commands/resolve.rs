@@ -3,14 +3,14 @@
 //! desired), and the actions its state allows, carried out by the
 //! planner's per-entry decision on that file alone, in one commit.
 
-use agent_loadout_core::apply::resolve::{filter_of, fingerprint, resolve, three_way};
-use agent_loadout_core::apply::{
-    self, EntryPlan, EntryState, OnConflict, PlanOptions, TargetPlan, placeholder_path,
-};
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::apply::resolve::{filter_of, fingerprint, resolve, three_way};
+use surjection_core::apply::{
+    self, EntryPlan, EntryState, OnConflict, PlanOptions, TargetPlan, placeholder_path,
+};
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::{CoreError, ErrorCode};
 
 use super::apply::{FileRef, file_ref, mask_diff};
 use super::{
@@ -72,7 +72,7 @@ pub struct ResolverDetail {
     pub name: String,
     pub server: Option<String>,
     pub state: EntryStateKind,
-    /// The entry as Loadout last wrote it; `None` when it was never
+    /// The entry as Surjection last wrote it; `None` when it was never
     /// written (a collision) or cannot be recovered.
     pub last_written: Option<String>,
     /// The entry in the file now; `None` when it was deleted.

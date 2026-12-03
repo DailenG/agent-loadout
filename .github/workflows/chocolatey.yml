@@ -1,7 +1,9 @@
-# Chocolatey (M25): publishes the agent-loadout package on the Chocolatey
-# Community Repository when a GitHub release is published.
+# Chocolatey (M25): publishes the surjection package on the Chocolatey
+# Community Repository when a GitHub release is published, plus the
+# transitional agent-loadout 1.1.0 package (Loadout's former package id; it
+# only depends on surjection) once, after surjection 1.1.0 is on the site.
 #
-# packaging/chocolatey/agent-loadout/build.ps1 fills the package templates
+# packaging/chocolatey/surjection/build.ps1 fills the package templates
 # from the release (version, release notes link, installer URL, and the
 # installer's SHA-256 from the release's SHA256SUMS) and packs them; the
 # committed files never change. The job pushes that package unless the
@@ -70,14 +72,20 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:RUNNER_TEMP 'nupkg'
-          $package = ./packaging/chocolatey/agent-loadout/build.ps1 -Tag $env:TAG -PackageVersion $env:PACKAGE_VERSION -OutputDirectory $out
+          $package = ./packaging/chocolatey/surjection/build.ps1 -Tag $env:TAG -PackageVersion $env:PACKAGE_VERSION -OutputDirectory $out
           "version=$($package.Version)" >> $env:GITHUB_OUTPUT
           "nupkg=$($package.Path)" >> $env:GITHUB_OUTPUT
+          # The transitional agent-loadout package (fixed version 1.1.0).
+          choco pack packaging/chocolatey/agent-loadout/agent-loadout.nuspec --output-directory $out --no-progress | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "choco pack of agent-loadout failed ($LASTEXITCODE)" }
+          "transitional=$(Join-Path $out 'agent-loadout.1.1.0.nupkg')" >> $env:GITHUB_OUTPUT
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: agent-loadout.${{ steps.build.outputs.version }}.nupkg
-          path: ${{ steps.build.outputs.nupkg }}
+          name: surjection.${{ steps.build.outputs.version }}.nupkg
+          path: |
+            ${{ steps.build.outputs.nupkg }}
+            ${{ steps.build.outputs.transitional }}
           if-no-files-found: error
 
       - name: Push to the Chocolatey Community Repository if missing
@@ -85,12 +93,13 @@ jobs:
           CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
           VERSION: ${{ steps.build.outputs.version }}
           NUPKG: ${{ steps.build.outputs.nupkg }}
+          TRANSITIONAL: ${{ steps.build.outputs.transitional }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $page = "https://community.chocolatey.org/packages/agent-loadout/$env:VERSION"
           # 200: on the site in any moderation state; 404: missing. Anything
           # else (a 5xx, a timeout) is asked again.
-          function Test-Published {
+          function Test-Published([string] $Id, [string] $Version) {
+            $page = "https://community.chocolatey.org/packages/$Id/$Version"
             for ($attempt = 1; $attempt -le 5; $attempt++) {
               try {
                 $status = (Invoke-WebRequest -Uri $page -Method Head -SkipHttpErrorCheck -UseBasicParsing -TimeoutSec 60).StatusCode
@@ -99,23 +108,31 @@ jobs:
               }
               if ($status -eq 200) { return $true }
               if ($status -eq 404) { return $false }
-              "::warning::$page answered $status (attempt $attempt of 5)"
+              "::warning::$page answered $status (attempt $attempt of 5)" | Out-Host
               Start-Sleep -Seconds (30 * $attempt)
             }
-            throw "could not tell whether agent-loadout $env:VERSION is on the community repository"
+            throw "could not tell whether $Id $Version is on the community repository"
           }
-          if (Test-Published) {
-            "agent-loadout $env:VERSION is already on the community repository; nothing to push."
-            exit 0
+          function Publish([string] $Id, [string] $Version, [string] $Nupkg) {
+            if (Test-Published $Id $Version) {
+              "$Id $Version is already on the community repository; nothing to push." | Out-Host
+              return
+            }
+            if (-not $env:CHOCO_API_KEY) { throw 'CHOCO_API_KEY is not set on the chocolatey environment.' }
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              choco push $Nupkg --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY --no-progress | Out-Host
+              $code = $LASTEXITCODE
+              if ($code -eq 0) { return }
+              # A push can fail after the server accepted it; ask the site.
+              Start-Sleep -Seconds (60 * $attempt)
+              if (Test-Published $Id $Version) { "$Id $Version is on the community repository." | Out-Host; return }
+              "::warning::choco push of $Id failed ($code), attempt $attempt of 3" | Out-Host
+            }
+            throw "choco push of $Id failed 3 times"
           }
-          if (-not $env:CHOCO_API_KEY) { throw 'CHOCO_API_KEY is not set on the chocolatey environment.' }
-          for ($attempt = 1; $attempt -le 3; $attempt++) {
-            choco push $env:NUPKG --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY --no-progress
-            $code = $LASTEXITCODE
-            if ($code -eq 0) { exit 0 }
-            # A push can fail after the server accepted it; ask the site.
-            Start-Sleep -Seconds (60 * $attempt)
-            if (Test-Published) { "agent-loadout $env:VERSION is on the community repository."; exit 0 }
-            "::warning::choco push failed ($code), attempt $attempt of 3"
+          Publish 'surjection' $env:VERSION $env:NUPKG
+          # agent-loadout 1.1.0 depends on surjection 1.1.0, so it goes up
+          # once that version is on the site; later runs find it published.
+          if (Test-Published 'surjection' '1.1.0') {
+            Publish 'agent-loadout' '1.1.0' $env:TRANSITIONAL
           }
-          throw 'choco push failed 3 times'

@@ -13,9 +13,9 @@
 // cannot start that way.
 //
 // Needs: a debug build (`npx tauri build --debug`), the CLI
-// (`cargo build -p agent-loadout`, or LOADOUT_E2E_CLI), `tauri-driver` on
+// (`cargo build -p surjection`, or SURJECTION_E2E_CLI), `tauri-driver` on
 // PATH or in TAURI_DRIVER, and on Windows `msedgedriver` matching the
-// WebView2 runtime in LOADOUT_E2E_NATIVE_DRIVER or on PATH. Skips with a
+// WebView2 runtime in SURJECTION_E2E_NATIVE_DRIVER or on PATH. Skips with a
 // notice when one is missing.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -30,10 +30,10 @@ import { dismissFirstRunWelcome, Session, waitFor } from "./webdriver";
 
 const REPO = resolve(import.meta.dirname, "../..");
 const EXE = process.platform === "win32" ? ".exe" : "";
-const APP = process.env.LOADOUT_E2E_APP ?? join(REPO, "src-tauri", "target", "debug", `agent-loadout-app${EXE}`);
-const CLI = process.env.LOADOUT_E2E_CLI ?? join(REPO, "target", "debug", `loadout${EXE}`);
+const APP = process.env.SURJECTION_E2E_APP ?? join(REPO, "src-tauri", "target", "debug", `surjection-app${EXE}`);
+const CLI = process.env.SURJECTION_E2E_CLI ?? join(REPO, "target", "debug", `surjection${EXE}`);
 const DRIVER = process.env.TAURI_DRIVER ?? "tauri-driver";
-const NATIVE_DRIVER = process.env.LOADOUT_E2E_NATIVE_DRIVER;
+const NATIVE_DRIVER = process.env.SURJECTION_E2E_NATIVE_DRIVER;
 const PORT = 4444;
 const SERVER = `http://127.0.0.1:${PORT}`;
 const FIXTURE = join(REPO, "fixtures", "skilldock-home");
@@ -75,7 +75,7 @@ if (missing) {
 
 const tauriAppData =
   process.platform === "win32" && process.env.LOCALAPPDATA
-    ? join(process.env.LOCALAPPDATA, "dev.dailen.loadout")
+    ? join(process.env.LOCALAPPDATA, "dev.surject.surjection")
     : null;
 
 describe.skipIf(missing !== null)("Migration smoke", () => {
@@ -88,7 +88,7 @@ describe.skipIf(missing !== null)("Migration smoke", () => {
   let passed = false;
 
   beforeAll(async () => {
-    root = mkdtempSync(join(tmpdir(), "loadout-e2e-"));
+    root = mkdtempSync(join(tmpdir(), "surjection-e2e-"));
     const dirs = profileDirs(root);
     Object.values(dirs).forEach((dir) => mkdirSync(dir, { recursive: true }));
     cpSync(FIXTURE, dirs.home, { recursive: true });

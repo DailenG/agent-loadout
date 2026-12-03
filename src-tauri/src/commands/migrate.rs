@@ -8,20 +8,20 @@
 //! are set through the secrets commands (`set_secret_keyring_value`,
 //! `set_secret_reference`).
 
-use agent_loadout_core::apply::resolve::{filter_of, fingerprint, resolve};
-use agent_loadout_core::apply::{
-    self, Action, EntryState, OnConflict, PlanOptions, placeholder_path,
-};
-use agent_loadout_core::migrate::{self, ItemKind, ItemStatus, Offer, Report};
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::secrets::SecretValue;
-use agent_loadout_core::secrets::extract::{
-    ExtractionChoice, ExtractionTarget, env_reference, onepassword_reference,
-};
-use agent_loadout_core::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::apply::resolve::{filter_of, fingerprint, resolve};
+use surjection_core::apply::{self, Action, EntryState, OnConflict, PlanOptions, placeholder_path};
+use surjection_core::migrate::loadout as legacy;
+use surjection_core::migrate::{self, ItemKind, ItemStatus, Offer, Report};
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::secrets::SecretValue;
+use surjection_core::secrets::extract::{
+    ExtractionChoice, ExtractionTarget, env_reference, onepassword_reference,
+};
+use surjection_core::{CoreError, ErrorCode};
 
+use super::diagnostics;
 use super::{AppState, ChangeResult, CmdResult, Core, IpcError, blocking, count, scrub, scrubbed};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -119,7 +119,7 @@ pub struct MigrationExtraction {
     pub alias: String,
     /// Why it counts as sensitive.
     pub reason: String,
-    /// The default destination (`keyring://loadout/<alias>`).
+    /// The default destination (`keyring://surjection/<alias>`).
     pub suggested_ref: String,
 }
 
@@ -243,7 +243,7 @@ pub fn plan(core: &Core) -> CmdResult<MigrationReport> {
 #[derive(Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MigrationSecretChoice {
-    /// The value for the OS keyring (`keyring://loadout/<alias>`).
+    /// The value for the OS keyring (`keyring://surjection/<alias>`).
     Keyring { alias: String, value: String },
     /// A 1Password item reference: `op://vault/item/field`, or
     /// `op://vault/item/section/field`.
@@ -406,4 +406,108 @@ pub async fn replace_skilldock_wrapper(
         replace_wrapper(core, &client, &name)
     })
     .await
+}
+
+// ------------------------------------------------- from Loadout 1.0.x
+
+/// What the automatic `surject migrate loadout` did at this start, for a
+/// short notice. Counts and step names only (no paths cross IPC).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyMigrationNotice {
+    /// The former data folder was moved to the new one.
+    pub moved_data_folder: bool,
+    /// Machine-local files renamed.
+    pub renamed_files: u32,
+    /// The app's former UI preferences were copied.
+    pub copied_profile: bool,
+    /// Client entries rewritten to the new launcher.
+    pub repaired_entries: u32,
+    /// The bundled `loadout` skill was replaced by `surjection`.
+    pub swapped_skill: bool,
+    /// Steps that failed (`data_folder`, `launchers`, ...); the next start
+    /// tries again.
+    pub failed: Vec<String>,
+}
+
+/// Steps 1 and 3 of the migration, before the data folder is resolved and
+/// before the WebView starts.
+pub(crate) fn legacy_early(env: &surjection_core::Env) -> Vec<legacy::Step> {
+    vec![
+        legacy::data_folder(env, false),
+        legacy::webview_profile(env, false),
+    ]
+}
+
+/// The rest of the migration, once per machine (`loadout_migration`
+/// marker); `None` when there is nothing to tell.
+pub(crate) fn legacy_at_start(
+    core: &Core,
+    early: Vec<legacy::Step>,
+) -> Option<LegacyMigrationNotice> {
+    let early_changed = early.iter().any(|step| {
+        step.status != legacy::StepStatus::NotNeeded && step.status != legacy::StepStatus::Skipped
+    });
+    let report = if legacy::is_done(core.fs.as_ref(), &core.home) {
+        legacy::Report {
+            dry_run: false,
+            steps: early,
+            commit: None,
+        }
+    } else {
+        let store = core.open_store().ok().flatten();
+        let ax = core.apply_env();
+        let sx = super::skills::sx(core);
+        match legacy::run_in_home(early, store.as_ref(), &ax, &sx, false) {
+            Ok(report) => report,
+            Err(err) => {
+                surjection_core::diagnostics::log::event(
+                    "migrate.loadout.error",
+                    &[("code", &err.code().as_str())],
+                );
+                return Some(LegacyMigrationNotice {
+                    failed: vec!["migration".to_owned()],
+                    ..notice_of(&legacy::Report::default())
+                });
+            }
+        }
+    };
+    let notice = notice_of(&report);
+    (early_changed || report.changed() || report.failed()).then_some(notice)
+}
+
+fn notice_of(report: &legacy::Report) -> LegacyMigrationNotice {
+    let done = |kind| {
+        report
+            .step(kind)
+            .filter(|step| step.status == legacy::StepStatus::Done)
+    };
+    let items = |kind| done(kind).map_or(0, |step: &legacy::Step| count(step.items.len()));
+    LegacyMigrationNotice {
+        moved_data_folder: done(legacy::StepKind::DataFolder).is_some(),
+        renamed_files: items(legacy::StepKind::FileNames),
+        copied_profile: done(legacy::StepKind::WebviewProfile).is_some(),
+        repaired_entries: items(legacy::StepKind::Launchers),
+        swapped_skill: done(legacy::StepKind::AgentSkill).is_some(),
+        failed: report
+            .steps
+            .iter()
+            .filter(|step| step.status == legacy::StepStatus::Failed)
+            .filter_map(|step| {
+                serde_json::to_value(step.step)
+                    .ok()
+                    .and_then(|value| value.as_str().map(str::to_owned))
+            })
+            .collect(),
+    }
+}
+
+/// The notice of the automatic migration at this start; later calls
+/// answer `None`.
+#[tauri::command]
+#[specta::specta]
+pub fn legacy_migration_notice(
+    state: tauri::State<'_, AppState>,
+) -> CmdResult<Option<LegacyMigrationNotice>> {
+    diagnostics::logged_sync("legacy_migration_notice", || Ok(state.take_legacy_notice()))
 }

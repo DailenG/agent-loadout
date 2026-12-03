@@ -2,40 +2,31 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>agent-loadout</id>
-    <version>__VERSION__</version>
-    <title>Loadout</title>
+    <version>1.1.0</version>
+    <title>Loadout (renamed to Surjection)</title>
     <authors>Dailen Gunter</authors>
     <owners>DailenG</owners>
-    <projectUrl>https://daileng.github.io/agent-loadout/</projectUrl>
-    <packageSourceUrl>https://github.com/DailenG/agent-loadout/tree/main/packaging/chocolatey</packageSourceUrl>
-    <projectSourceUrl>https://github.com/DailenG/agent-loadout</projectSourceUrl>
-    <docsUrl>https://github.com/DailenG/agent-loadout/blob/main/docs/README.md</docsUrl>
-    <bugTrackerUrl>https://github.com/DailenG/agent-loadout/issues</bugTrackerUrl>
-    <licenseUrl>https://github.com/DailenG/agent-loadout/blob/main/LICENSE</licenseUrl>
+    <projectUrl>https://surject.dev/</projectUrl>
+    <packageSourceUrl>https://github.com/DailenG/surjection/tree/main/packaging/chocolatey</packageSourceUrl>
+    <projectSourceUrl>https://github.com/DailenG/surjection</projectSourceUrl>
+    <docsUrl>https://surject.dev/docs/</docsUrl>
+    <bugTrackerUrl>https://github.com/DailenG/surjection/issues</bugTrackerUrl>
+    <licenseUrl>https://github.com/DailenG/surjection/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
-    <iconUrl>https://cdn.jsdelivr.net/gh/DailenG/agent-loadout@c635c933824477fb2617efee4faba8dc1833f488/src-tauri/icons/128x128.png</iconUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/DailenG/surjection@main/src-tauri/icons/128x128.png</iconUrl>
     <copyright>Copyright (c) 2026 Dailen Gunter</copyright>
-    <tags>loadout agent-loadout mcp mcp-server ai claude-code codex cursor copilot skills developer-tools cli foss</tags>
-    <summary>Manage MCP servers, skills and secret references for AI coding clients from one versioned, offline store.</summary>
-    <description><![CDATA[Loadout manages MCP servers, skills and secret references for AI coding clients (Claude Code, Codex, omp, Pi, Claude Desktop, VS Code with GitHub Copilot, Cursor and more) from one versioned, offline store. It writes each client's native config files, never touches entries it did not create, and keeps secret values out of the store.
+    <tags>loadout agent-loadout surjection deprecated</tags>
+    <summary>Loadout is now Surjection. This transitional package installs the surjection package.</summary>
+    <description><![CDATA[Loadout was renamed to Surjection in 1.1.0. This package has no content of its own: it depends on the `surjection` package, so `choco upgrade agent-loadout` moves an existing install to Surjection.
 
-This package installs the desktop app (`agent-loadout-app.exe`, Start menu entry "Loadout") and the command-line tool `loadout`.
+The Surjection installer removes the Loadout program files, shortcuts and PATH entry, keeps your data (it moves the Loadout data folder to the Surjection one) and installs a `loadout` command that forwards to `surject`.
 
-## Features
-
-- One store for MCP servers and skills, applied to every client in its own config format.
-- Git-backed history with diff, rollback, tags, backups and remotes.
-- Secrets stay as references (environment, OS keyring, 1Password); a leak scanner checks every store commit.
-- Project scope: per-project manifests next to your code.
-
-## Package notes
-
-- **Per-user install.** The upstream installer installs for one Windows account only: the account that runs `choco`. It installs into that account's `%LOCALAPPDATA%\Programs\Loadout` and adds that folder to that account's user `PATH` (open a new terminal to use `loadout`). Other accounts on the machine do not get it. Run `choco` from an elevated prompt of the account that will use Loadout. Running as the SYSTEM account (as some deployment tools do) is refused, because the app would land in the SYSTEM profile.
-- **Updates.** The app has its own updater (Settings, Updates). If it updates itself first, Chocolatey keeps listing the older version until the next `choco upgrade agent-loadout`, which installs the current release over it. To leave updates to Chocolatey alone, clear "Check for updates" in Settings, Updates.
-- **Uninstall** removes the program and its `PATH` entry and keeps your Loadout data (store, history, backups).
-- 64-bit Windows only.
+After upgrading you can remove this package with `choco uninstall agent-loadout`; Surjection stays installed. Use `choco upgrade surjection` from now on.
 ]]></description>
-    <releaseNotes>__RELEASE_NOTES__</releaseNotes>
+    <releaseNotes>https://github.com/DailenG/surjection/releases/tag/v1.1.0</releaseNotes>
+    <dependencies>
+      <dependency id="surjection" version="1.1.0" />
+    </dependencies>
   </metadata>
   <files>
     <file src="tools\**" target="tools" />

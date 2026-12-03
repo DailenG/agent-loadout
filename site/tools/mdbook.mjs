@@ -3,11 +3,11 @@
 // Node 18+). The release archive is checked against the SHA-256 below and
 // unpacked into a cache folder outside the repository:
 //
-//   Windows        %LOCALAPPDATA%\agent-loadout-build\mdbook-<version>
-//   Linux, macOS   $XDG_CACHE_HOME/agent-loadout-build/mdbook-<version>
+//   Windows        %LOCALAPPDATA%\surjection-build\mdbook-<version>
+//   Linux, macOS   $XDG_CACHE_HOME/surjection-build/mdbook-<version>
 //                  (~/.cache when XDG_CACHE_HOME is unset)
 //
-// LOADOUT_BUILD_CACHE overrides the cache folder. MDBOOK=<path> uses that
+// SURJECTION_BUILD_CACHE overrides the cache folder. MDBOOK=<path> uses that
 // binary instead of downloading one; it must report the pinned version.
 //
 //   node site/tools/mdbook.mjs            print the binary's path
@@ -35,11 +35,11 @@ const ASSETS = {
 };
 
 function cacheRoot() {
-  if (process.env.LOADOUT_BUILD_CACHE) return process.env.LOADOUT_BUILD_CACHE;
+  if (process.env.SURJECTION_BUILD_CACHE) return process.env.SURJECTION_BUILD_CACHE;
   if (process.platform === "win32") {
-    return join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "agent-loadout-build");
+    return join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "surjection-build");
   }
-  return join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "agent-loadout-build");
+  return join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "surjection-build");
 }
 
 function reportedVersion(bin) {

@@ -80,7 +80,7 @@ describe("not-managed notice (#9)", () => {
   it("names the client and count from the every-scope summary, and Dismiss acknowledges what it showed", async () => {
     const { user, transport } = renderNotice();
     const notice = await openNotice(user);
-    expect(await within(notice).findByText("Claude Code has 2 MCP servers not managed by Loadout.")).toBeInTheDocument();
+    expect(await within(notice).findByText("Claude Code has 2 MCP servers not managed by Surjection.")).toBeInTheDocument();
     const scan = transport.invocations.find((call) => call.command === "unmanagedSummary");
     expect(scan?.args[0]).toEqual({ kind: "all" });
     expect(transport.calls).not.toContain("newUnmanaged");
@@ -98,7 +98,7 @@ describe("not-managed notice (#9)", () => {
     expect(live).toHaveAttribute("role", "status");
     expect(live).toBeEmptyDOMElement();
     act(() => answer(ok(summary("claude-code", ["docs"]))));
-    await waitFor(() => expect(live).toHaveTextContent("Claude Code has 1 MCP server not managed by Loadout."));
+    await waitFor(() => expect(live).toHaveTextContent("Claude Code has 1 MCP server not managed by Surjection."));
     // The same element, now with text: screen readers announce the change.
     expect(screen.getByTestId("unmanaged-notice-live")).toBe(live);
   });
@@ -129,7 +129,7 @@ describe("not-managed notice (#9)", () => {
       </>,
       { commands: transportCommands },
     );
-    const section = await screen.findByRole("region", { name: "Not managed by Loadout (1)" });
+    const section = await screen.findByRole("region", { name: "Not managed by Surjection (1)" });
     expect(within(section).getByText(t("import.unmanaged.new"))).toBeInTheDocument();
     const notice = await openNotice(user);
     await user.click(within(notice).getByRole("button", { name: t("import.notice.dismiss") }));
@@ -150,7 +150,7 @@ describe("not-managed notice (#9)", () => {
     };
     const first = renderNotice(commands);
     const notice = await openNotice(first.user);
-    expect(within(notice).getByText("1 skill folder is not managed by Loadout.")).toBeInTheDocument();
+    expect(within(notice).getByText("1 skill folder is not managed by Surjection.")).toBeInTheDocument();
     await first.user.click(within(notice).getByRole("button", { name: t("import.notice.dismiss") }));
     first.unmount();
 
@@ -182,7 +182,7 @@ describe("not-managed notice (#9)", () => {
       },
     );
     const notice = await openNotice(user);
-    expect(await within(notice).findByText("Claude Code has 1 MCP server not managed by Loadout.")).toBeInTheDocument();
+    expect(await within(notice).findByText("Claude Code has 1 MCP server not managed by Surjection.")).toBeInTheDocument();
     const toggle = screen.getByRole("checkbox", { name: t("import.notice.setting.label") });
     expect(toggle).toBeChecked();
     await user.click(toggle);
@@ -236,7 +236,7 @@ describe("not-managed notice (#9)", () => {
     expect(within(notice).queryByRole("button", { name: t("import.notice.review") })).toBeNull();
     // The live region still says the whole message while the notice is one line.
     expect(screen.getByTestId("unmanaged-notice-live")).toHaveTextContent(
-      "Claude Code has 2 MCP servers not managed by Loadout. 1 skill folder is not managed by Loadout.",
+      "Claude Code has 2 MCP servers not managed by Surjection. 1 skill folder is not managed by Surjection.",
     );
 
     await user.click(toggle);
@@ -279,7 +279,7 @@ describe("not-managed notice (#9)", () => {
       },
     });
     const badge = await screen.findByRole("button", {
-      name: "Claude Code has 2 MCP servers not managed by Loadout. Review",
+      name: "Claude Code has 2 MCP servers not managed by Surjection. Review",
     });
     expect(badge).toHaveTextContent(/^2$/);
     expect(screen.queryByRole("region", { name: t("import.notice.aria") })).toBeNull();

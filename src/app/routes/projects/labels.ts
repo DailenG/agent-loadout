@@ -74,8 +74,8 @@ export function displayPath(path: string, root?: string): string {
 
 /** The manifest files as `ProjectRow.readOnlyFiles` names them (M38). */
 const MANIFEST_FILES: Record<ManifestLayerKind, string> = {
-  shared: `${PROJECT_ROOT}.loadout/project.toml`,
-  local: `${PROJECT_ROOT}.loadout/project.local.toml`,
+  shared: `${PROJECT_ROOT}.surjection/project.toml`,
+  local: `${PROJECT_ROOT}.surjection/project.local.toml`,
 };
 
 /** Why `layer`'s manifest of `project` cannot be written (M38), or null. */

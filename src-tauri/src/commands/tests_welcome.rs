@@ -1,6 +1,6 @@
 //! The first-run welcome's state and answer (M58) against temp homes.
 
-use agent_loadout_core::local_settings::LOCAL_SETTINGS_FILE;
+use surjection_core::local_settings::LOCAL_SETTINGS_FILE;
 
 use super::remotes::{self, FolderModeDto};
 use super::secrets::{self, SecretScope};

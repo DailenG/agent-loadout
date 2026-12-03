@@ -372,14 +372,14 @@ describe("HistoryPage", () => {
 
   it("requires the shared manifests checkbox and sends the confirmation", async () => {
     const { user, transport } = renderPage({
-      commands: { restorePreview: async () => ok({ ...PREVIEW, sharedManifests: ["<P>/.loadout/project.toml"] }) },
+      commands: { restorePreview: async () => ok({ ...PREVIEW, sharedManifests: ["<P>/.surjection/project.toml"] }) },
     });
     const { actions } = await selectRow(user, SERVER_EDIT.summary);
     await user.click(within(actions).getByRole("button", { name: t("history.action.restoreVersion") }));
     const dialog = await screen.findByRole("dialog", {
       name: t("history.restore.titleVersion", { id: SERVER_EDIT.shortId }),
     });
-    expect(await within(dialog).findByText(".loadout/project.toml in the project folder")).toBeInTheDocument();
+    expect(await within(dialog).findByText(".surjection/project.toml in the project folder")).toBeInTheDocument();
     const restore = within(dialog).getByRole("button", { name: t("history.restore.action") });
     expect(restore).toBeDisabled();
     await user.click(within(dialog).getByRole("checkbox", { name: t("history.restore.sharedConfirm") }));

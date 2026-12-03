@@ -13,23 +13,23 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use agent_loadout_core::apply::render::DesiredState;
-use agent_loadout_core::apply::{Touched, instant_apply};
-use agent_loadout_core::model::ids::{self, IdKind};
-use agent_loadout_core::secrets::SecretValue;
-use agent_loadout_core::secrets::catalog::{
-    self, AliasUpdate, Catalog, RefSource, SetScope, keyring_parts,
-};
-use agent_loadout_core::secrets::delivery::{SERVICE_ACCOUNT_KEYRING_ACCOUNT, op_env};
-use agent_loadout_core::secrets::grammar::{SecretRef, is_op_account, is_op_environment_id};
-use agent_loadout_core::secrets::providers::onepassword::OpFeature;
-use agent_loadout_core::secrets::providers::{self, ProviderKind, ProviderState, Resolver};
-use agent_loadout_core::secrets::scanner::SecretMemory;
-use agent_loadout_core::secrets::status::SecretStatus;
-use agent_loadout_core::store::{Machine, Operation, Store};
-use agent_loadout_core::{CoreError, ErrorCode, brand};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::apply::render::DesiredState;
+use surjection_core::apply::{Touched, instant_apply};
+use surjection_core::model::ids::{self, IdKind};
+use surjection_core::secrets::SecretValue;
+use surjection_core::secrets::catalog::{
+    self, AliasUpdate, Catalog, RefSource, SetScope, keyring_parts,
+};
+use surjection_core::secrets::delivery::{SERVICE_ACCOUNT_KEYRING_ACCOUNT, op_env};
+use surjection_core::secrets::grammar::{SecretRef, is_op_account, is_op_environment_id};
+use surjection_core::secrets::providers::onepassword::OpFeature;
+use surjection_core::secrets::providers::{self, ProviderKind, ProviderState, Resolver};
+use surjection_core::secrets::scanner::SecretMemory;
+use surjection_core::secrets::status::SecretStatus;
+use surjection_core::store::{Machine, Operation, Store};
+use surjection_core::{CoreError, ErrorCode, brand};
 
 use super::{AppState, ChangeResult, CmdResult, Core, blocking, scrub};
 
@@ -232,7 +232,7 @@ fn op_feature(feature: OpFeature) -> OpFeatureDto {
     }
 }
 
-/// The providers of this machine (`loadout secrets providers`).
+/// The providers of this machine (`surject secrets providers`).
 pub fn provider_list(core: &Core) -> Vec<ProviderEntry> {
     let keyring = core.delivery.keyring();
     providers::describe(keyring, core.delivery.op(&core.env, core.fs.as_ref()))
@@ -267,7 +267,7 @@ pub fn overview(core: &Core) -> CmdResult<SecretsOverview> {
     let service_account_set = core
         .delivery
         .keyring()
-        .get(brand::KEYRING_SERVICE, SERVICE_ACCOUNT_KEYRING_ACCOUNT)
+        .get_own(SERVICE_ACCOUNT_KEYRING_ACCOUNT)
         .is_ok_and(|value| value.is_some());
     let Some(store) = core.open_store()? else {
         return Ok(SecretsOverview {
@@ -411,7 +411,7 @@ pub fn set_reference(
     commit_alias(core, &store, alias, &update, scope)
 }
 
-/// Stores `value` in the OS keyring as `keyring://loadout/<ALIAS>` and
+/// Stores `value` in the OS keyring as `keyring://surjection/<ALIAS>` and
 /// points the alias there. The value goes one way.
 pub fn set_keyring_value(
     core: &Core,
@@ -472,7 +472,7 @@ pub fn clear_keyring_value(core: &Core, alias: &str) -> CmdResult<bool> {
         .map_err(|resolution| resolution.into_error(&format!("cannot clear {alias}")))?)
 }
 
-/// Stores the 1Password service account token (SPEC 11.5); `loadout exec`
+/// Stores the 1Password service account token (SPEC 11.5); `surject exec`
 /// passes it to `op` only.
 pub fn set_service_account(core: &Core, token: &str) -> CmdResult<()> {
     let token = token.trim();
@@ -494,7 +494,7 @@ pub fn clear_service_account(core: &Core) -> CmdResult<bool> {
     Ok(core
         .delivery
         .keyring()
-        .delete(brand::KEYRING_SERVICE, SERVICE_ACCOUNT_KEYRING_ACCOUNT)
+        .delete_own(SERVICE_ACCOUNT_KEYRING_ACCOUNT)
         .map_err(|resolution| resolution.into_error("cannot clear the token"))?)
 }
 

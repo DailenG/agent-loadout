@@ -17,10 +17,10 @@ import type {
 } from "@/ipc/bindings";
 import type { CommandResult, Commands } from "@/ipc/transport";
 
-/** The version Loadout pins and tests (`skillspector::VERSION`). */
+/** The version Surjection pins and tests (`skillspector::VERSION`). */
 export const TESTED_VERSION = "2.13.7";
 const PYTHON = "3.13";
-/** The uv release Loadout pins for Set up (`skillspector::uv_pin::VERSION`). */
+/** The uv release Surjection pins for Set up (`skillspector::uv_pin::VERSION`). */
 export const UV_VERSION = "0.13.10";
 /** The pinned uv archive's size (Windows x86_64), as the download's total. */
 const UV_ARCHIVE_SIZE = 15_641_577;
@@ -44,9 +44,9 @@ export type ScannerMockState = {
   snykInstalled: boolean;
   /** Where the uv that runs (ready through uvx) or would prepare (needs Prepare) comes from. */
   uvSource: ScannerUvSource | null;
-  /** The version of the uv Loadout installed in its data folder, if any. */
+  /** The version of the uv Surjection installed in its data folder, if any. */
   privateUv: string | null;
-  /** Loadout's uv folder exists without an installed uv (a leftover); an installed one counts as present too. */
+  /** Surjection's uv folder exists without an installed uv (a leftover); an installed one counts as present too. */
   privateUvPresent: boolean;
   /** This platform has a uv pin, so Set up can download uv. */
   setupSupported: boolean;
@@ -222,7 +222,7 @@ export const SCANNER_READY: Partial<ScannerMockState> = {
   version: TESTED_VERSION,
   uvSource: "system",
 };
-/** Ready through the uv Loadout installed in its data folder. */
+/** Ready through the uv Surjection installed in its data folder. */
 export const SCANNER_PRIVATE: Partial<ScannerMockState> = { ...SCANNER_READY, uvSource: "private", privateUv: UV_VERSION };
 /** Ready and on. */
 export const SCANNER_ON: Partial<ScannerMockState> = { ...SCANNER_READY, enabled: true };
@@ -238,8 +238,8 @@ export const SCANNER_NEEDS_PREPARE: Partial<ScannerMockState> = { availability: 
  * (neither uv nor SkillSpector: setup instructions; also the 0.7.0 Snyk
  * leftover line), `setup` (neither found, Set up supported: uv downloads
  * slowly, then uv's lines, so it can be watched and canceled), `private`
- * (ready through the uv Loadout installed, Remove shown), `leftover`
- * (nothing found, leftover files of Loadout's uv: Remove shown), `path` (an
+ * (ready through the uv Surjection installed, Remove shown), `leftover`
+ * (nothing found, leftover files of Surjection's uv: Remove shown), `path` (an
  * untested SkillSpector on PATH, on),
  * `clean` (every scan finds nothing, after about 3 s so the running scan can be seen),
  * `incomplete` (every scan not fully scanned), `garbled` (output not
@@ -436,7 +436,7 @@ export function scannerCommands(
         if (state.availability === "ready" && state.runtime === "path") {
           return { status: "error", error: { code: "scanner_unavailable", message: "SkillSpector is already set up (on PATH)" } };
         }
-        // No uv found: download the pinned one into Loadout's data folder first.
+        // No uv found: download the pinned one into Surjection's data folder first.
         if (state.availability === "not_available") {
           const steps = Math.max(1, state.setupDownloadSteps);
           for (let index = 1; index <= steps; index += 1) {

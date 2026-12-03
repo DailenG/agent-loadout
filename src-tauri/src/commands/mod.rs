@@ -1,4 +1,4 @@
-//! Tauri commands: thin wrappers over `agent-loadout-core` (SPEC 4.1). Every
+//! Tauri commands: thin wrappers over `surjection-core` (SPEC 4.1). Every
 //! value that crosses IPC is a typed struct or enum; display strings live in
 //! the frontend catalog (`src/i18n/en.ts`), keyed by these enums and by
 //! [`ErrorCode`]. No secret value crosses IPC: rendered client entries and
@@ -76,23 +76,23 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use agent_loadout_core::access::{self, ReadOnlyKind};
-use agent_loadout_core::adapters::detect::NoRegistry;
-use agent_loadout_core::apply::cache::{CachedPlan, PlanCache};
-use agent_loadout_core::apply::{
-    ApplyEnv, ApplyReport, ApplyStatus, EntryPlan, EntryState, TargetResult, placeholder_path,
-};
-use agent_loadout_core::diagnostics::log::{self, Logger};
-use agent_loadout_core::model::applied::{ApplyOutcome, Scope as TargetScope};
-use agent_loadout_core::paths::{self, HomeSource, LoadoutHome};
-use agent_loadout_core::secrets::delivery::DeliveryEnv;
-use agent_loadout_core::secrets::providers::keyring::{KeyringBackend, OsKeyring};
-use agent_loadout_core::skills::install::Prepared;
-use agent_loadout_core::store::{CommitId, Store};
-use agent_loadout_core::versions::{self, NewerData, Prepared as DataFolder};
-use agent_loadout_core::{CoreError, Env, ErrorCode, Fs, Os, RealFs, brand};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::access::{self, ReadOnlyKind};
+use surjection_core::adapters::detect::NoRegistry;
+use surjection_core::apply::cache::{CachedPlan, PlanCache};
+use surjection_core::apply::{
+    ApplyEnv, ApplyReport, ApplyStatus, EntryPlan, EntryState, TargetResult, placeholder_path,
+};
+use surjection_core::diagnostics::log::{self, Logger};
+use surjection_core::model::applied::{ApplyOutcome, Scope as TargetScope};
+use surjection_core::paths::{self, HomeSource, SurjectionHome};
+use surjection_core::secrets::delivery::DeliveryEnv;
+use surjection_core::secrets::providers::keyring::{KeyringBackend, OsKeyring};
+use surjection_core::skills::install::Prepared;
+use surjection_core::store::{CommitId, Store};
+use surjection_core::versions::{self, NewerData, Prepared as DataFolder};
+use surjection_core::{CoreError, Env, ErrorCode, Fs, Os, RealFs, brand};
 
 /// The CLI has no Windows registry probe yet and neither has the app (M4
 /// note); detection uses paths and `PATH` only.
@@ -104,7 +104,7 @@ static NO_REGISTRY: NoRegistry = NoRegistry;
 pub struct Core {
     pub env: Env,
     pub fs: Box<dyn Fs>,
-    pub home: LoadoutHome,
+    pub home: SurjectionHome,
     pub delivery: DeliveryEnv,
     /// The pending plan the views share (#15): planned once per change.
     pub plan_cache: PlanCache,
@@ -112,10 +112,10 @@ pub struct Core {
 
 impl Core {
     /// The running process: real file system, OS keyring, and the
-    /// `loadout` binary next to the app as the `launch` launcher.
+    /// `surject` binary next to the app as the `launch` launcher.
     pub fn from_process() -> Result<Self, CoreError> {
         let env = Env::from_process()?;
-        let home = paths::loadout_home(&env, &RealFs, None)?;
+        let home = paths::surjection_home(&env, &RealFs, None)?;
         let keyring: Arc<dyn KeyringBackend> = Arc::new(OsKeyring);
         let delivery = DeliveryEnv::new(sibling_launcher(), keyring);
         Ok(Self {
@@ -162,12 +162,12 @@ impl Core {
     }
 }
 
-/// `Loadout-Client` trailer value: `loadout-app/<version>`.
+/// `Surjection-Client` trailer value: `surjection-app/<version>`.
 fn client_name() -> String {
     format!("{}/{}", brand::APP_CLIENT_NAME, env!("CARGO_PKG_VERSION"))
 }
 
-/// The `loadout` binary installed next to the app, if there is one; `launch`
+/// The `surject` binary installed next to the app, if there is one; `launch`
 /// delivery reports `launcher_not_found` otherwise (SPEC 11.4, 11.5).
 fn sibling_launcher() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -193,9 +193,12 @@ pub struct AppState {
     /// External scans in flight and update reviews' external reports
     /// (#27).
     pub(crate) scanner: scanner::ScannerState,
-    /// The data folder was written by a newer Loadout (M56): the window
+    /// The data folder was written by a newer Surjection (M56): the window
     /// shows a blocking screen and `core` is `unsupported_schema`.
     pub(crate) newer: Option<NewerData>,
+    /// What the automatic migration from Loadout 1.0.x did at this start,
+    /// until the window takes it ([`migrate::legacy_migration_notice`]).
+    pub(crate) legacy_notice: Mutex<Option<migrate::LegacyMigrationNotice>>,
 }
 
 /// One install review, shared with the install running on a worker
@@ -218,16 +221,26 @@ impl Reviews {
 
 impl AppState {
     pub fn from_process() -> Self {
+        // `surject migrate loadout` steps 1 and 3: the data folder moves
+        // before it is resolved, the UI profile is copied before the
+        // WebView starts.
+        let early = surjection_core::Env::from_process()
+            .ok()
+            .map(|env| migrate::legacy_early(&env));
         let (core, newer) = match Core::from_process() {
             Ok(core) => prepare_core(core),
             Err(err) => (Err(err), None),
         };
-        // SPEC 4.5: the app's lines in `logs/loadout.log`.
+        // SPEC 4.5: the app's lines in `logs/surjection.log`.
         if let Ok(core) = &core
             && let Some(logger) = Logger::for_home(&core.env, &core.home, "app")
         {
             log::install(logger);
         }
+        let legacy_notice = match (&core, early) {
+            (Ok(core), Some(early)) => migrate::legacy_at_start(core, early),
+            _ => None,
+        };
         if let Ok(core) = &core {
             let core = Arc::clone(core);
             std::thread::spawn(move || {
@@ -241,7 +254,16 @@ impl AppState {
             reviews: Mutex::new(Reviews::default()),
             scanner: scanner::ScannerState::default(),
             newer,
+            legacy_notice: Mutex::new(legacy_notice),
         }
+    }
+
+    /// The migration notice of this start, once.
+    pub(crate) fn take_legacy_notice(&self) -> Option<migrate::LegacyMigrationNotice> {
+        self.legacy_notice
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .take()
     }
 
     pub fn core(&self) -> Result<Arc<Core>, IpcError> {
@@ -473,7 +495,7 @@ pub fn app_info() -> AppInfo {
 pub enum DataHomeSource {
     /// The `--home` flag (CLI only; listed so every core source maps).
     Flag,
-    /// The `LOADOUT_HOME` environment variable.
+    /// The `SURJECTION_HOME` environment variable.
     EnvVar,
     /// The per-OS default (SPEC 4.5).
     Default,
@@ -492,13 +514,13 @@ impl From<HomeSource> for DataHomeSource {
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DataHome {
-    /// The folder under its placeholder root (`%LOCALAPPDATA%/Loadout`),
+    /// The folder under its placeholder root (`%LOCALAPPDATA%/Surjection`),
     /// for display.
     pub path: String,
     pub source: DataHomeSource,
 }
 
-/// The resolved `LOADOUT_HOME` (SPEC 4.5). Reads nothing inside it.
+/// The resolved `SURJECTION_HOME` (SPEC 4.5). Reads nothing inside it.
 #[tauri::command]
 #[specta::specta]
 pub fn data_home(state: tauri::State<'_, AppState>) -> CmdResult<DataHome> {
@@ -512,7 +534,7 @@ pub fn data_home(state: tauri::State<'_, AppState>) -> CmdResult<DataHome> {
     })
 }
 
-/// Refuses a data folder a newer Loadout wrote and migrates the files an
+/// Refuses a data folder a newer Surjection wrote and migrates the files an
 /// older one wrote (M56), with one survey, before any command reads it. A
 /// newer folder is returned for the blocking screen, and the core becomes
 /// its `unsupported_schema` error so every command fails with it.
@@ -524,7 +546,7 @@ pub(crate) fn prepare_core(core: Core) -> (Result<Arc<Core>, CoreError>, Option<
     }
 }
 
-/// A data folder file a newer Loadout wrote: the app cannot use the folder
+/// A data folder file a newer Surjection wrote: the app cannot use the folder
 /// until it is updated (M56).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -548,7 +570,7 @@ impl From<&NewerData> for NewerSchema {
     }
 }
 
-/// Whether the data folder was written by a newer Loadout, checked once at
+/// Whether the data folder was written by a newer Surjection, checked once at
 /// startup: `null` when it can be used. The window shows a blocking screen
 /// otherwise.
 #[tauri::command]
@@ -669,8 +691,8 @@ pub struct OpCounts {
     pub disable: u32,
 }
 
-impl From<agent_loadout_core::apply::plan::OpCounts> for OpCounts {
-    fn from(counts: agent_loadout_core::apply::plan::OpCounts) -> Self {
+impl From<surjection_core::apply::plan::OpCounts> for OpCounts {
+    fn from(counts: surjection_core::apply::plan::OpCounts) -> Self {
         Self {
             create: counts.create,
             update: counts.update,
@@ -751,14 +773,14 @@ impl AppliedFile {
     }
 }
 
-/// An apply run as the app shows it (`loadout apply` report).
+/// An apply run as the app shows it (`surject apply` report).
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyRun {
     pub apply_id: String,
     pub outcome: OutcomeKind,
     pub status: ApplyStatusKind,
-    /// Recorded in the store (`applied.toml` and the `Loadout-Apply`
+    /// Recorded in the store (`applied.toml` and the `Surjection-Apply`
     /// trailer), so it can be undone.
     pub recorded: bool,
     pub files_written: u32,

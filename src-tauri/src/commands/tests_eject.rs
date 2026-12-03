@@ -8,14 +8,14 @@ use super::import::{self, ImportChoices, ImportPick};
 use super::servers::{self, KeyValue};
 use super::tests::{Fx, draft};
 
-/// A Claude Code entry started through the `loadout` launcher with a
+/// A Claude Code entry started through the `surject` launcher with a
 /// keyring secret: an eject rewrites it to read `API_TOKEN`.
 fn managed(fx: &Fx) {
     fx.keyring
-        .insert("loadout", "FAKE_TOKEN", "fake-value-0001");
+        .insert("surjection", "FAKE_TOKEN", "fake-value-0001");
     fx.stage(&[(
         "secrets.toml",
-        "schema = 1\n\n[secrets.FAKE_TOKEN]\nref = \"keyring://loadout/FAKE_TOKEN\"\n",
+        "schema = 1\n\n[secrets.FAKE_TOKEN]\nref = \"keyring://surjection/FAKE_TOKEN\"\n",
     )]);
     let mut draft = draft("fake", &["claude-code"]);
     draft.env.push(KeyValue {
@@ -76,9 +76,9 @@ fn a_run_hands_back_and_starting_again_clears_the_status() {
     assert!(done.eject_id.is_some());
     assert!(!done.failed);
     assert!(
-        done.still_need_loadout.is_empty(),
+        done.still_need_surjection.is_empty(),
         "{:?}",
-        done.still_need_loadout
+        done.still_need_surjection
     );
     assert!(done.conflicts.is_empty());
     assert_placeholders(&fx, &serde_json::to_string(&done).unwrap());

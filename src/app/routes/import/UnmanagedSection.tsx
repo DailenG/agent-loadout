@@ -1,4 +1,4 @@
-// The read-only "not managed by Loadout" list (#3, #9): foreign MCP entries
+// The read-only "not managed by Surjection" list (#3, #9): foreign MCP entries
 // of the client files in one scope, per client and file, each with "Import…"
 // that opens the import view with that entry picked. The MCP page shows it
 // for the sidebar's scope, the Tools Manage dialog for one client. A group

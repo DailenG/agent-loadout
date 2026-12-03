@@ -1,7 +1,7 @@
-// The first-run welcome (M58): what Loadout found on this machine, imported
+// The first-run welcome (M58): what Surjection found on this machine, imported
 // in a few clicks, then what happened. Three steps in one dialog:
 //
-// 1. Welcome: what Loadout does and what the read-only scans found (or that
+// 1. Welcome: what Surjection does and what the read-only scans found (or that
 //    nothing was found, with Add a server / Browse catalogs / Finish), and
 //    the SkillDock migration when SkillDock data is on this machine.
 // 2. Import: the Import page's own MCP candidate cards (identical entries one

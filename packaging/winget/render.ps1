@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Renders the winget manifests for DailenG.AgentLoadout from the templates
+    Renders the winget manifests for DailenG.Surjection from the templates
     in this folder (SPEC 16.1, Appendix C).
 
 .DESCRIPTION
@@ -9,14 +9,14 @@
     runs this script and attaches the result to the release, and the
     maintainer submits that folder to microsoft/winget-pkgs (for example with
     `wingetcreate submit <folder>`). Output goes to
-    <OutDir>\manifests\d\DailenG\AgentLoadout\<Version>, the winget-pkgs
+    <OutDir>\manifests\d\DailenG\Surjection\<Version>, the winget-pkgs
     layout.
 
 .PARAMETER Version
     Release version without the leading v, for example 0.1.0.
 
 .PARAMETER Installer
-    Path to Loadout_<Version>_x64-setup.exe; its SHA-256 is computed here.
+    Path to Surjection_<Version>_x64-setup.exe; its SHA-256 is computed here.
 
 .PARAMETER OutDir
     Folder that receives the manifests tree.
@@ -33,17 +33,17 @@ $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$') {
     throw ('render: not a release version: {0}' -f $Version)
 }
-$expected = 'Loadout_{0}_x64-setup.exe' -f $Version
+$expected = 'Surjection_{0}_x64-setup.exe' -f $Version
 if ((Split-Path -Leaf $Installer) -ne $expected) {
     throw ('render: expected the installer {0}, got {1}' -f $expected, (Split-Path -Leaf $Installer))
 }
 $sha256 = (Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash.ToUpperInvariant()
 
-$target = Join-Path $OutDir ('manifests\d\DailenG\AgentLoadout\{0}' -f $Version)
+$target = Join-Path $OutDir ('manifests\d\DailenG\Surjection\{0}' -f $Version)
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-foreach ($template in Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'DailenG.AgentLoadout*.yaml') {
+foreach ($template in Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'DailenG.Surjection*.yaml') {
     $text = [System.IO.File]::ReadAllText($template.FullName)
     $text = $text.Replace('{{VERSION}}', $Version).Replace('{{INSTALLER_SHA256}}', $sha256)
     # The template note is for this repository, not for winget-pkgs.

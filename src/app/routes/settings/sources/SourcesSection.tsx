@@ -1,6 +1,6 @@
 // Settings > Sources (M39 #24, M42): every trust and block decision about a
 // git source, what each one means, and the two changes the user can make:
-// revoke (Loadout asks again next time) and block (nothing is fetched,
+// revoke (Surjection asks again next time) and block (nothing is fetched,
 // installed or updated from it). A source that has no record yet can be
 // blocked by its URL. Nothing installed is removed by either.
 

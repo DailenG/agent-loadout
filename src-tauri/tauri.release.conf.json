@@ -4,6 +4,6 @@
     "beforeBuildCommand": "npm run build && node scripts/stage-cli.mjs"
   },
   "bundle": {
-    "externalBin": ["binaries/loadout"]
+    "externalBin": ["binaries/surject", "binaries/loadout"]
   }
 }

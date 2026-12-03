@@ -1,24 +1,24 @@
 //! Apply drawer commands (SPEC 13.4) and "Undo this apply" (SPEC 8.7):
-//! the pending plan with masked diffs, `loadout apply` (every file or only
-//! the selected ones), `loadout rollback`, and Discard pending (store
+//! the pending plan with masked diffs, `surject apply` (every file or only
+//! the selected ones), `surject rollback`, and Discard pending (store
 //! edits not applied yet, restored to the last applied state).
 
 use std::ops::Range;
 
-use agent_loadout_core::apply::discard::{self, PendingKind};
-use agent_loadout_core::apply::rollback::{self, ApplySelector};
-use agent_loadout_core::apply::{
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use surjection_core::apply::discard::{self, PendingKind};
+use surjection_core::apply::rollback::{self, ApplySelector};
+use surjection_core::apply::{
     self, Action, ApplyRequest, EntryState, PlanOptions, ScopeFilter, TargetFilter, TargetPlan,
     placeholder_path,
 };
-use agent_loadout_core::model::applied::ApplyTrigger;
-use agent_loadout_core::model::settings::ApplyMode;
-use agent_loadout_core::secrets::classify::{classify_import, find_in_text, is_sensitive_key};
-use agent_loadout_core::store::Machine;
-use agent_loadout_core::store::diff::trailer_entities;
-use agent_loadout_core::{CoreError, Env, ErrorCode};
-use serde::{Deserialize, Serialize};
-use specta::Type;
+use surjection_core::model::applied::ApplyTrigger;
+use surjection_core::model::settings::ApplyMode;
+use surjection_core::secrets::classify::{classify_import, find_in_text, is_sensitive_key};
+use surjection_core::store::Machine;
+use surjection_core::store::diff::trailer_entities;
+use surjection_core::{CoreError, Env, ErrorCode};
 
 use super::{
     AppState, ApplyRun, ChangeResult, CmdResult, Core, EntryNote, FileScope, IpcError, OpCounts,
@@ -159,7 +159,7 @@ pub struct UndoResult {
     pub unavailable_originals: Vec<String>,
 }
 
-fn needs_attention(entry: &agent_loadout_core::apply::EntryPlan) -> bool {
+fn needs_attention(entry: &surjection_core::apply::EntryPlan) -> bool {
     entry.action != Action::None
         || entry.unresolved
         || entry.problem.is_some()
@@ -169,7 +169,7 @@ fn needs_attention(entry: &agent_loadout_core::apply::EntryPlan) -> bool {
 const MASK: &str = "********";
 
 /// Masks what may be a secret in each line of a diff, context lines and
-/// entries Loadout does not own included: token formats and URL
+/// entries Surjection does not own included: token formats and URL
 /// credentials ([`find_in_text`]), literal values under sensitive keys
 /// (`"API_TOKEN": "..."`, `password = "..."`, `token: ...`) and
 /// `--token=VALUE` arguments. Client reference syntaxes (`${NAME}`,
@@ -440,7 +440,7 @@ pub fn pending(core: &Core) -> CmdResult<PendingPlan> {
     })
 }
 
-/// `loadout apply`, for every file or only `files` (Apply selected): each
+/// `surject apply`, for every file or only `files` (Apply selected): each
 /// is matched to its target in the current plan, and only those targets
 /// are planned and written.
 pub fn run(core: &Core, files: Option<Vec<FileRef>>) -> CmdResult<ChangeResult> {
@@ -508,12 +508,12 @@ pub fn applied_runs(core: &Core) -> CmdResult<Vec<AppliedRun>> {
         .collect())
 }
 
-/// `loadout rollback <apply-id>`: restore the desired state from before
+/// `surject rollback <apply-id>`: restore the desired state from before
 /// the run and apply it. An older run over later changes needs
 /// `confirmed` (`confirmation_required` otherwise).
 pub fn undo(core: &Core, apply_id: &str, confirmed: bool) -> CmdResult<UndoResult> {
     let store = core.open_store()?.ok_or_else(|| IpcError {
-        code: agent_loadout_core::ErrorCode::NotFound,
+        code: surjection_core::ErrorCode::NotFound,
         message: "there is no store yet, so no apply run to undo".to_owned(),
     })?;
     let report = rollback::rollback(

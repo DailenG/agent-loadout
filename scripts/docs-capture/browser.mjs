@@ -9,8 +9,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export function findBrowser() {
-  if (process.env.LOADOUT_BROWSER) {
-    return process.env.LOADOUT_BROWSER;
+  // LOADOUT_BROWSER: the name before the rename to Surjection.
+  const configured = process.env.SURJECTION_BROWSER || process.env.LOADOUT_BROWSER;
+  if (configured) {
+    return configured;
   }
   const candidates =
     process.platform === "win32"
@@ -29,7 +31,7 @@ export function findBrowser() {
         : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge"];
   const found = candidates.find((path) => path && existsSync(path));
   if (!found) {
-    throw new Error("docs-capture: no Edge or Chrome found; set LOADOUT_BROWSER to a browser executable");
+    throw new Error("docs-capture: no Edge or Chrome found; set SURJECTION_BROWSER to a browser executable");
   }
   return found;
 }
@@ -37,7 +39,7 @@ export function findBrowser() {
 /** Starts the browser headless and returns the WebSocket URL of its DevTools endpoint. */
 export async function launchBrowser() {
   const executable = findBrowser();
-  const profileDir = mkdtempSync(join(tmpdir(), "loadout-docs-capture-"));
+  const profileDir = mkdtempSync(join(tmpdir(), "surjection-docs-capture-"));
   const child = spawn(
     executable,
     [

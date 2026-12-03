@@ -1,23 +1,23 @@
 # Troubleshooting
 
-Start with `loadout doctor`. It checks the data directory, warns when it is
+Start with `surject doctor`. It checks the data directory, warns when it is
 inside a sync folder (`sync_root_detected`), and with `--paths` prints the
 resolved folders; `--scan-history` scans every store commit for secrets (it
 reports, and never rewrites history).
 
-For questions about how Loadout is meant to behave, see the [FAQ](faq.md).
+For questions about how Surjection is meant to behave, see the [FAQ](faq.md).
 
 ## Getting help
 
 When something here does not fix it, open an issue at
-https://github.com/DailenG/agent-loadout/issues and attach the diagnostic
-report: run `loadout doctor --report > report.md`, or click **Copy
+https://github.com/DailenG/surjection/issues and attach the diagnostic
+report: run `surject doctor --report > report.md`, or click **Copy
 diagnostic report** on the app's About page (or in Settings > Diagnostics)
 and paste it into the issue. The report holds versions, file names and
 sizes, counts, client detection, recent error codes and the last log lines
-from `<LOADOUT_HOME>/logs/loadout.log`; it holds no secret values, file
+from `<SURJECTION_HOME>/logs/surjection.log`; it holds no secret values, file
 contents, remote addresses or full paths (your home folder shows as `~`).
-Read it before you post it. Loadout never sends it anywhere itself.
+Read it before you post it. Surjection never sends it anywhere itself.
 
 ## Installing
 
@@ -28,39 +28,37 @@ window at a time and waited 5 seconds for each window that did not answer.
 Fixed in 0.1.3, which skips hung windows and waits at most 1 second per
 window. Install 0.1.3 or later.
 
-### `loadout` fails to start on Windows with `STATUS_DLL_NOT_FOUND` (0.1.2)
+### `surject` fails to start on Windows with `STATUS_DLL_NOT_FOUND` (0.1.2)
 
 The 0.1.2 CLI needed the Visual C++ Redistributable. Since 0.1.3
-`loadout.exe` includes the runtime. Update to 0.1.3 or later (or install
+`surject.exe` includes the runtime. Update to 0.1.3 or later (or install
 the Visual C++ Redistributable).
 
-### `loadout` is not found after installing on Windows
+### `surject` is not found after installing on Windows
 
 - Open a new terminal: the installer changes your user `PATH`, and
   terminals that were already open keep the old one.
 - If your user `PATH` is longer than 1024 characters, the installer cannot
   read it safely, so it leaves it unchanged and says so. Add
-  `%LOCALAPPDATA%\Programs\Loadout` to your user `PATH` by hand.
+  `%LOCALAPPDATA%\Programs\Surjection` to your user `PATH` by hand.
 
 ### Another program named loadout
 
 Another tool also ships a binary named `loadout` (an AI-agent launcher
 CLI, published on winget as `TheCodeSaiyan.Loadout` and as `.deb` and
-`.rpm` packages). If both are installed, the one that comes first on
-`PATH` wins when you type `loadout`.
+`.rpm` packages). Surjection's own command is `surject`, so that tool no
+longer gets in the way; only the `loadout` command Surjection ships for
+Loadout 1.0.x scripts can collide with it. If both are installed, the one
+that comes first on `PATH` wins when you type `loadout`.
 
-- The launch entries Loadout writes into user-scope and private files use
-  the absolute path of its own `loadout`, so clients start the right
-  program. Shared project files (committed for a team) use the bare name
-  `loadout` to stay portable, so on such a machine they can start the
-  wrong one.
+- Use `surject` in scripts. The migration from Loadout rewrites the launch
+  entries Surjection owns in user and private files to the new `surject`;
+  shared project files keep starting the bare `loadout` so teammates still
+  on Loadout keep working, which is where this collision can bite (see
+  [Coming from Loadout](user-guide.md#coming-from-loadout)).
 - Check which one you get: `where.exe loadout` (Windows) or
-  `which -a loadout` (Linux). This project's `loadout --version` prints
-  `loadout X.Y.Z`, and `loadout --help` starts with "Manage MCP servers,
-  skills and secret references for AI coding clients".
-- Fix it by putting Loadout's install folder first on `PATH`, or by
-  uninstalling the other tool. `loadout doctor` does not check for this
-  yet.
+  `which -a loadout` (Linux). Surjection's `loadout` prints "loadout is now
+  surject" on stderr and then runs `surject`.
 
 ### Blank window on Linux
 
@@ -68,22 +66,22 @@ On some GPU and driver combinations, WebKitGTK shows an empty window. Start
 the app with the DMA-BUF renderer turned off:
 
 ```
-WEBKIT_DISABLE_DMABUF_RENDERER=1 agent-loadout-app
+WEBKIT_DISABLE_DMABUF_RENDERER=1 surjection
 ```
 
-For the AppImage: `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./agent-loadout_X.Y.Z_amd64.AppImage`.
+For the AppImage: `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./surjection_X.Y.Z_amd64.AppImage`.
 To make it permanent for the menu entry, copy the desktop file to
 `~/.local/share/applications/` and change its `Exec=` line to
-`Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 agent-loadout-app`. Loadout does
+`Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 surjection`. Surjection does
 not apply this setting by itself yet.
 
 ### Console windows flash open on Windows (1.0.0)
 
-Loadout 1.0.0's app opened a console window, briefly, for each program it
+Surjection 1.0.0's app opened a console window, briefly, for each program it
 started: git while it cloned a skill or MCP source for a review, checked
 for updates, refreshed a catalog or pushed to a remote, and 1Password's
 `op`. Nothing ran that you didn't ask for. 1.0.1 starts every one of them
-without a window. The `loadout` command line runs in your terminal, and
+without a window. The `surject` command line runs in your terminal, and
 the git and `op` it starts keep using it (an ssh prompt appears there, and
 Ctrl+C stops git).
 
@@ -100,29 +98,29 @@ not know yet. Either:
   the Windows OpenSSH uses the "OpenSSH Authentication Agent" service);
 - connect once from a terminal (`ssh -T git@github.com`) and accept the
   host key; or
-- run the same thing with the `loadout` command, which shows ssh's
+- run the same thing with the `surject` command, which shows ssh's
   prompts in your terminal.
 
 If you set your own ssh command (`GIT_SSH_COMMAND`, `GIT_SSH`, or git's
 `core.sshCommand`, which Git for Windows sets when you choose the
-Windows OpenSSH), Loadout leaves it as it is; a prompt from it then waits
+Windows OpenSSH), Surjection leaves it as it is; a prompt from it then waits
 until git's two-minute idle timeout stops it.
 
 ## Servers and clients
 
 ### Manage or the MCP page shows 0 servers, but my client has some
 
-The MCP list and the Manage switches show the servers in Loadout's store.
-Servers already in a client's config that Loadout did not write are
-*foreign* entries: Loadout never touches them. Since 0.3.1 they are listed
-below, under **Not managed by Loadout** (per client and file, with
-"N managed, M not managed by Loadout" above the list), and each Tools card
+The MCP list and the Manage switches show the servers in Surjection's store.
+Servers already in a client's config that Surjection did not write are
+*foreign* entries: Surjection never touches them. Since 0.3.1 they are listed
+below, under **Not managed by Surjection** (per client and file, with
+"N managed, M not managed by Surjection" above the list), and each Tools card
 counts its client's. Choose **Import...** on an entry, or open the
 **Import** page, to bring them in. On the command line:
 
 ```sh
-loadout import --scan               # what is there; changes nothing
-loadout import --client omp         # import one client's servers
+surject import --scan               # what is there; changes nothing
+surject import --client omp         # import one client's servers
 ```
 
 If the section is empty too, check the **Scope** switcher (a project scope
@@ -131,29 +129,29 @@ Tools page. See [concepts: ownership](concepts.md#ownership-managed-and-foreign-
 
 ### The sidebar says "N not managed"
 
-Your clients have MCP entries or skill folders that Loadout does not
+Your clients have MCP entries or skill folders that Surjection does not
 manage. Click the line to read which, then **Review** (the Import page) or
 **Dismiss**; both mark what was shown as seen on this machine. Turn the
 notice off in Settings, Preferences, **Not-managed notice**.
 
-### `loadout import` skips an entry with `needs_secret_extraction`
+### `surject import` skips an entry with `needs_secret_extraction`
 
 The entry holds a literal value (in `env`, `headers`, `args` or the URL)
-that looks like a secret, and Loadout never puts secret values in the
-store. Tell the import where each value goes: `loadout import --scan`
+that looks like a secret, and Surjection never puts secret values in the
+store. Tell the import where each value goes: `surject import --scan`
 lists them by field, then for example
 
 ```sh
-loadout import --extract chatty=keyring                         # the OS keyring
-loadout import --extract "chatty=op://Private/Chatty/credential" # a 1Password item
-loadout import --extract chatty:env.CHATTY_API_KEY=env:CHATTY_KEY # an environment variable
+surject import --extract chatty=keyring                         # the OS keyring
+surject import --extract "chatty=op://Private/Chatty/credential" # a 1Password item
+surject import --extract chatty:env.CHATTY_API_KEY=env:CHATTY_KEY # an environment variable
 ```
 
 The store gets a `${secret:ALIAS}` reference and the client entry is
 rewritten to use it. A URL that looks like it holds a secret, with no part
-Loadout can cut out, still needs a hand edit.
+Surjection can cut out, still needs a hand edit.
 
-### `loadout import` skips an entry with `collision`
+### `surject import` skips an entry with `collision`
 
 The entry differs between clients (or between your user file and a
 project). Pick one definition with `--pick NAME=CLIENT`, or import both:
@@ -168,9 +166,9 @@ History and Projects cover every scope.
 ### A project waits for trust, or apply exits with code 7
 
 The project's manifest is new, or changed since you trusted it (for
-example after a `git pull`). Loadout applies a manifest only after you
+example after a `git pull`). Surjection applies a manifest only after you
 trusted its exact content. Review and trust it:
-`loadout project trust PATH`, or **Review & trust** in the app. Until then
+`surject project trust PATH`, or **Review & trust** in the app. Until then
 its servers cannot be edited in the app and its targets are blocked; user
 scope and other projects still apply.
 
@@ -182,11 +180,11 @@ owner (`owner`), or a read-only share, mount or drive (`share`). A
 project folder managed by a separate, security-focused installer is the
 usual case. This is not the same as an untrusted project.
 
-Loadout leaves such a file alone: the entries it would write there are
-blocked (`read_only_target`, `read-only (<kind>)` in `loadout status`),
+Surjection leaves such a file alone: the entries it would write there are
+blocked (`read_only_target`, `read-only (<kind>)` in `surject status`),
 everything else applies, and the exit code is not affected. You can
-still import a definition from it into the store. To let Loadout manage
-it, make the file (or the project's `.loadout` folder) writable for your
+still import a definition from it into the store. To let Surjection manage
+it, make the file (or the project's `.surjection` folder) writable for your
 account, or ask whoever manages that folder; otherwise there is nothing
 to fix. The app keeps its answer until the file watcher sees a change in
 that folder; after a permissions-only change, click **Refresh** (any
@@ -204,20 +202,20 @@ more, and it checks the permissions again. Details:
   load them only in trusted folders.
 - A slow server never starts in omp: omp's `timeout` (milliseconds) also
   limits startup; raise or remove it.
-- Run `loadout status --client <id>`: a **blocked** entry says why (for
+- Run `surject status --client <id>`: a **blocked** entry says why (for
   example `missing_secret`, `checkout_out_of_date` or
   `folder_on_other_machine`, below).
 
 ### Drift after editing a client file by hand
 
-`loadout status` shows the entry as changed outside. Resolve it in the
+`surject status` shows the entry as changed outside. Resolve it in the
 Pending changes drawer (**Resolve...**) or with
-`loadout apply --on-conflict overwrite|import|skip`.
+`surject apply --on-conflict overwrite|import|skip`.
 
 ### `adopt` kept some skill folders
 
-`loadout skills adopt` and the app's **Adopt** replace a folder with
-Loadout's link only when nothing would be lost. The result lists each
+`surject skills adopt` and the app's **Adopt** replace a folder with
+Surjection's link only when nothing would be lost. The result lists each
 kept folder with its reason:
 
 - another content of its name was chosen, or its name has several
@@ -229,7 +227,7 @@ kept folder with its reason:
 - it changed after the scan (scan again).
 
 Kept folders stay as they are; the skill is still in the store for the
-clients where it was adopted. When Loadout's data folder is on another
+clients where it was adopted. When Surjection's data folder is on another
 drive than the skill folder, the original is copied into
 `backups/trash` and compared before it is removed, so adopting takes
 longer there but loses nothing.
@@ -239,90 +237,90 @@ longer there but loses nothing.
 An import that moved literal secrets out of a client file backed the file
 up first, so that backup still holds the old values. The import result
 says so and lists the backups: choose **Remove those backups now** in the
-app, or run `loadout import --remove-old-backups=<APPLY-ID>` (the import
+app, or run `surject import --remove-old-backups=<APPLY-ID>` (the import
 printed the id). Exactly those backups are overwritten with zeros and
 deleted; undoing that import then restores the store but reports the
 files it can no longer put back. Copies kept by file system snapshots or
-backup tools are out of Loadout's reach. In review mode the import itself
+backup tools are out of Surjection's reach. In review mode the import itself
 writes nothing; the apply that later rewrites the file takes a backup that
 is not marked, so delete that run's folder under `backups/files` or let
 retention remove it (50 runs or 30 days). See
 [security: old secret values in backups](security.md#client-files).
 
-### "Loadout is not managing this machine"
+### "Surjection is not managing this machine"
 
-`loadout eject` (Settings > Stop managing) handed the client files back,
+`surject eject` (Settings > Stop managing) handed the client files back,
 so `apply`, `status` and the app leave them alone and say so. To manage
-them again, run `loadout eject --resume` (Settings: **Start managing
-again**), `loadout import` or `loadout adopt`; the next apply adopts the
+them again, run `surject eject --resume` (Settings: **Start managing
+again**), `surject import` or `surject adopt`; the next apply adopts the
 entries that match the store and asks about the others. To undo the eject
-itself, run `loadout rollback <eject-id>` (or `last`).
+itself, run `surject rollback <eject-id>` (or `last`).
 
-### A server does not start after `loadout eject`
+### A server does not start after `surject eject`
 
-An entry that Loadout started with a secret now reads it from an
+An entry that Surjection started with a secret now reads it from an
 environment variable (`${GITHUB_PAT}`, `${env:GITHUB_PAT}`, ...): set that
 variable where the client starts (your shell profile; on Windows, the user
 environment variables, then restart the client). The eject result, and
-`loadout eject --dry-run` before it, list every variable and the entries
+`surject eject --dry-run` before it, list every variable and the entries
 that read it. For a client without variable references (Claude Desktop,
 Antigravity), the result lists the entry and key whose value you paste
 into the client file yourself. An entry listed as left as it is (`manual`)
-still starts `loadout`: keep Loadout installed, or rewrite the entry by
+still starts `surject`: keep Surjection installed, or rewrite the entry by
 hand.
 
-### `loadout eject` says a file is read only
+### `surject eject` says a file is read only
 
 The file (or its folder) is not writable by your account, so it was left
-as it was and Loadout still owns its entries. Make it writable and run
-`loadout eject` again; only what is left is handed back.
+as it was and Surjection still owns its entries. Make it writable and run
+`surject eject` again; only what is left is handed back.
 
 ### Exit code 6
 
-Another Loadout process (the app or another CLI command) holds the store
+Another Surjection process (the app or another CLI command) holds the store
 lock. Wait for it or close the other instance.
 
 ### Long paths on Windows
 
-Loadout handles client files and backups past the 260-character `MAX_PATH`
+Surjection handles client files and backups past the 260-character `MAX_PATH`
 limit itself, so applies and `restore --files` work in deep folders. Some
 clients and tools may not; keep project folders reasonably shallow if a
 client fails to read its files.
 
-### "This data folder was written by a newer Loadout"
+### "This data folder was written by a newer Surjection"
 
 Every command fails with `unsupported_schema`, and the app shows only this
-message: a newer Loadout wrote a file in the data folder in a format this
+message: a newer Surjection wrote a file in the data folder in a format this
 version cannot read (for example after you used a newer version, or after
 going back to an older one). The message names the schema versions, and the
-app and the error's path name the first newer file. Loadout changed
+app and the error's path name the first newer file. Surjection changed
 nothing in the folder.
 
-Install the newer Loadout (or the same version as your other machines);
+Install the newer Surjection (or the same version as your other machines);
 it opens the folder as it is. Do not edit the `schema` number back by hand:
 the file may hold settings this version would drop. To keep using an older
-version, point it at another data folder (`--home` or `LOADOUT_HOME`) and
+version, point it at another data folder (`--home` or `SURJECTION_HOME`) and
 restore into it from a remote written by that version.
 
 A pull or `restore --from` can fail the same way ("Machine ... on the
-remote ... was pushed by a newer Loadout", "The remote ... holds data
-written by a newer Loadout"): another machine pushed with a newer version.
-Your store is left as it was; update Loadout here and pull again.
+remote ... was pushed by a newer Surjection", "The remote ... holds data
+written by a newer Surjection"): another machine pushed with a newer version.
+Your store is left as it was; update Surjection here and pull again.
 
-When you update Loadout, a version that changed a file format upgrades the
+When you update Surjection, a version that changed a file format upgrades the
 data folder the first time it runs (the CLI prints `note: upgraded N data
 folder file(s)`): the store files in one commit `migrate: store schema ...`
-(see `loadout history`), and copies of the state files it rewrote in
+(see `surject history`), and copies of the state files it rewrote in
 `backups/schema/<time>/`.
 
 ## Secrets
 
 ### 1Password asks for approval every time a client starts a server
 
-With `launch` delivery, `loadout exec` calls `op` each time a client starts
+With `launch` delivery, `surject exec` calls `op` each time a client starts
 the server, and the 1Password app asks to approve the CLI. To avoid the
 prompts, store a 1Password service account token: pipe it to
-`loadout secrets service-account set` (Settings, Secrets in the app). It is
+`surject secrets service-account set` (Settings, Secrets in the app). It is
 kept in the OS keyring and passed only to `op`. The tradeoff is a
 long-lived token at rest in the keyring, limited to the vaults you grant
 the service account.
@@ -330,15 +328,15 @@ the service account.
 ### `multiple accounts found` from 1Password
 
 Several accounts are signed in to the 1Password app. Set the one to use:
-`loadout secrets op-account ACCOUNT` (for example
+`surject secrets op-account ACCOUNT` (for example
 `example.1password.com`).
 
 ### Servers are blocked on one machine only
 
 That machine cannot resolve an alias (for example no 1Password CLI, or no
-keyring entry). `loadout secrets check` shows the status per alias. Point
+keyring entry). `surject secrets check` shows the status per alias. Point
 the alias at something available there:
-`loadout secrets set ALIAS --ref ... --this-machine`. A server added from
+`surject secrets set ALIAS --ref ... --this-machine`. A server added from
 a Git repository or folder can also be blocked on one machine only; see
 [Sources and the scan](#sources-and-the-scan).
 
@@ -348,8 +346,8 @@ The OS keyring on Linux is the Secret Service, provided by gnome-keyring,
 KWallet or KeePassXC (with its Secret Service integration turned on).
 Without one, keyring aliases report `provider_unavailable`. When the
 keyring collection is locked and no unlock prompt can appear (SSH, WSL, a
-service), Loadout reports `locked` instead of waiting; unlock the keyring
-in your desktop session and try again. Loadout never asks for an unlock
+service), Surjection reports `locked` instead of waiting; unlock the keyring
+in your desktop session and try again. Surjection never asks for an unlock
 itself.
 
 ## Sources and the scan
@@ -357,7 +355,7 @@ itself.
 ### `source_trust_required`
 
 You have not trusted the source, and nothing answered the trust question.
-Nothing was fetched into the store or installed. In a terminal, Loadout
+Nothing was fetched into the store or installed. In a terminal, Surjection
 prompts (`[o]nce / [a]lways / [c]ancel`); in a script, an agent session or
 with `--json` there is no prompt, so the command fails. Decide first:
 
@@ -366,7 +364,7 @@ with `--json` there is no prompt, so the command fails. Decide first:
   `=owner` or `=host` (always; write it with `=`) to `skills add`,
   `skills update`, `server add --from`, `server update` or
   `server checkout`;
-- or record the decision first: `loadout source trust <URL>
+- or record the decision first: `surject source trust <URL>
   [--scope repo|owner|host]`.
 
 `--yes` never answers it. When the host redirected the repository (renamed
@@ -379,9 +377,9 @@ for you to review one by one.
 ### `source_blocked`
 
 A block in `store/sources.toml` matches the repository, its owner or its
-host. Loadout does not contact the source and changes nothing. A block wins
+host. Surjection does not contact the source and changes nothing. A block wins
 over any trust and over `--trust-source`. To unblock it: Settings >
-Sources, **Unblock**, or `loadout source ls` and `loadout source untrust
+Sources, **Unblock**, or `surject source ls` and `surject source untrust
 <KEY>`. Blocks sync with your remotes, so a block made on another machine
 applies here too.
 
@@ -390,21 +388,21 @@ applies here too.
 Trust lapses when the repository changes under you: its history was
 rewritten (a force-push removed the commit you have) or the host redirects
 it to another repository (renamed or transferred). Settings > Sources shows
-**Asks again** with the reason and date, and `loadout source ls` shows
+**Asks again** with the reason and date, and `surject source ls` shows
 `lapsed`. Check what happened to the repository, then answer the question
 again. An `http://` or `git://` address of the same repository is a
 separate source: HTTPS or SSH trust never covers it.
 
 ### `scan_blocked`, or exit code 8
 
-Loadout's built-in scan found something `dangerous` in what you were
+Surjection's built-in scan found something `dangerous` in what you were
 installing, updating or saving (the files, or an MCP server's command
 line). Nothing was saved. The command printed the findings (severity,
 rule, `file:line`, message and a masked excerpt); `--json` has them under
 `scan`. Read them. If you trust the content and its author, run the
 command again with `--allow-dangerous`, or tick "I read the findings and
 want to go ahead anyway" and choose **Install anyway**, **Update anyway**,
-**Save anyway** or **Restore anyway** in the app. `loadout skills update`
+**Save anyway** or **Restore anyway** in the app. `surject skills update`
 leaves a blocked skill as it is (`blocked`), applies the other updates and
 still exits 8. In the app's MCP review, editing a server's command after
 the review means it is scanned again when you save; a dangerous edit turns
@@ -420,7 +418,7 @@ can add rules or raise severities but never lower or remove one.
 - `not-fully-scanned` (warning): a file is larger than 4 MiB, and only its
   first 4 MiB were scanned. Look at the rest yourself, or leave the file
   out of the source.
-- `not-content-scanned` (info): files Loadout does not read as text
+- `not-content-scanned` (info): files Surjection does not read as text
   (images, fonts, archives, media, native binaries) are listed once. A
   native binary also gets a `native-binary` warning: it cannot be reviewed
   by reading it.
@@ -432,14 +430,14 @@ the repository you trusted.
 
 ### `checkout_out_of_date`: the server's local copy is out of date
 
-The server runs from a copy of its repository that Loadout keeps on each
-machine in `LOADOUT_HOME/servers/<id>` (never synced), and this machine's
+The server runs from a copy of its repository that Surjection keeps on each
+machine in `SURJECTION_HOME/servers/<id>` (never synced), and this machine's
 copy is missing or at another commit than the server file names. That
 happens after another machine updated the server and you pulled the store,
 on a new machine, or when the folder was deleted. Its client entries stay
 blocked until the copy matches. Restore it: **Restore copy** in the
 server's details on the MCP page (a review with the trust state and scan,
-then **Restore**), or `loadout server checkout <ID>` (`--trust-source`,
+then **Restore**), or `surject server checkout <ID>` (`--trust-source`,
 `--allow-dangerous` as for adding it). Run the server's setup steps again
 afterwards if it has any.
 
@@ -447,12 +445,12 @@ afterwards if it has any.
 
 The server was added from a local folder on another machine. It runs from
 that folder, which does not exist here, so its entries are blocked on this
-machine, and **Check for update** or `loadout server update` reports it.
+machine, and **Check for update** or `surject server update` reports it.
 Nothing is wrong on the machine that added it. To use the server
-everywhere, add it from a Git repository instead (`loadout server add
+everywhere, add it from a Git repository instead (`surject server add
 --from <GIT-URL>`).
 
-### `loadout server update` or **Check for update** says `source_unreachable`
+### `surject server update` or **Check for update** says `source_unreachable`
 
 The repository could not be fetched (offline, removed, or private without
 credentials), or the folder is gone or belongs to another machine. The
@@ -468,22 +466,22 @@ contacted. Searches and `catalog show` answer only from saved results;
 refreshing, installing from a catalog (`catalog:<source>/<id>`) and
 checking a registry server for updates stop with this error. Turn them on
 with **Turn on online catalogs** in Install > Browse, Settings > Catalogs,
-or `loadout catalog online on`. The setting is per machine, so turning it
+or `surject catalog online on`. The setting is per machine, so turning it
 on elsewhere does not turn it on here.
 
 Installing a skill from a Git tap's own repository, or with
-`loadout skills add https://skills.sh/...`, is a plain git install and
+`surject skills add https://skills.sh/...`, is a plain git install and
 does not need online catalogs.
 
 ### `catalog_host_waiting`
 
 Online catalogs are on, but you have not allowed this catalog's host yet
-("Loadout has not contacted skills.sh: it waits for your OK"): a catalog
+("Surjection has not contacted skills.sh: it waits for your OK"): a catalog
 added since you turned them on, or skills.sh after an upgrade from before
 0.9. Nothing was contacted; searches answer from saved results only
-(`loadout catalog search` labels them "not contacted yet"). Allow it with
+(`surject catalog search` labels them "not contacted yet"). Allow it with
 **Allow** in Install > Browse or Settings > Catalogs, or with
-`loadout catalog online on`.
+`surject catalog online on`.
 
 ### `catalog_unreachable`, "Timed out" or "Offline"
 
@@ -492,7 +490,7 @@ limit (10 seconds to connect, 20 seconds in all), an HTTP error or rate
 limit, an answer larger than 8 MiB, or something that isn't the expected
 JSON. Each catalog is searched on its own, so the others still answer.
 
-- **Behind a proxy:** Loadout reads `HTTPS_PROXY` (then `ALL_PROXY`) and
+- **Behind a proxy:** Surjection reads `HTTPS_PROXY` (then `ALL_PROXY`) and
   `NO_PROXY` from the environment of the app or the shell. A SOCKS proxy
   (`socks5://...`) is not supported and an address it can't parse is
   refused: the request fails with a message naming the variable instead of
@@ -505,7 +503,7 @@ JSON. Each catalog is searched on its own, so the others still answer.
 - **A Git tap:** taps are fetched with your system git, so git's own proxy
   and credential settings apply; see the git error in the message.
 
-**Try again** (app) or `loadout catalog refresh [ID]` fetches again.
+**Try again** (app) or `surject catalog refresh [ID]` fetches again.
 
 ### Git isn't installed, so Git catalogs can't be searched
 
@@ -518,12 +516,12 @@ git too, and say "Git isn't installed or isn't on PATH; install Git to use
 
 Install Git (<https://git-scm.com/downloads>; on Windows, `winget install
 Git.Git`), make sure `git --version` works in a new terminal, then restart
-Loadout so it sees the new `PATH` and choose **Try again**. Loadout looks
+Surjection so it sees the new `PATH` and choose **Try again**. Surjection looks
 for git only on `PATH`, never in a project folder.
 
 ### Results say "Stale" or "saved 1 day ago"
 
-Results are kept for 24 hours. When a catalog can't be refreshed, Loadout
+Results are kept for 24 hours. When a catalog can't be refreshed, Surjection
 shows the saved ones with their age and the reason ("Stale: 4 results
 saved 1 day ago. Couldn't refresh: ..."), and "Offline" while this
 computer has no network. Nothing is wrong with your setup; refresh once
@@ -563,11 +561,11 @@ server or skill from its repository with **From Git or folder**.
 ### Not scanned: "SkillSpector was not found" / "isn't available on this computer"
 
 Neither uv nor a `skillspector` was found on `PATH` (on Windows only
-`.exe` files count), and Loadout has no uv of its own. Choose **Set up
-SkillSpector** in Settings > Security or run `loadout scanner setup`
-(it downloads a private uv into Loadout's data folder). Or install
+`.exe` files count), and Surjection has no uv of its own. Choose **Set up
+SkillSpector** in Settings > Security or run `surject scanner setup`
+(it downloads a private uv into Surjection's data folder). Or install
 [uv](https://docs.astral.sh/uv/getting-started/installation/) and run
-`loadout scanner prepare` (or **Prepare** in Settings > Security), or
+`surject scanner prepare` (or **Prepare** in Settings > Security), or
 `pipx install skillspector==2.13.7 --python 3.13`. The app and the CLI
 see the `PATH` they were started with: restart the app (or open a new
 terminal) after installing.
@@ -581,7 +579,7 @@ you cleared uv's cache (`uv cache clean`), prepare again.
 ### Prepare fails
 
 The error shows uv's last line. Common causes: no network or a proxy
-(Loadout passes `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY` and
+(Surjection passes `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY` and
 `SSL_CERT_FILE` / `REQUESTS_CA_BUNDLE` through to uv), or a Python that
 can't be used. SkillSpector needs Python 3.12 or 3.13; 3.14 and later
 fail while installing yara-python. The uvx form asks uv for 3.13 and
@@ -599,46 +597,46 @@ downloads it when uv has none.
   download worked, the failure is in Prepare (see above), and the app
   shows uv's "Last message: ...".
 - **Verification failed** (`scanner_verification_failed`): "The
-  downloaded uv didn't match the build pinned in Loadout, so it was
+  downloaded uv didn't match the build pinned in Surjection, so it was
   deleted. Nothing was installed." The file was altered in transit (often
   a TLS-inspecting proxy serving something else) or truncated. Try again
   from another network; never replace the file by hand.
 - **Canceled:** partial files are removed; Set up again starts over.
 - **Not offered:** Set up needs a pinned uv build for this platform
   (Windows x64, Linux x64 and Arm64, macOS). Elsewhere, set it up
-  yourself as the Settings page and `loadout scanner status` describe.
+  yourself as the Settings page and `surject scanner status` describe.
 
 ### Set up behind a proxy
 
-Loadout's uv download uses `HTTPS_PROXY` (then `ALL_PROXY`, lowercase
+Surjection's uv download uses `HTTPS_PROXY` (then `ALL_PROXY`, lowercase
 forms too) from the environment it was started with. A SOCKS proxy, or
-one Loadout can't use, is an error, never a silent direct connection:
+one Surjection can't use, is an error, never a silent direct connection:
 use an HTTP(S) proxy, or download nothing and install uv yourself. uv
 then gets the same proxy and CA variables for Prepare (see above).
 
 ### Removing the private uv
 
-**Remove** on the **uv installed by Loadout** row in Settings > Security,
-or `loadout scanner remove`, deletes `<LOADOUT_HOME>/tools/uv/` with its
+**Remove** on the **uv installed by Surjection** row in Settings > Security,
+or `surject scanner remove`, deletes `<SURJECTION_HOME>/tools/uv/` with its
 cache, SkillSpector's environment and Python. SkillSpector stops working
 until you set it up again; the on/off switch stays as it was, so while it
 is on, reviews read "Not scanned". In the app, Remove is refused while a
 Prepare or Set up runs: cancel it first.
 
-### Loadout's uv reads as not installed
+### Surjection's uv reads as not installed
 
-Before each use Loadout re-hashes its private `uv` and `uvx` against the
+Before each use Surjection re-hashes its private `uv` and `uvx` against the
 SHA-256 values built in. If either was changed on disk (by another
 program, an antivirus quarantine, or by hand), it is treated as not
 installed and never run. Choose **Set up SkillSpector** again (it
 downloads a fresh copy), or **Remove** it.
 
-### "SkillSpector X is not tested with this Loadout"
+### "SkillSpector X is not tested with this Surjection"
 
 The `skillspector` on `PATH` is not 2.13.7. It still runs, and its output
-is read defensively: anything Loadout cannot read is "not understood",
+is read defensively: anything Surjection cannot read is "not understood",
 never clean. To match, `pipx install --force skillspector==2.13.7 --python
-3.13`, or use uv (`loadout scanner prepare`), which pins 2.13.7.
+3.13`, or use uv (`surject scanner prepare`), which pins 2.13.7.
 
 ### A SkillSpector scan takes minutes
 
@@ -655,7 +653,7 @@ installs say so before they start.
 A scan ran longer than its limit (600 s, 10 minutes, by default; 120 s
 before 1.0.1) and was stopped. The first scan after Prepare is the slowest
 (Python compiles its files once). Raise `timeout_secs` under
-`[skillspector]` in `state/local-settings.toml` in Loadout's data folder
+`[skillspector]` in `state/local-settings.toml` in Surjection's data folder
 (up to 3540, 59 minutes; Settings > Security shows the current limit).
 
 ### A finding "OSV.dev unreachable"
@@ -666,42 +664,55 @@ built-in list. The result may miss known-vulnerable dependencies.
 
 ### Snyk Agent Scan (0.7.0 only)
 
-Loadout 0.7.0 shipped an optional Snyk Agent Scan; it is disabled from
+Surjection 0.7.0 shipped an optional Snyk Agent Scan; it is disabled from
 0.7.1 because Snyk's free tier refuses new accounts. If you installed it,
-run `loadout scanner remove`.
+run `surject scanner remove`.
 
-## The Loadout skill for agents
+## The Surjection skill for agents
 
-### `loadout agent status` says `outdated`
+### `surject agent status` says `outdated`
 
-You updated Loadout, and the store still holds the previous version of the
+You updated Surjection, and the store still holds the previous version of the
 skill. Read commands never write, so it is replaced only at the next app
 start, the next command that changes the store, or when you run
-`loadout agent install` (the command `agent status` shows). Each of these
+`surject agent install` (the command `agent status` shows). Each of these
 makes one commit and says so.
 
-### "The Loadout skill in your store is customized, so it wasn't updated"
+### "The Surjection skill in your store is customized, so it wasn't updated"
 
-The store copy no longer matches the copy Loadout put there: someone
-edited it. Loadout never overwrites an edited copy on its own; it tells you once
-per Loadout version, and `loadout agent status` shows `customized`. Junk
+The store copy no longer matches the copy Surjection put there: someone
+edited it. Surjection never overwrites an edited copy on its own; it tells you once
+per Surjection version, and `surject agent status` shows `customized`. Junk
 files such as `.DS_Store` and line-ending changes don't count as edits. To
-go back to Loadout's version and keep the clients it is turned on for, run
-`loadout agent install --reset` or click **Restore Loadout's version** in
+go back to Surjection's version and keep the clients it is turned on for, run
+`surject agent install --reset` or click **Restore Surjection's version** in
 Settings > Agent integration; your edited version stays in History.
 
-### `agent install` says the id `loadout` is taken
+### `agent install` says the id `surjection` is taken
 
-Your store already has a skill of your own with the id `loadout`, and
-Loadout never changes it. Remove it (`loadout skills rm loadout`) or add it
-again under another id (`loadout skills add <its folder> --id <other>`),
-then run `loadout agent install` again.
+Your store already has a skill of your own with the id `surjection`, and
+Surjection never changes it. Remove it (`surject skills rm surjection`) or add it
+again under another id (`surject skills add <its folder> --id <other>`),
+then run `surject agent install` again.
 
 ## Data directory
+
+### My Loadout data did not move over
+
+The move from `%LOCALAPPDATA%\Loadout` (or `~/.local/share/loadout`,
+`~/Library/Application Support/Loadout`) waits when Loadout 1.0.x is still
+running and holds the folder, and says so; it tries again at the next
+start. Close Loadout (on Windows, also check the tray and Task Manager for
+`agent-loadout-app.exe`), then start Surjection again or run
+`surject migrate loadout`. `surject migrate loadout --dry-run` shows what is
+left to do. A folder you chose with `LOADOUT_HOME` is never moved: Surjection
+uses it where it is. The move is also skipped when the new folder already
+exists; `surject doctor --paths` shows which folder is in use. See
+[Coming from Loadout](user-guide.md#coming-from-loadout).
 
 ### `sync_root_detected`
 
 The data directory is inside a file-sync folder (OneDrive, Dropbox, Google
 Drive, Syncthing, Resilio Sync). Sync tools corrupt live git repositories.
-Move it (set `LOADOUT_HOME`) and use a remote to share the store; a folder
+Move it (set `SURJECTION_HOME`) and use a remote to share the store; a folder
 remote inside a synced folder is fine.

@@ -13,7 +13,7 @@
 //! set; their changes alone send no event (the app's own changes already
 //! refresh the views, and a refresh never writes, so it cannot loop).
 //!
-//! Events carry no payload: no path, no file content crosses IPC. Loadout's
+//! Events carry no payload: no path, no file content crosses IPC. Surjection's
 //! own apply writes cause one extra, harmless refresh after the one the
 //! change itself triggers.
 
@@ -24,18 +24,18 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use agent_loadout_core::adapters::ADAPTERS;
-use agent_loadout_core::apply::render::DesiredState;
-use agent_loadout_core::layering::manifest::manifest_dir;
-use agent_loadout_core::layering::{ProjectStatus, TrustStore, known_projects};
-use agent_loadout_core::model::applied::Scope as TargetScope;
-use agent_loadout_core::model::clients::ClientPrefs;
-use agent_loadout_core::skills::link::{self, CLIENT_SKILLS};
-use agent_loadout_core::store::Machine;
 use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::adapters::ADAPTERS;
+use surjection_core::apply::render::DesiredState;
+use surjection_core::layering::manifest::manifest_dir;
+use surjection_core::layering::{ProjectStatus, TrustStore, known_projects};
+use surjection_core::model::applied::Scope as TargetScope;
+use surjection_core::model::clients::ClientPrefs;
+use surjection_core::skills::link::{self, CLIENT_SKILLS};
+use surjection_core::store::Machine;
 
 use super::Core;
 
@@ -47,7 +47,7 @@ pub const DEBOUNCE: Duration = Duration::from_millis(500);
 /// loop) holds the event back.
 const MAX_DELAY: Duration = Duration::from_secs(2);
 
-/// A watched target file or folder changed outside Loadout's views: the
+/// A watched target file or folder changed outside Surjection's views: the
 /// pending plan, the pills and the effective views are stale.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct TargetsChanged;
@@ -125,8 +125,11 @@ impl WatchSet {
         }
         // Every known project, a missing folder included: creating it
         // brings its targets in.
-        set.folders
-            .extend(projects.iter().map(|project| manifest_dir(&project.root)));
+        set.folders.extend(
+            projects
+                .iter()
+                .map(|project| manifest_dir(fs, &project.root)),
+        );
         let store = core.home.store_dir();
         set.control
             .extend([store.join("machines"), store, state_dir]);
@@ -234,7 +237,7 @@ impl DriftWatch {
         };
         worker.rescan();
         let worker = std::thread::Builder::new()
-            .name("loadout-drift-watch".to_owned())
+            .name("surjection-drift-watch".to_owned())
             .spawn(move || worker.run(&rx, &on_change))?;
         Ok(Self {
             tx,

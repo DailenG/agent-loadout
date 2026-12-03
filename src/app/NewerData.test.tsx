@@ -4,8 +4,8 @@ import { App, createQueryClient } from "@/app/App";
 import { t } from "@/i18n/en";
 import { createMockTransport, ok } from "@/test/mockTransport";
 
-// M56: a data folder written by a newer Loadout blocks the whole window.
-describe("a data folder written by a newer Loadout", () => {
+// M56: a data folder written by a newer Surjection blocks the whole window.
+describe("a data folder written by a newer Surjection", () => {
   it("shows only the blocking screen, with the versions and the file", async () => {
     const transport = createMockTransport({
       appInfo: { version: "1.0.0", platform: "windows" },
@@ -18,7 +18,7 @@ describe("a data folder written by a newer Loadout", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(t("app.newerData.title"));
     expect(alert).toHaveTextContent(
-      "This data folder was written by a newer Loadout (schema 2; this version reads up to 1). Update Loadout.",
+      "This data folder was written by a newer Surjection (schema 2; this version reads up to 1). Update Surjection.",
     );
     expect(alert).toHaveTextContent("store/servers/github.toml");
     expect(screen.queryByRole("navigation", { name: t("app.nav.primary") })).not.toBeInTheDocument();

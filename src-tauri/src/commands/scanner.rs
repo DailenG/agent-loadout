@@ -2,7 +2,7 @@
 //! Settings > Security and the install and update reviews: status,
 //! Prepare (the one-time uvx download, with progress events, cancelable),
 //! Set up (M52: with no uv on `PATH`, the pinned uv downloaded into
-//! Loadout's data folder, then Prepare with it) and removing that uv,
+//! Surjection's data folder, then Prepare with it) and removing that uv,
 //! the switch, and one run on an install review, an available update or a
 //! library skill. Nothing runs unless the user turned the scanner on.
 //! Details and progress lines are scrubbed of the home folder.
@@ -11,16 +11,16 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
-use agent_loadout_core::scan::external::download::Download;
-use agent_loadout_core::scan::external::skillspector::{
-    self, Availability, RuntimeKind, SetupStep, UvSource,
-};
-use agent_loadout_core::scan::external::{ExternalReport, ExternalStatus, NotScanned, Scanner};
-use agent_loadout_core::skills::install::{self, Prepared};
-use agent_loadout_core::skills::{SkillFiles, content_hash, store as skill_store};
-use agent_loadout_core::{CoreError, Env, ErrorCode};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::scan::external::download::Download;
+use surjection_core::scan::external::skillspector::{
+    self, Availability, RuntimeKind, SetupStep, UvSource,
+};
+use surjection_core::scan::external::{ExternalReport, ExternalStatus, NotScanned, Scanner};
+use surjection_core::skills::install::{self, Prepared};
+use surjection_core::skills::{SkillFiles, content_hash, store as skill_store};
+use surjection_core::{CoreError, Env, ErrorCode};
 use tauri_specta::Event;
 
 use super::diagnostics::logged;
@@ -147,7 +147,7 @@ impl From<RuntimeKind> for ScannerRuntime {
 }
 
 /// Where the uv that runs SkillSpector comes from: the user's own (on
-/// `PATH`) or the one Loadout installed in its data folder.
+/// `PATH`) or the one Surjection installed in its data folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ScannerUvSource {
@@ -169,7 +169,7 @@ impl From<UvSource> for ScannerUvSource {
 #[serde(rename_all = "camelCase")]
 pub struct ExternalScannerStatus {
     pub scanner: ExternalScanner,
-    /// The version this Loadout is tested with.
+    /// The version this Surjection is tested with.
     pub tested_version: String,
     /// The uvx form's interpreter.
     pub python: String,
@@ -184,16 +184,16 @@ pub struct ExternalScannerStatus {
     /// Seconds one scan may take (`[skillspector] timeout_secs`, default
     /// 600).
     pub timeout_secs: u32,
-    /// A 0.7.0 Snyk Agent Scan install remains (`loadout scanner remove`
+    /// A 0.7.0 Snyk Agent Scan install remains (`surject scanner remove`
     /// deletes it).
     pub snyk_installed: bool,
     /// Ready through uvx or needs_prepare: where that uv comes from;
     /// otherwise none.
     pub uv_source: Option<ScannerUvSource>,
-    /// The version of the uv Loadout installed in its data folder, if any
+    /// The version of the uv Surjection installed in its data folder, if any
     /// (`remove_private_uv` deletes it).
     pub private_uv: Option<String>,
-    /// Loadout's uv folder exists, installed or not (a leftover of a failed
+    /// Surjection's uv folder exists, installed or not (a leftover of a failed
     /// or canceled Set up, or uv's cache): `remove_private_uv` deletes it.
     pub private_uv_present: bool,
     /// This platform has a pinned uv, so `setup_scanner` can download it.
@@ -263,8 +263,9 @@ impl ScannerState {
         if self.removing.load(Ordering::SeqCst) {
             return Err(IpcError {
                 code: ErrorCode::Locked,
-                message: "the uv installed by Loadout is being removed; scan again once that ends"
-                    .to_owned(),
+                message:
+                    "the uv installed by Surjection is being removed; scan again once that ends"
+                        .to_owned(),
             });
         }
         let flag = Arc::new(AtomicBool::new(false));
@@ -512,7 +513,7 @@ pub fn prepare(
 }
 
 /// Sets SkillSpector up: with no uv on `PATH`, downloads the pinned uv
-/// through `download` into Loadout's data folder (`progress` gets the bytes
+/// through `download` into Surjection's data folder (`progress` gets the bytes
 /// received of the total), then prepares with it (`progress` gets each
 /// line uv prints, scrubbed); with uv on `PATH`, prepares only.
 /// `canceled` once `cancel` is set. Does not turn the scanner on.
@@ -543,7 +544,7 @@ pub fn setup(
     status(core)
 }
 
-/// Deletes the uv Loadout installed in its data folder (with its cache,
+/// Deletes the uv Surjection installed in its data folder (with its cache,
 /// SkillSpector's environment and Python); the switch is left as is.
 pub fn remove_uv(core: &Core) -> CmdResult<ExternalScannerStatus> {
     skillspector::remove_private_uv(&core.home).map_err(|err| ipc(core, &err))?;
@@ -692,7 +693,7 @@ pub async fn scanner_status(state: tauri::State<'_, AppState>) -> CmdResult<Exte
     .await
 }
 
-/// Downloads the pinned SkillSpector once (uv on `PATH`, or the uv Loadout
+/// Downloads the pinned SkillSpector once (uv on `PATH`, or the uv Surjection
 /// installed), emitting `ScannerPrepareProgress`;
 /// `cancel_external_scan(null)` stops it (`canceled`). Does not turn the
 /// scanner on. `locked` while a Prepare or Set up runs.
@@ -722,8 +723,8 @@ pub async fn prepare_scanner(
 }
 
 /// Sets SkillSpector up: with no uv on `PATH`, downloads the pinned uv
-/// from GitHub into Loadout's data folder (checked against the SHA-256
-/// values built into Loadout), then prepares with it, emitting
+/// from GitHub into Surjection's data folder (checked against the SHA-256
+/// values built into Surjection), then prepares with it, emitting
 /// `ScannerPrepareProgress` (`received`/`total` while uv downloads, then
 /// uv's lines). Shares Prepare's slot: `locked` while a Prepare or Set up
 /// runs; `cancel_external_scan(null)` stops it (`canceled`), also before it
@@ -755,7 +756,7 @@ pub async fn setup_scanner(
     .await
 }
 
-/// Deletes the uv Loadout installed in its data folder, with its cache,
+/// Deletes the uv Surjection installed in its data folder, with its cache,
 /// SkillSpector's environment and Python. `locked` while a Prepare or Set
 /// up runs. Leaves the switch as is.
 #[tauri::command]

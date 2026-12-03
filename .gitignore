@@ -15,3 +15,8 @@ target/
 Thumbs.db
 desktop.ini
 *.swp
+# Website build output (`node site/tools/build.mjs --out _site`, deployed by wrangler).
+/_site/
+# Local `wrangler dev` state (miniflare); never deployed.
+/site/.wrangler/
+/.wrangler/

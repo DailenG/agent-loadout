@@ -52,7 +52,7 @@ const LOCKED: ProjectRow = {
   pending: 1,
   readOnly: ACL,
   readOnlyFiles: [
-    { file: "<P>/.loadout/project.toml", kind: "acl" },
+    { file: "<P>/.surjection/project.toml", kind: "acl" },
     { file: "<P>/.mcp.json", kind: "acl" },
   ],
 };
@@ -63,7 +63,7 @@ const PARTLY: ProjectRow = {
   name: "api-gateway",
   path: "~/Code/api-gateway",
   readOnly: null,
-  readOnlyFiles: [{ file: "<P>/.loadout/project.toml", kind: "attribute" }],
+  readOnlyFiles: [{ file: "<P>/.surjection/project.toml", kind: "attribute" }],
 };
 
 function pill(client: string, selected: boolean, readOnly: ReadOnly | null = null): ClientPill {
@@ -95,7 +95,7 @@ describe("ReadOnlyBadge", () => {
   ])("says why in plain words for %s", (kind, reason) => {
     expect(readOnlyReason(kind)).toBe(reason);
     expect(readOnlyTooltip({ kind }, "~/.cursor/mcp.json")).toBe(
-      `~/.cursor/mcp.json is read only: ${reason}. Loadout shows it and does not change it.`,
+      `~/.cursor/mcp.json is read only: ${reason}. Surjection shows it and does not change it.`,
     );
   });
 
@@ -265,7 +265,7 @@ describe("Projects list and scope switcher", () => {
 
     const partly = screen.getByRole("article", { name: "api-gateway" });
     const files = within(partly).getByRole("list", { name: t("readOnly.project.filesAria", { name: "api-gateway" }) });
-    expect(within(files).getByText("~/Code/api-gateway/.loadout/project.toml")).toBeInTheDocument();
+    expect(within(files).getByText("~/Code/api-gateway/.surjection/project.toml")).toBeInTheDocument();
     expect(within(partly).getByRole("button", { name: t("projects.action.apply") })).toBeEnabled();
   });
 
