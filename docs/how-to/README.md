@@ -12,6 +12,7 @@ how Surjection works, read [concepts](../concepts.md); for every option, the
 | [Add a remote MCP server that signs in with OAuth](oauth-url.md) | A hosted server added from just its URL, and each client signed in to it |
 | [Find and install a skill from a catalog](skill-catalog.md) | A catalog skill reviewed, scanned (optionally by SkillSpector) and installed |
 | [Keep tokens out of config files](secrets.md) | Every secret in the OS keyring, 1Password or an environment variable, none in a file |
+| [Use 1Password for your MCP secrets](onepassword.md) | Servers reading their secrets from 1Password items or an Environment, nothing in a file |
 | [Stop 1Password prompts with a service account](op-service-account.md) | Servers that start without 1Password approval prompts, on a personal account too |
 | [Undo a change or restore a client file](undo.md) | An apply rolled back, or a client file back byte for byte |
 | [Move from Loadout to Surjection](move-from-loadout.md) | A Loadout 1.0.x machine moved to Surjection (on Windows, with one script), the old `loadout` command still working |

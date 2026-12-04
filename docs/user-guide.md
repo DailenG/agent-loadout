@@ -1233,6 +1233,9 @@ integration (1Password, Settings, Developer). Then:
   [Stop 1Password prompts with a service account](how-to/op-service-account.md)
   walks through it, personal accounts included.
 
+The whole 1Password setup, step by step: [Use 1Password for your MCP
+secrets](how-to/onepassword.md).
+
 On a machine without the 1Password CLI, 1Password aliases are "provider
 unavailable" and their servers are blocked on that machine only; map those
 aliases to the keyring or an environment variable with

@@ -116,6 +116,8 @@ refused with `leak_detected`.
 
 ## More detail
 
+- [Use 1Password for your MCP secrets](onepassword.md): the 1Password
+  CLI and app, references, Environments, prompts, common problems
 - [Stop 1Password prompts with a service account](op-service-account.md):
   servers that start without approval prompts, personal accounts included
 - [User guide, Secrets](../user-guide.md#secrets): providers, delivery

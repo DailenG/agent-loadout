@@ -36,11 +36,14 @@ command keeps working.
 - **SkillSpector progress.** While SkillSpector scans, the app shows how
   many of its checks are done ("7 of 22 checks done") under the elapsed
   time, after a short "Starting SkillSpector" while it loads.
-- **How-to: Stop 1Password prompts with a service account**
-  ([docs](https://surject.dev/docs/how-to/op-service-account)), linked
-  from Settings > Secrets next to the service account token. It covers
-  personal and Families accounts: the items must move out of the Personal
-  or Private vault, and those accounts have lower request limits.
+- **1Password guides.** [Use 1Password for your MCP secrets](https://surject.dev/docs/how-to/onepassword)
+  walks through the whole setup (the CLI and its app integration, secret
+  references, Environments, approval prompts, common problems), and
+  [Stop 1Password prompts with a service account](https://surject.dev/docs/how-to/op-service-account)
+  covers service accounts, personal and Families accounts included (the
+  items must move out of the Personal or Private vault; lower request
+  limits). Settings > Secrets links the second next to the service
+  account token.
 
 ### Changed
 
