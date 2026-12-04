@@ -42,6 +42,10 @@ use super::tests::Fx;
 use super::{AppState, CmdResult, Reviews, scrub};
 
 const CLEAN: &str = "---\nname: tidy\ndescription: Tidies.\n---\n\n# Tidy\n\nSort the imports.\n";
+/// How long a test waits for the stub scanner process to start. Generous: a
+/// loaded Windows machine (a release build beside the suite) took over 30 s;
+/// a passing run stops waiting as soon as the stub has started.
+const STUB_START_LIMIT: Duration = Duration::from_secs(180);
 
 /// The app is a workspace of its own, so its test build does not make the
 /// testkit's binaries: build the stub once in the root workspace (its own
@@ -441,7 +445,7 @@ fn a_switch_off_during_a_review_scan_leaves_nothing_attached() {
                 Run::new(&running.flag, &generation, since),
             )
         });
-        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        let deadline = std::time::Instant::now() + STUB_START_LIMIT;
         while stub.scans().is_empty() && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -1582,7 +1586,7 @@ fn a_background_scan_turned_off_midway_keeps_nothing() {
     let _ = events.watch.set(Arc::clone(&state));
     state.enqueue(Arc::clone(&core), events.clone(), "tidy", false);
     state.enqueue(Arc::clone(&core), events.clone(), "neat", false);
-    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    let deadline = std::time::Instant::now() + STUB_START_LIMIT;
     while stub.scans().is_empty() && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -1705,7 +1709,7 @@ fn a_canceled_review_scan_frees_the_review_and_the_background_scan_still_runs() 
             )
             .map(|_| ())
         });
-        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        let deadline = std::time::Instant::now() + STUB_START_LIMIT;
         while stub.scans().is_empty() && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -1765,7 +1769,7 @@ fn canceling_a_waiting_background_scan_takes_it_out_of_the_queue() {
     let _ = events.watch.set(Arc::clone(&state));
     let tidy = state.enqueue(Arc::clone(&core), events.clone(), "tidy", false);
     let neat = state.enqueue(Arc::clone(&core), events.clone(), "neat", false);
-    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    let deadline = std::time::Instant::now() + STUB_START_LIMIT;
     while stub.scans().is_empty() && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }

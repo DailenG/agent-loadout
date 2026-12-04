@@ -194,6 +194,12 @@ skills, never on MCP
 servers (SkillSpector does not read MCP client configs), and only when
 you turn it on (or pass --external).
 
+At the end of Prepare (and of Set up, which prepares), Surjection scans a
+small sample skill built into Surjection once, on this computer, so the
+first real scan starts faster. The sample has no dependency manifest, so
+nothing goes to OSV.dev; its result is never shown or remembered, and if
+it fails, Prepare still succeeds.
+
 How each run is contained:
 
 - **Static only.** The command is exactly `skillspector scan --no-llm

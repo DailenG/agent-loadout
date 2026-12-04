@@ -619,6 +619,7 @@ fn prepare_downloads_once_and_reports_progress() {
                 "Resolved 42 packages in 1.20s",
                 "Downloading skillspector (1.1MiB)",
                 "Installed 42 packages in 310ms",
+                skillspector::WARM_UP_LINE,
             ],
             "{name}"
         );
@@ -640,6 +641,64 @@ fn prepare_downloads_once_and_reports_progress() {
         }
         assert!(leftover_runs(&fx).is_empty(), "{:?}", leftover_runs(&fx));
     }
+}
+
+/// Prepare ends with one scan of the built-in sample skill (the uvx form,
+/// offline, exactly the scan arguments), whose report goes nowhere.
+#[test]
+fn prepare_warms_up_with_one_scan_of_the_sample_skill() {
+    let fx = Fx::new();
+    let stub = stub(&fx, &["uvx"]);
+    stub.answer(&output("safe.json"), 0);
+    let env = noisy_env(&fx, &stub);
+    let (result, lines) = prepare(&fx, &env, None);
+    result.unwrap();
+    assert_eq!(
+        lines.last().map(String::as_str),
+        Some(skillspector::WARM_UP_LINE)
+    );
+    let calls = stub.calls();
+    let scans: Vec<&StubCall> = calls.iter().filter(|call| call.is_scan()).collect();
+    assert_eq!(scans.len(), 1, "{calls:?}");
+    let scan = scans[0];
+    assert!(
+        calls.iter().position(|call| call.is_scan())
+            > calls
+                .iter()
+                .position(|call| call.argv.contains(&"--version".to_owned())),
+        "the warm-up follows the download"
+    );
+    let mut expected = pinned(false, true);
+    expected.extend(scan_args());
+    expected.push(scan.argv.last().unwrap().clone());
+    assert_eq!(scan.argv, expected);
+    assert_eq!(scan.files, ["SKILL.md"]);
+    assert_clean_call(&fx, scan);
+    assert!(
+        !fx.home
+            .cache_dir()
+            .join(skillspector::results::RESULTS_DIR)
+            .exists(),
+        "the warm-up's report is never remembered"
+    );
+    assert!(leftover_runs(&fx).is_empty(), "{:?}", leftover_runs(&fx));
+}
+
+/// A warm-up that fails does not fail Prepare: SkillSpector is ready.
+#[test]
+fn a_failed_warm_up_still_prepares() {
+    let fx = Fx::new();
+    let stub = stub(&fx, &["uvx"]);
+    stub.set(&StubConfig {
+        stderr: Some("Traceback (most recent call last):\nRuntimeError: boom\n".to_owned()),
+        exit: 2,
+        ..StubConfig::default()
+    });
+    let env = noisy_env(&fx, &stub);
+    let (result, _) = prepare(&fx, &env, None);
+    let runtime = result.unwrap();
+    assert_eq!(stub.scans().len(), 1);
+    assert_eq!(ready(&env, &fx), runtime);
 }
 
 #[test]

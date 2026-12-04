@@ -1466,7 +1466,12 @@ or with `surject scanner enable`.
   anything. `--exclude-newer` pins the whole dependency set: uv picks only
   versions published before that date, so every computer gets the same
   ones, and the check, Prepare and every scan use the same arguments.
-  After an update that moves this date, Prepare runs once more.
+  After an update that moves this date, Prepare runs once more
+  (`surject scanner status` then says SkillSpector "is not prepared for
+  this version of Surjection yet"). Prepare (and Set up) end by scanning a
+  small built-in sample skill once ("Warming up SkillSpector"), so your
+  first real scan starts faster; the sample has no dependencies, so
+  nothing is sent anywhere, and its result is not shown or kept.
 - **Installed yourself:** a `skillspector` on your `PATH`, for example
   `pipx install skillspector==2.13.7 --python 3.13`. Another version runs
   too, with the note "SkillSpector X is not tested with this Surjection".

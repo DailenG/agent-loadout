@@ -466,8 +466,8 @@ export function scanStepText(progress: ExternalScanProgress): string {
 }
 
 /**
- * The progress line under the elapsed time: "Starting SkillSpector…" until
- * the first check finishes (it loads for about 25 s), then the count. Not
+ * The progress line under the elapsed time: "Loading SkillSpector…" until
+ * the first check finishes (about 20 to 70 s; longest on the first scan after Prepare), then the count. Not
  * live: the status line announces only the start and the end.
  */
 export function ScanStepLine({ runId }: { runId: string }) {

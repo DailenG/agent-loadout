@@ -230,8 +230,9 @@ fn status(ctx: &Context) -> Result<u8, CoreError> {
         }
         Availability::NeedsPrepare { uv, .. } => {
             println!(
-                "  Runtime:   uvx ({}); SkillSpector {VERSION} is not downloaded yet",
-                uv.display()
+                "  Runtime:   uvx ({}); {}",
+                uv.display(),
+                skillspector::not_prepared_text()
             );
         }
         Availability::NotAvailable => {
@@ -270,7 +271,10 @@ fn print_next_step(status: &skillspector::Status) {
         Availability::Ready(_) => {}
         Availability::NeedsPrepare { .. } => {
             println!();
-            println!("SkillSpector is not downloaded yet: run `surject scanner prepare` (once).");
+            println!(
+                "{}: run `surject scanner prepare`.",
+                skillspector::not_prepared_text()
+            );
         }
         Availability::NotAvailable => {
             println!();

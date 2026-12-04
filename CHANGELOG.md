@@ -14,6 +14,8 @@ command keeps working.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-04
+
 ### Added
 
 - **Install without waiting for SkillSpector.** The install review's
@@ -35,7 +37,8 @@ command keeps working.
   stay on this computer and are never synced.
 - **SkillSpector progress.** While SkillSpector scans, the app shows how
   many of its checks are done ("7 of 22 checks done") under the elapsed
-  time, after a short "Starting SkillSpector" while it loads.
+  time, after "Loading SkillSpector; checks start in about half a minute"
+  while it loads.
 - **1Password guides.** [Use 1Password for your MCP secrets](https://surject.dev/docs/how-to/onepassword)
   walks through the whole setup (the CLI and its app integration, secret
   references, Environments, approval prompts, common problems), and
@@ -52,6 +55,15 @@ command keeps working.
   machine runs the same set. A computer that already prepared SkillSpector
   prepares it once more: Settings > Security shows **Prepare** (or **Set
   up**) again, and `surject scanner prepare` does the same.
+- Prepare and Set up now end by scanning a small sample skill built into
+  Surjection once, on this computer ("Warming up SkillSpector"), so the
+  first real scan starts in about 20 seconds instead of over a minute.
+  The sample has no dependencies, so nothing is sent anywhere; if the
+  warm-up fails, Prepare still succeeds.
+- When SkillSpector needs Prepare again, `surject scanner status` and
+  scan results say it "is not prepared for this version of Surjection
+  yet" (needed once, and again after an update that changes its pinned
+  dependencies) instead of "not downloaded yet".
 
 ### Fixed
 
@@ -999,7 +1011,8 @@ Tagged but never published: both release runs failed before publishing
 anything (0.1.1 at the Linux `.deb` check). The tags are protected, so the
 first published release is 0.1.2.
 
-[Unreleased]: https://github.com/DailenG/surjection/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/DailenG/surjection/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/DailenG/surjection/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/DailenG/surjection/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DailenG/surjection/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/DailenG/surjection/compare/v1.0.0...v1.0.1

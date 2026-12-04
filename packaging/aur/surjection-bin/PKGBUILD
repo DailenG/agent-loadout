@@ -10,7 +10,7 @@
 
 pkgname=surjection-bin
 _pkgname=surjection
-pkgver=1.2.0
+pkgver=1.3.0
 pkgrel=1
 pkgdesc='Manage MCP servers, skills and secret references for AI coding clients (prebuilt)'
 arch=('x86_64')
@@ -40,7 +40,7 @@ conflicts=("$_pkgname" 'agent-loadout' 'agent-loadout-bin')
 replaces=('agent-loadout-bin')
 options=('!strip' '!debug')
 source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-$CARCH-linux.tar.gz")
-sha256sums_x86_64=('bd85f59df3ace91667ab90038b45dc953e56dd1d5d56c2682fe52607d65685ca')
+sha256sums_x86_64=('SKIP')
 
 package() {
   cd "$_pkgname-$pkgver-$CARCH-linux"

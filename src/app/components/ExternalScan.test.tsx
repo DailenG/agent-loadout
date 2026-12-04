@@ -6,6 +6,7 @@ import { SkillReviewDialog } from "@/app/routes/install/SkillReviewDialog";
 import { SkillExternalScanDialog, SkillExternalScanPanel } from "@/app/routes/skills/SkillExternalScan";
 import { SkillUpdateDialog } from "@/app/routes/skills/SkillFileDialog";
 import type { ScanResult, SkillInfo, SkillInstallReview, SkillUpdateCheck } from "@/ipc/bindings";
+import { t } from "@/i18n/en";
 import { createMockTransport, mockIpcError, MOCK_SCAN_CLEAN, MOCK_SKILL_REVIEW, ok } from "@/test/mockTransport";
 import { renderWithProviders, type RenderOptions } from "@/test/renderWithProviders";
 import {
@@ -128,7 +129,7 @@ describe("SkillSpector in the install review", () => {
   });
 
   it.each([
-    ["isn't prepared", SCANNER_NEEDS_PREPARE, "Not scanned (SkillSpector isn't prepared yet; choose Prepare in Settings > Security)."],
+    ["isn't prepared", SCANNER_NEEDS_PREPARE, `Not scanned (${t("external.reason.notPrepared")}).`],
     ["isn't available", {}, "Not scanned (SkillSpector isn't available on this computer; see Settings > Security)."],
   ])("runs nothing when it's on but %s, says so and never blocks", async (_name, scanner, text) => {
     const { transport, onInstall, user } = renderReview({
@@ -270,7 +271,7 @@ describe("SkillSpector in the install review", () => {
   it.each([
     ["a timeout", externalNotScanned("timeout"), "Not scanned (timed out)."],
     ["a failure", EXTERNAL_FAILED, "Not scanned (the scanner failed)."],
-    ["a missing uv cache", externalNotScanned("not_prepared"), "Not scanned (SkillSpector isn't prepared yet; choose Prepare in Settings > Security)."],
+    ["a missing uv cache", externalNotScanned("not_prepared"), `Not scanned (${t("external.reason.notPrepared")}).`],
     ["unreadable output", EXTERNAL_NOT_UNDERSTOOD, "Scanner output not understood (version 2.13.7)."],
   ])("never blocks on %s and never calls it clean", async (_name, result, text) => {
     const { user, onInstall } = renderReview({ scanner: on(result) });

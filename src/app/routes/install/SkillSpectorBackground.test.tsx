@@ -11,6 +11,7 @@ import { formatScanDate } from "@/app/components/ExternalScan";
 import { SkillExternalScanDialog } from "@/app/routes/skills/SkillExternalScan";
 import { SkillsPage } from "@/app/routes/skills/SkillsPage";
 import type { SkillInfo } from "@/ipc/bindings";
+import { t } from "@/i18n/en";
 import { MOCK_SKILL_LIST, MOCK_SKILL_REVIEW, ok } from "@/test/mockTransport";
 import { renderWithProviders, type RenderOptions } from "@/test/renderWithProviders";
 import {
@@ -334,16 +335,16 @@ describe("The progress line", () => {
     await within(section).findByRole("button", { name: "Cancel scan" });
     const [[, runId]] = args(transport, "externalScanReview") as [[string, string, boolean]];
     // SkillSpector loads for about 25 s before its first check finishes.
-    expect(within(section).getByText("Starting SkillSpector…")).toBeInTheDocument();
+    expect(within(section).getByText(t("external.starting"))).toBeInTheDocument();
 
     act(() => transport.scanProgress({ runId, done: 0, total: 22, analyzer: "static_yara" }));
     act(() => transport.scanProgress({ runId: "someone-else", done: 3, total: 22, analyzer: "static_yara" }));
-    expect(within(section).getByText("Starting SkillSpector…")).toBeInTheDocument();
+    expect(within(section).getByText(t("external.starting"))).toBeInTheDocument();
     expect(within(section).queryByText(/checks done/)).toBeNull();
 
     act(() => transport.scanProgress({ runId, done: 7, total: 22, analyzer: "static_patterns_supply_chain" }));
     expect(within(section).getByText("7 of 22 checks done (last: Supply chain)")).toBeInTheDocument();
-    expect(within(section).queryByText("Starting SkillSpector…")).toBeNull();
+    expect(within(section).queryByText(t("external.starting"))).toBeNull();
     // A late, lower count never moves it back.
     act(() => transport.scanProgress({ runId, done: 5, total: 22, analyzer: "static_yara" }));
     expect(within(section).getByText("7 of 22 checks done (last: Supply chain)")).toBeInTheDocument();

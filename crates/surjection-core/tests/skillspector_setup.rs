@@ -581,7 +581,11 @@ fn setup_without_uv_downloads_it_then_prepares_with_it() {
     );
     assert_eq!(
         lines,
-        ["Downloading cpython-3.13", "Installed 42 packages in 310ms"]
+        [
+            "Downloading cpython-3.13",
+            "Installed 42 packages in 310ms",
+            skillspector::WARM_UP_LINE,
+        ]
     );
     assert_eq!(runtime.kind, RuntimeKind::Uvx);
     assert_eq!(runtime.uv, Some(UvSource::Private));
@@ -704,7 +708,11 @@ fn a_system_uv_wins_and_never_sees_the_private_variables() {
     assert_eq!(order, ["prepare"]);
     assert!(downloads.is_empty());
     assert!(download.asked().is_empty());
-    assert_eq!(lines.len(), 2);
+    assert_eq!(
+        lines.len(),
+        3,
+        "uv's two lines and the warm-up's: {lines:?}"
+    );
     assert_eq!(runtime.program, uvx);
     assert_eq!(runtime.uv, Some(UvSource::System));
     // ...and the user's uv wins once it is ready.

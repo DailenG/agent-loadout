@@ -9,7 +9,7 @@
 # SKIP with its SHA-256, then `makepkg --printsrcinfo > .SRCINFO`.
 
 pkgname=surjection
-pkgver=1.2.0
+pkgver=1.3.0
 pkgrel=1
 pkgdesc='Manage MCP servers, skills and secret references for AI coding clients'
 arch=('x86_64')
@@ -43,7 +43,7 @@ source=(
   "$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
   'surjection.desktop'
 )
-sha256sums=('e0ca9a92944cd81ed9ad45c8bf395c65237755e8afecb15df8b13f32205c605b'
+sha256sums=('SKIP'
             '319054033ab7b0485cb190eaeb12e99bc6b469cde1313ca7fb1dc376f3953c3c')
 
 prepare() {

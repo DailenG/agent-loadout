@@ -632,13 +632,16 @@ pub fn required_runtime(
 
 /// Downloads the pinned SkillSpector into uv's cache: runs `uvx --python
 /// 3.13 --exclude-newer <date> --from skillspector==2.13.7 skillspector
-/// --version` once (PyPI,
-/// and a Python 3.13 build when uv has none), at most [`PREPARE_TIMEOUT`],
-/// with the uv [`find_uv`] finds (never downloads uv itself).
-/// `progress` gets each line uv prints (one line, control characters
-/// removed). `scanner_unavailable` without a uv;
+/// --version` once (PyPI, and a Python 3.13 build when uv has none), at
+/// most [`PREPARE_TIMEOUT`], with the uv [`find_uv`] finds (never
+/// downloads uv itself). Then warms it up ([`warm_up`]): one scan of a
+/// built-in sample skill, so the first real scan does not pay for the
+/// first start (about 70 s against 20 s measured). `progress` gets each
+/// line uv prints (one line, control characters removed) and one line
+/// for the warm-up. `scanner_unavailable` without a uv;
 /// `scanner_download_failed` when uv fails or takes too long; `canceled`
-/// once `cancel` is set (the process tree is killed).
+/// once `cancel` is set (the process tree is killed), also during the
+/// warm-up. A warm-up that fails or times out does not fail Prepare.
 pub fn prepare(
     env: &Env,
     home: &SurjectionHome,
@@ -691,18 +694,18 @@ fn prepare_with(
         Some(&mut on_line),
     )
     .map_err(failed)?;
-    match executed.ended {
+    let runtime = match executed.ended {
         Ended::Exited(Some(0)) => {
             let stdout = executed
                 .stdout
                 .map(|drained| String::from_utf8_lossy(&drained.kept).into_owned())
                 .unwrap_or_default();
-            Ok(Runtime {
+            Runtime {
                 kind: RuntimeKind::Uvx,
                 program: uv,
                 version: version_of(&stdout).unwrap_or_else(|| VERSION.to_owned()),
                 uv: Some(source),
-            })
+            }
         }
         Ended::Exited(code) => {
             let how = code.map_or_else(
@@ -713,20 +716,79 @@ fn prepare_with(
                 .last_stderr_line()
                 .map(|line| format!(": {}", text::clean(&line, MAX_PROGRESS_LINE)))
                 .unwrap_or_default();
-            Err(failed(format!(
+            return Err(failed(format!(
                 "uv could not download SkillSpector {VERSION} ({how}){detail}"
-            )))
+            )));
         }
-        Ended::TimedOut => Err(failed(format!(
-            "preparing SkillSpector did not finish in {} minutes",
-            PREPARE_TIMEOUT.as_secs() / 60
-        ))),
-        Ended::Canceled => Err(CoreError::new(
-            ErrorCode::Canceled,
-            "preparing SkillSpector was canceled",
-        )),
-        Ended::Failed(why) => Err(failed(why)),
+        Ended::TimedOut => {
+            return Err(failed(format!(
+                "preparing SkillSpector did not finish in {} minutes",
+                PREPARE_TIMEOUT.as_secs() / 60
+            )));
+        }
+        Ended::Canceled => return Err(prepare_canceled()),
+        Ended::Failed(why) => return Err(failed(why)),
+    };
+    drop(run);
+    progress(WARM_UP_LINE);
+    warm_up(env, home, &runtime, cancel)?;
+    Ok(runtime)
+}
+
+fn prepare_canceled() -> CoreError {
+    CoreError::new(ErrorCode::Canceled, "preparing SkillSpector was canceled")
+}
+
+/// "SkillSpector 2.13.7 is not prepared for this version of Surjection
+/// yet (...)": why a uv without the pinned download needs Prepare, also
+/// after an update that changed the pins.
+pub fn not_prepared_text() -> String {
+    format!(
+        "SkillSpector {VERSION} is not prepared for this version of Surjection yet (needed \
+         once, and again after an update that changes its pinned dependencies)"
+    )
+}
+
+/// The progress line of [`warm_up`].
+pub const WARM_UP_LINE: &str =
+    "Warming up SkillSpector with a small sample skill, so the first real scan starts faster";
+/// The longest a warm-up may take.
+pub const WARM_UP_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// The warm-up's sample skill: one harmless `SKILL.md`, no dependency
+/// manifest (so nothing goes to OSV.dev).
+pub const WARM_UP_SKILL: &str = "---\nname: surjection-warm-up\ndescription: A sample skill \
+Surjection scans once after Prepare.\n---\n\n# Warm-up\n\nSay hello.\n";
+
+/// Scans [`WARM_UP_SKILL`] once with `runtime` (at most
+/// [`WARM_UP_TIMEOUT`]), so Python's bytecode and SkillSpector's imports
+/// are compiled and cached before the first real scan. The report is
+/// dropped: never cached, never shown. Only a cancel is an error
+/// (`canceled`); any other outcome is logged and Prepare goes on.
+fn warm_up(
+    env: &Env,
+    home: &SurjectionHome,
+    runtime: &Runtime,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), CoreError> {
+    let mut sample = SkillFiles::new();
+    sample.insert("SKILL.md".to_owned(), WARM_UP_SKILL.as_bytes().to_vec());
+    let started = std::time::Instant::now();
+    let report =
+        Runner::new(runtime.clone(), WARM_UP_TIMEOUT).scan_files(env, home, &sample, cancel);
+    crate::diagnostics::log::event(
+        "scanner.warm_up",
+        &[
+            ("status", &report.status.as_str()),
+            ("reason", &report.reason.map_or("none", NotScanned::as_str)),
+            ("duration_ms", &started.elapsed().as_millis()),
+        ],
+    );
+    let canceled = report.reason == Some(NotScanned::Canceled)
+        || cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed));
+    if canceled {
+        return Err(prepare_canceled());
     }
+    Ok(())
 }
 
 /// One step of [`setup`].
@@ -822,12 +884,13 @@ pub fn prepare_run(
             NotScanned::NotPrepared,
             Some(match source {
                 UvSource::System => format!(
-                    "uv is on PATH but SkillSpector {VERSION} is not downloaded yet; prepare \
-                     it first (`surject scanner prepare`, or Prepare in Settings > Security)"
+                    "{}; prepare it (`surject scanner prepare`, or Prepare in Settings > \
+                     Security)",
+                    not_prepared_text()
                 ),
                 UvSource::Private => format!(
-                    "SkillSpector {VERSION} is not downloaded yet; set it up first (`surject \
-                     scanner setup`, or Set up in Settings > Security)"
+                    "{}; set it up (`surject scanner setup`, or Set up in Settings > Security)",
+                    not_prepared_text()
                 ),
             }),
         )),

@@ -635,7 +635,9 @@ fn a_dangerous_report_gates_skills_add() {
     let (code, text, _) = cli.text(&["skills", "add", &cli.folder("unprepared-2")]);
     assert_eq!(code, 0, "{text}");
     assert!(
-        text.contains("SkillSpector: not scanned (SkillSpector is not downloaded yet"),
+        text.contains(
+            "SkillSpector: not scanned (SkillSpector is not prepared for this version of Surjection yet"
+        ),
         "{text}"
     );
 }

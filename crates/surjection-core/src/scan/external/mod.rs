@@ -112,7 +112,9 @@ impl NotScanned {
         match self {
             NotScanned::NotAvailable => "SkillSpector was not found; see `surject scanner status`",
             NotScanned::NotPrepared => {
-                "SkillSpector is not downloaded yet; run `surject scanner prepare`"
+                "SkillSpector is not prepared for this version of Surjection yet (needed once, and \
+                 again after an update that changes its pinned dependencies); run `surject scanner \
+                 prepare`"
             }
             NotScanned::Timeout => "timed out",
             NotScanned::Canceled => "canceled",
