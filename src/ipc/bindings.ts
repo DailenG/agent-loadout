@@ -246,20 +246,50 @@ export const commands = {
 	/**
 	 *  Runs the scanner on an install review's content and attaches the
 	 *  report: `install_reviewed_skill` then needs `allowDangerous` for a
-	 *  dangerous external verdict. `run_id` names the run for
-	 *  `cancel_external_scan`.
+	 *  dangerous external verdict. Unless `rescan` ("Scan again"), a result
+	 *  remembered for exactly this content answers without a run (`cached`).
+	 *  `run_id` names the run for `cancel_external_scan` and its
+	 *  `ExternalScanProgress` events.
 	 */
-	externalScanReview: (token: string, runId: string, options?: InvokeOptions) => typedError<ExternalScanResult, IpcError>(__TAURI_INVOKE("external_scan_review", { token, runId }, options)),
+	externalScanReview: (token: string, runId: string, rescan: boolean, options?: InvokeOptions) => typedError<ExternalScanResult, IpcError>(__TAURI_INVOKE("external_scan_review", { token, runId, rescan }, options)),
+	/**
+	 *  The result remembered for an install review's content, attached to the
+	 *  review (so "Install after both scans" needs no run), when SkillSpector
+	 *  is on: shown at once with its date and "Scan again". Starts nothing;
+	 *  `null` when nothing is remembered.
+	 */
+	cachedExternalScanReview: (token: string, options?: InvokeOptions) => typedError<ExternalScanResult | null, IpcError>(__TAURI_INVOKE("cached_external_scan_review", { token }, options)),
 	/**
 	 *  Runs the scanner on the content `check_skill_updates` fetched for `id`
 	 *  and remembers the report for `update_skill(id, latest, ..)`. A report
 	 *  remembered for `id` before is dropped first, so a failed run never
 	 *  leaves an older one. `latest` is the checked commit; when the source
-	 *  moved on since, `update_skill` answers `entry_changed`.
+	 *  moved on since, `update_skill` answers `entry_changed`. Always runs.
 	 */
 	externalScanUpdate: (id: string, latest: string, runId: string, options?: InvokeOptions) => typedError<ExternalScanResult, IpcError>(__TAURI_INVOKE("external_scan_update", { id, latest, runId }, options)),
-	/**  Runs the scanner on a library skill's store content; report only. */
-	externalScanSkill: (id: string, runId: string, options?: InvokeOptions) => typedError<ExternalScanResult, IpcError>(__TAURI_INVOKE("external_scan_skill", { id, runId }, options)),
+	/**
+	 *  Runs the scanner on a library skill's store content; report only.
+	 *  Unless `rescan`, a result remembered for exactly this content answers
+	 *  without a run (`cached`).
+	 */
+	externalScanSkill: (id: string, runId: string, rescan: boolean, options?: InvokeOptions) => typedError<ExternalScanResult, IpcError>(__TAURI_INVOKE("external_scan_skill", { id, runId, rescan }, options)),
+	/**
+	 *  Each skill's SkillSpector state for its card (same order as `ids`):
+	 *  queued or scanning in the background, scanned (with the remembered
+	 *  result of its current content), or not scanned. Starts nothing.
+	 */
+	externalScanStatuses: (ids: string[], options?: InvokeOptions) => typedError<SkillExternalScanStatus[], IpcError>(__TAURI_INVOKE("external_scan_statuses", { ids }, options)),
+	/**
+	 *  Queues a background scan of library skill `id`'s store copy (a card's
+	 *  "Scan now"); its run id, also when it was already queued or running.
+	 *  `scanner_unavailable` while SkillSpector is off.
+	 */
+	queueExternalScan: (id: string, rescan: boolean, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("queue_external_scan", { id, rescan }, options)),
+	/**
+	 *  Remembers the install review's choice on this machine without
+	 *  installing (`install_reviewed_skill` also remembers it).
+	 */
+	setScannerInstallChoice: (choice: ExternalScanMode, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("set_scanner_install_choice", { choice }, options)),
 	/**
 	 *  Cancels the external scan `run_id`; `null` cancels every running scan
 	 *  and a running Prepare or Set up (the next one, when none runs yet).
@@ -288,11 +318,16 @@ export const commands = {
 	/**
 	 *  Installs the reviewed content. The review stays in the store until
 	 *  the install succeeds: on any error (`scan_blocked`, a trust error,
-	 *  `already_exists`, a worker failure) the dialog can ask and try again
-	 *  under the same token. Once the store commit is made the review is
-	 *  spent (a sync failure after it is a warning of the result).
+	 *  `already_exists`, `external_scan_required`, a worker failure) the
+	 *  dialog can ask and try again under the same token. Once the store
+	 *  commit is made the review is spent (a sync failure after it is a
+	 *  warning of the result). `external` is the review's SkillSpector choice
+	 *  (M62): `wait` needs the report (or one remembered for this content);
+	 *  `background` installs at once and, when SkillSpector is on and the
+	 *  review carried no report, queues a background scan of the installed
+	 *  copy (`backgroundScan`). The choice is remembered on this machine.
 	 */
-	installReviewedSkill: (token: string, id: string | null, renameIfTaken: boolean, allowDangerous: boolean, trust: TrustGrantArg | null, movedTrust: TrustGrantArg | null, options?: InvokeOptions) => typedError<SkillInstalled, IpcError>(__TAURI_INVOKE("install_reviewed_skill", { token, id, renameIfTaken, allowDangerous, trust, movedTrust }, options)),
+	installReviewedSkill: (token: string, id: string | null, renameIfTaken: boolean, allowDangerous: boolean, trust: TrustGrantArg | null, movedTrust: TrustGrantArg | null, external: ExternalScanMode, options?: InvokeOptions) => typedError<SkillInstalled, IpcError>(__TAURI_INVOKE("install_reviewed_skill", { token, id, renameIfTaken, allowDangerous, trust, movedTrust, external }, options)),
 	/**  Drops a review and its temporary clone (the dialog closed). */
 	discardSkillReview: (token: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("discard_skill_review", { token }, options)),
 	setSkillClients: (id: string, clients: string[], enabled: boolean, method: SkillMethod | null, options?: InvokeOptions) => typedError<SkillChange, IpcError>(__TAURI_INVOKE("set_skill_clients", { id, clients, enabled, method }, options)),
@@ -372,6 +407,9 @@ export const commands = {
 
 /** Events */
 export const events = {
+	backgroundScanDangerous: makeEvent<BackgroundScanDangerous, BackgroundScanDangerous>("background-scan-dangerous"),
+	backgroundScanEvent: makeEvent<BackgroundScanEvent, BackgroundScanEvent>("background-scan-event"),
+	externalScanProgress: makeEvent<ExternalScanProgress, ExternalScanProgress>("external-scan-progress"),
 	scannerPrepareProgress: makeEvent<ScannerPrepareProgress, ScannerPrepareProgress>("scanner-prepare-progress"),
 	targetsChanged: makeEvent<TargetsChanged, TargetsChanged>("targets-changed"),
 };
@@ -655,6 +693,34 @@ export type ApplyRun = {
 export type ApplyStatusKind = "done" | "file_failed" | "needs_decision" | "missing_secrets" | "trust_required";
 
 export type ApplyTriggerKind = "instant" | "review" | "restore" | "rollback" | "pull";
+
+/**
+ *  A background scan found the installed skill `dangerous`: the window
+ *  raises a notification (View, Disable everywhere).
+ */
+export type BackgroundScanDangerous = {
+	id: string,
+	/**  Frontmatter `name`, else the id. */
+	name: string,
+	runId: string,
+	result: ExternalScanResult,
+};
+
+/**
+ *  A background scan of an installed skill moved on: queued, started,
+ *  finished (`result`) or failed (`error`: `scanner_unavailable` when the
+ *  scanner was turned off, `not_found` when the skill is gone).
+ */
+export type BackgroundScanEvent = {
+	id: string,
+	runId: string,
+	state: BackgroundScanState,
+	result: ExternalScanResult | null,
+	error: IpcError | null,
+};
+
+/**  Where a background scan is. */
+export type BackgroundScanState = "queued" | "started" | "finished" | "failed";
 
 /**  What `purge_import_backups` did; files under their placeholder roots. */
 export type BackupPurge = {
@@ -1688,6 +1754,26 @@ export type ExistingEntry = {
 /**  Why the content was not scanned; never blocks. */
 export type ExternalNotScanned = "not_available" | "not_prepared" | "timeout" | "canceled" | "failed";
 
+/**
+ *  The install review's choice for SkillSpector (M62): "Install after both
+ *  scans" or "Install now; SkillSpector checks in the background".
+ */
+export type ExternalScanMode = "wait" | "background";
+
+/**
+ *  One more analyzer of a scan finished (M62): `done` distinct analyzers
+ *  of `total` so far, in no fixed order; `analyzer` (the one that just
+ *  finished) is one of SkillSpector's allowlisted analyzer keys
+ *  (`skillspector::progress::ANALYZERS`); no output line ever crosses.
+ *  None arrives during the first ~25 s of a run (SkillSpector starting).
+ */
+export type ExternalScanProgress = {
+	runId: string,
+	done: number,
+	total: number,
+	analyzer: string,
+};
+
 /**  One external scan, shown beside the built-in scan. */
 export type ExternalScanResult = {
 	scanner: ExternalScanner,
@@ -1702,7 +1788,19 @@ export type ExternalScanResult = {
 	findings: ScanFinding[],
 	/**  English, one line, no paths or values. */
 	detail: string | null,
+	/**  Read from the machine-local result cache: no run happened (M62). */
+	cached: boolean,
+	/**
+	 *  When the run that made it ended (RFC 3339, UTC): set for every
+	 *  result the cache keeps (`scanned`), cached or fresh.
+	 */
+	scannedAt: string | null,
 };
+
+/**  A skill's SkillSpector state for its card. */
+export type ExternalScanState = 
+/**  A remembered result exists for the skill's current content. */
+"scanned" | "scanning" | "queued" | "not_scanned";
 
 /**  Whether the run happened and was understood. */
 export type ExternalScanStatus = "scanned" | "not_scanned" | "not_understood";
@@ -1752,6 +1850,11 @@ export type ExternalScannerStatus = {
 	privateUvPresent: boolean,
 	/**  This platform has a pinned uv, so `setup_scanner` can download it. */
 	setupSupported: boolean,
+	/**
+	 *  The install review's remembered choice (M62); `wait` on a new
+	 *  machine.
+	 */
+	installChoice: ExternalScanMode,
 };
 
 /**
@@ -3438,6 +3541,15 @@ export type SkillClient = {
 /**  Class of a client skill folder entry (SPEC 12.5). */
 export type SkillEntryClass = "managed" | "unmanaged" | "mismatch";
 
+export type SkillExternalScanStatus = {
+	id: string,
+	state: ExternalScanState,
+	/**  The background run, while queued or scanning. */
+	runId: string | null,
+	/**  The remembered result (`cached`, with `scannedAt`), if any. */
+	result: ExternalScanResult | null,
+};
+
 export type SkillFileChange = {
 	path: string,
 	kind: SkillFileChangeKind,
@@ -3561,6 +3673,11 @@ export type SkillInstalled = {
 	scan: ScanResult,
 	/**  The external scan (SkillSpector) the install was gated on. */
 	external: ExternalScanResult | null,
+	/**
+	 *  The run id of the background SkillSpector scan this install queued
+	 *  ("Install now; SkillSpector checks in the background", M62).
+	 */
+	backgroundScan: string | null,
 };
 
 /**  An entry Surjection owns in a client skill folder. */

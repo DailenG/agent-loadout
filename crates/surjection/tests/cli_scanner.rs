@@ -723,6 +723,8 @@ fn provider_keys_never_reach_the_scanner() {
             "--offline",
             "--python",
             "3.13",
+            "--exclude-newer",
+            "2026-11-25T00:00:00Z",
             "--from",
             "skillspector==2.13.7",
             "skillspector",

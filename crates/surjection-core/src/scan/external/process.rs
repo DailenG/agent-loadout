@@ -101,7 +101,7 @@ impl Executed {
 
 /// Runs `command` (program, arguments, environment and folder already set)
 /// with stdin closed, at most `timeout`. `on_line` gets each stderr line
-/// as it arrives (Prepare's progress). `Err` when the child could not be
+/// as it arrives (Prepare's progress, a scan's analyzer steps). `Err` when the child could not be
 /// started or contained (a timeout or cancel could not stop its own
 /// children). Once this returns, the whole process tree has exited (on
 /// Windows within [`DRAIN_GRACE`]), so the run folder can be removed.

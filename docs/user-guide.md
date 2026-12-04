@@ -1451,12 +1451,16 @@ or with `surject scanner enable`.
   Arm64, and macOS (Apple silicon and Intel).
 - **With your own uv:** install [uv](https://docs.astral.sh/uv/getting-started/installation/),
   then click **Prepare** in Settings > Security or run `surject scanner
-  prepare`. Prepare runs `uvx --python 3.13 --from skillspector==2.13.7
-  skillspector --version` once, which downloads SkillSpector and its
-  dependencies (a few hundred MB) from PyPI, and a Python 3.13 build when
-  uv has none. It can take several minutes; the progress shows uv's
-  output, and **Cancel** stops it. Scans then run uv with `--offline`, so
-  they never download anything.
+  prepare`. Prepare runs `uvx --python 3.13 --exclude-newer
+  2026-11-25T00:00:00Z --from skillspector==2.13.7 skillspector
+  --version` once, which downloads SkillSpector and its dependencies (a
+  few hundred MB) from PyPI, and a Python 3.13 build when uv has none. It
+  can take several minutes; the progress shows uv's output, and **Cancel**
+  stops it. Scans then run uv with `--offline`, so they never download
+  anything. `--exclude-newer` pins the whole dependency set: uv picks only
+  versions published before that date, so every computer gets the same
+  ones, and the check, Prepare and every scan use the same arguments.
+  After an update that moves this date, Prepare runs once more.
 - **Installed yourself:** a `skillspector` on your `PATH`, for example
   `pipx install skillspector==2.13.7 --python 3.13`. Another version runs
   too, with the note "SkillSpector X is not tested with this Surjection".
@@ -1519,10 +1523,68 @@ process tree is stopped on timeout or cancel.
 **How long it takes.** A skill with scripts and a dependency manifest can
 take a few minutes, the first scan after setup the longest (an ordinary
 one took about 4 minutes the first time and about 2 after that). While
-it runs, the review shows the time so far and the limit, and Install or
-Update waits for it; **Cancel scan** stops it and lets you go ahead with
-the built-in scan's findings. On the command line, `scanner run` and
-installs print a line saying it can take a few minutes before they start.
+it runs, the review shows the time so far and the limit, "Starting
+SkillSpector..." while it loads (about 25 seconds), then how many of its
+22 checks are done and which one finished last, for example "7 of 22
+checks done (last: Supply chain)". The checks finish in no fixed order.
+Screen readers hear when the scan starts and when it ends, not each check.
+**Cancel scan** stops it and lets
+you go ahead with the built-in scan's findings. On the command line,
+`scanner run` and installs print a line saying it can take a few minutes
+before they start.
+
+**Install without waiting.** While SkillSpector is on and ready, the
+install review's Install button has a menu (the arrow beside it) with two
+choices:
+
+- **Install after both scans** (the default): Install waits for
+  SkillSpector's result.
+- **Install now; SkillSpector checks in the background**: the button
+  reads **Install now** and is available as soon as the review opens. The
+  skill is installed before SkillSpector answers, so it can be in use
+  before the result arrives. The review closes, and SkillSpector scans the
+  installed copy in the background. The skill's card shows "SkillSpector:
+  waiting" while another scan runs first, then "Scanning with
+  SkillSpector..." with the checks done so far, then the verdict, for example
+  "SkillSpector: Warnings". When SkillSpector rates the skill dangerous, a
+  warning stays on screen until you close it: **View** shows the skill and
+  **Disable everywhere** turns it off in every app.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/skill-review-install-menu.dark.webp"><img src="media/skill-review-install-menu.light.webp" alt="Review pdf while SkillSpector is starting: the menu beside Install after both scans is open, with Install after both scans checked and Install now; SkillSpector checks in the background, noted: the skill is installed and can be in use before SkillSpector answers." width="908" height="538"></picture>
+
+Surjection remembers your last choice on this computer (`install` under
+`[skillspector]` in `state/local-settings.toml`), never in the synced
+store. The built-in scan runs before either choice, and a dangerous
+built-in verdict still needs **Install anyway**. A SkillSpector verdict
+that is already on screen counts in both cases: a dangerous one needs
+**Install anyway** too. If the review's own SkillSpector scan is still
+running, **Install now** cancels it first and installs right after; a
+review scan you canceled, or one that failed or timed out, never skips the
+background scan. With SkillSpector on but not ready (for example not
+prepared), nothing is queued and the message doesn't promise a scan. Background scans run one at a
+time and go on when you close the review or open another page; **Cancel
+scan** on a card takes a waiting scan off the queue or stops a running
+one. They don't resume after Surjection quits: the card then reads "Not
+scanned with SkillSpector yet" with **Scan now**. A card always shows the
+result for the skill's current content: a skill updated during its scan
+is not shown with the old content's verdict. Update reviews always wait
+for SkillSpector, and the command line is unchanged (`--no-external`
+skips SkillSpector for one run).
+
+**Results are remembered.** Each finished SkillSpector scan is kept on this
+computer (`cache/skillspector/` in the data folder), for exactly that
+content, SkillSpector version and set of arguments. When the install review
+or **Scan with SkillSpector** sees content that was scanned before, the
+result shows at once with the date it was made ("Scanned with SkillSpector 2.13.7 on Nov 28, 2026, 9:30 AM") and
+**Scan again**, which runs SkillSpector anew. So you can open a review, let
+SkillSpector finish, close the review without installing, and install the
+same content later without waiting. Only finished scans are kept, never a
+"not scanned" or "not understood" result, and the folder is emptied once it
+holds more than 512 results. A library skill's details say where
+SkillSpector stands for it, with **Scan now** (or **Scan again**) to queue
+a background scan and **Scan with SkillSpector** to watch one in a dialog.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/skill-review-cached.dark.webp"><img src="media/skill-review-cached.light.webp" alt="Review pdf with a remembered result: SkillSpector 2.13.7 Clean with 0 findings, Scanned with SkillSpector 2.13.7 on Nov 28, 2026, a Scan again button, and Install after both scans available at once." width="908" height="516"></picture>
 
 **Results.** The review's **External scan** section, and the line
 `SkillSpector: <verdict> (N findings)` on the command line, list each

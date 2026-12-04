@@ -14,6 +14,37 @@ command keeps working.
 
 ## [Unreleased]
 
+### Added
+
+- **Install without waiting for SkillSpector.** The install review's
+  button has two choices: **Install after both scans** (the default) and
+  **Install now; SkillSpector checks in the background**. With the second,
+  the skill is installed at once (and enabled, if your settings enable new
+  skills), and SkillSpector scans the installed copy in the background,
+  one skill at a time, even when you
+  close the dialog or change pages. A dangerous result shows a
+  notification with **View** and **Disable everywhere**. The built-in scan
+  still runs before every install. The app remembers your choice on this
+  computer.
+- **SkillSpector results are remembered.** A scan of content SkillSpector
+  already scanned (with the same SkillSpector version) shows its result
+  at once, with the date it was made and **Scan again**. So you can scan in
+  the install review, close it, and install the same content later without
+  waiting again. Library cards show whether a skill was scanned, is
+  waiting or is being scanned, with **Scan now** when it was not. Results
+  stay on this computer and are never synced.
+- **SkillSpector progress.** While SkillSpector scans, the app shows how
+  many of its checks are done ("7 of 22 checks done") under the elapsed
+  time, after a short "Starting SkillSpector" while it loads.
+
+### Changed
+
+- SkillSpector's dependencies are now pinned to what existed when
+  SkillSpector 2.13.7 was released (uv's `--exclude-newer`), so every
+  machine runs the same set. A computer that already prepared SkillSpector
+  prepares it once more: Settings > Security shows **Prepare** (or **Set
+  up**) again, and `surject scanner prepare` does the same.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added

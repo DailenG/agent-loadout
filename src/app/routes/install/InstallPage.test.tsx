@@ -90,7 +90,7 @@ describe("InstallPage", () => {
     expect(within(review).getByText("SKILL.md")).toBeInTheDocument();
     expect(within(review).getByText("Clean")).toBeInTheDocument();
     await user.click(within(review).getByRole("button", { name: "Install" }));
-    await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", null, false, false, null, null]]));
+    await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", null, false, false, null, null, "wait"]]));
     expect(await screen.findByText("Installed repo-notes as repo-notes.")).toBeInTheDocument();
     // View opens Skills on the installed skill (1.2.0).
     await user.click(screen.getByRole("button", { name: "View" }));
@@ -119,7 +119,7 @@ describe("InstallPage", () => {
     await user.click(within(trust).getByRole("radio", { name: "Always trust everything from github.com/acme/*" }));
     await user.click(within(trust).getByRole("button", { name: "Always trust and continue" }));
     await waitFor(() =>
-      expect(installCalls(transport)).toEqual([["review-1", null, false, false, { kind: "always", scope: "owner" }, null]]),
+      expect(installCalls(transport)).toEqual([["review-1", null, false, false, { kind: "always", scope: "owner" }, null, "wait"]]),
     );
   });
 
@@ -131,7 +131,7 @@ describe("InstallPage", () => {
     await user.click(within(review).getByRole("button", { name: "Install" }));
     const trust = await screen.findByRole("alertdialog", { name: "Trust this source?" });
     await user.click(within(trust).getByRole("button", { name: "Trust once and continue" }));
-    await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", null, false, false, { kind: "once" }, null]]));
+    await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", null, false, false, { kind: "once" }, null, "wait"]]));
   });
 
   it("blocks a dangerous verdict until the user explicitly picks Install anyway", async () => {
@@ -147,7 +147,7 @@ describe("InstallPage", () => {
     expect(anyway).toBeDisabled();
     await user.click(within(review).getByRole("checkbox", { name: "I read the findings and want to go ahead anyway" }));
     await user.click(anyway);
-    await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", null, false, true, null, null]]));
+    await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", null, false, true, null, null, "wait"]]));
   });
 
   it("does not offer Install for a blocked source", async () => {
@@ -204,7 +204,7 @@ describe("InstallPage", () => {
     const review = await screen.findByRole("dialog", { name: "Review repo-notes" });
     expect(transport.invocations).toContainEqual({ command: "reviewLocalSkill", args: ["folder-1"] });
     await user.click(within(review).getByRole("button", { name: "Install" }));
-    await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", "notes", false, false, null, null]]));
+    await waitFor(() => expect(installCalls(transport)).toEqual([["review-1", "notes", false, false, null, null, "wait"]]));
   });
 
   it("shows a picked folder outside the home folder as its name, never %EXTERNAL% (#39)", async () => {
@@ -276,7 +276,7 @@ describe("InstallPage", () => {
     await user.click(within(second).getByRole("button", { name: "Always trust and continue" }));
     await waitFor(() =>
       expect(installCalls(transport)).toEqual([
-        ["review-1", null, false, false, { kind: "once" }, { kind: "always", scope: "repo" }],
+        ["review-1", null, false, false, { kind: "once" }, { kind: "always", scope: "repo" }, "wait"],
       ]),
     );
     expect(await screen.findByText("Installed repo-notes as repo-notes.")).toBeInTheDocument();
@@ -327,7 +327,7 @@ describe("InstallPage", () => {
     });
     await transport.commands.reviewGitSkill("https://github.com/acme/skills", null, null);
     const install = (allowDangerous: boolean, trust: TrustGrantArg | null) =>
-      transport.commands.installReviewedSkill("review-1", null, false, allowDangerous, trust, null);
+      transport.commands.installReviewedSkill("review-1", null, false, allowDangerous, trust, null, "wait");
     expect(await install(true, null)).toMatchObject({ status: "error", error: { code: "source_trust_required" } });
     expect(await install(false, { kind: "once" })).toMatchObject({ status: "error", error: { code: "scan_blocked" } });
     expect(await install(true, { kind: "once" })).toMatchObject({ status: "ok" });

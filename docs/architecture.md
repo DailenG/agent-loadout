@@ -149,7 +149,9 @@ when a CLI server command starts.
 **The external scanners.** SkillSpector is not pinned by hash: Surjection
 never downloads it itself. uv resolves `skillspector==2.13.7` (the
 `VERSION` constant in `scan/external/skillspector/mod.rs`) from PyPI
-during Prepare, and a `skillspector` on `PATH` is whatever the user
+during Prepare, with `--exclude-newer` set to the day after that release
+(so its dependencies resolve to what existed then, on the probe, Prepare
+and every scan alike), and a `skillspector` on `PATH` is whatever the user
 installed (another version gets a "not tested" note). The private uv
 that Set up installs when none is on `PATH` is pinned by hash in
 `scan/external/skillspector/uv_pin.rs` (archive, `uv` and `uvx`); its

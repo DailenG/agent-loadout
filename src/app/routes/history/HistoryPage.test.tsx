@@ -194,26 +194,33 @@ describe("HistoryPage", () => {
         },
       },
     });
-    await screen.findByRole("listitem", { name: "commit 0" });
-    expect(screen.getAllByRole("listitem")).toHaveLength(HISTORY_PAGE_SIZE);
-    expect(screen.queryByRole("status")).toBeNull();
+    // Hundreds of rows: role queries walk the whole tree and compute each element's role, name and
+    // visibility on every poll, seconds under a full parallel run. The rows are found by their
+    // label (each row is a listitem labeled with its summary) and the controls by their text.
+    const rows = () => screen.getAllByLabelText(/^commit \d+$/);
+    const loadMoreButton = () => screen.queryByText(t("history.loadMore"))?.closest("button") ?? null;
+    await screen.findByLabelText("commit 0");
+    expect(rows()).toHaveLength(HISTORY_PAGE_SIZE);
+    expect(rows()[0].tagName).toBe("LI");
+    expect(screen.queryByText(t("history.shown", { count: HISTORY_PAGE_SIZE }))).toBeNull();
 
-    const loadMore = screen.getByRole("button", { name: t("history.loadMore") });
-    await user.click(loadMore);
-    await screen.findByRole("listitem", { name: `commit ${HISTORY_PAGE_SIZE * 2 - 1}` });
-    expect(screen.getAllByRole("listitem")).toHaveLength(HISTORY_PAGE_SIZE * 2);
+    const loadMore = loadMoreButton();
+    expect(loadMore).not.toBeNull();
+    await user.click(loadMore!);
+    await screen.findByLabelText(`commit ${HISTORY_PAGE_SIZE * 2 - 1}`);
+    expect(rows()).toHaveLength(HISTORY_PAGE_SIZE * 2);
     // The next page starts after the last shown commit; the loaded ones are not asked for again.
     expect(argsOf(transport, "listHistory").at(-1)).toEqual([
       { scope: "all", entity: null, limit: HISTORY_PAGE_SIZE + 1, before: many[HISTORY_PAGE_SIZE - 1].id },
     ]);
-    expect(screen.getByRole("status")).toHaveTextContent(t("history.shown", { count: HISTORY_PAGE_SIZE * 2 }));
+    expect(screen.getByText(t("history.shown", { count: HISTORY_PAGE_SIZE * 2 }))).toHaveAttribute("role", "status");
     // The button keeps the focus, so Enter loads the next page from the keyboard.
-    expect(screen.getByRole("button", { name: t("history.loadMore") })).toHaveFocus();
+    expect(loadMoreButton()).toHaveFocus();
 
     await user.keyboard("{Enter}");
-    await screen.findByRole("listitem", { name: `commit ${HISTORY_PAGE_SIZE * 2 + 4}` });
-    expect(screen.getAllByRole("listitem")).toHaveLength(many.length);
-    expect(screen.queryByRole("button", { name: t("history.loadMore") })).toBeNull();
+    await screen.findByLabelText(`commit ${HISTORY_PAGE_SIZE * 2 + 4}`);
+    expect(rows()).toHaveLength(many.length);
+    expect(loadMoreButton()).toBeNull();
   });
 
   it("shows an empty state for an empty store", async () => {

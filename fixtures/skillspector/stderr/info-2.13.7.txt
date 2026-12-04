@@ -1,0 +1,25 @@
+INFO [skillspector.nodes.analyzers.behavioral_ast] behavioral_ast: 0 findings
+INFO [skillspector.nodes.analyzers.mcp_least_privilege] mcp_least_privilege: 1 findings
+INFO [skillspector.nodes.analyzers.mcp_tool_poisoning] mcp_tool_poisoning: 0 findings
+INFO [skillspector.nodes.analyzers.behavioral_taint_tracking] behavioral_taint_tracking: 0 findings
+INFO [skillspector.nodes.analyzers.mcp_rug_pull] mcp_rug_pull: 6 findings in total
+INFO [skillspector.nodes.analyzers.semantic_security_discovery] semantic_security_discovery: skipped (use_llm=False)
+INFO [skillspector.nodes.analyzers.static_patterns_deserialization] static_patterns_deserialization: 0 findings
+INFO [skillspector.nodes.analyzers.static_yara] static_yara: compiled 5 YARA rule file(s) (0 skipped)
+INFO [skillspector.nodes.analyzers.static_yara] static_yara: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_ssrf] static_patterns_ssrf: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_harmful_content] static_patterns_harmful_content: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_output_handling] static_patterns_output_handling: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_anti_refusal] static_patterns_anti_refusal: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_memory_poisoning] static_patterns_memory_poisoning: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_agent_snooping] static_patterns_agent_snooping: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_prompt_injection] static_patterns_prompt_injection: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_system_prompt_leakage] static_patterns_system_prompt_leakage: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_rogue_agent] static_patterns_rogue_agent: 0 findings
+INFO [skillspector.nodes.analyzers.static_patterns_privilege_escalation] static_patterns_privilege_escalation: 1 findings
+INFO [skillspector.nodes.analyzers.static_patterns_excessive_agency] static_patterns_excessive_agency: 2 findings
+INFO [skillspector.nodes.analyzers.static_patterns_data_exfiltration] static_patterns_data_exfiltration: 3 findings
+INFO [skillspector.nodes.analyzers.static_patterns_supply_chain] static_patterns_supply_chain: 4 findings
+INFO [skillspector.nodes.analyzers.static_patterns_tool_misuse] static_patterns_tool_misuse: 0 findings
+INFO [skillspector.nodes.meta_analyzer] Deterministic fallback (--no-llm): 17 findings preserved
+INFO [skillspector.nodes.deduplicate] Deduplication: 27 -> 15 findings (12 exact duplicates aggregated)

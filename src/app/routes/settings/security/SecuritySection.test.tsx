@@ -438,7 +438,7 @@ describe("SecuritySection (SkillSpector)", () => {
     await user.click(await screen.findByRole("button", { name: "Remove" }));
     const confirm = await screen.findByRole("alertdialog", { name: "Remove uv installed by Surjection?" });
     // A review scan starts meanwhile (elsewhere in the app).
-    const scan = transport.commands.externalScanSkill("tidy", "run-1");
+    const scan = transport.commands.externalScanSkill("tidy", "run-1", true);
     await user.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(

@@ -117,6 +117,23 @@ pub struct SkillSpectorSettings {
     /// `skillspector::MAX_TIMEOUT`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_secs: Option<u64>,
+    /// The install review's last choice (M62): wait for SkillSpector
+    /// before installing, or install and scan in the background. Absent
+    /// means wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<InstallChoice>,
+}
+
+/// `[skillspector] install`: how the app's install review treats
+/// SkillSpector (M62). Read only by the app.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InstallChoice {
+    /// "Install after both scans": the install waits for the report.
+    #[default]
+    Wait,
+    /// "Install now; SkillSpector checks in the background".
+    Background,
 }
 
 /// `[address_check_hosts]`: the hosts the user answered for "Check this
@@ -249,5 +266,24 @@ mod tests {
             toml::from_str(&toml::to_string_pretty(&settings).unwrap()).unwrap();
         assert_eq!(back, settings);
         assert!(back.extra.is_empty(), "a known key, not an extra one");
+    }
+
+    #[test]
+    fn the_install_choice_round_trips_and_defaults_to_wait() {
+        let older: LocalSettings =
+            toml::from_str("schema = 1\n[skillspector]\nenabled = true\n").unwrap();
+        assert_eq!(older.skillspector.unwrap().install, None);
+        let settings = LocalSettings {
+            skillspector: Some(SkillSpectorSettings {
+                install: Some(InstallChoice::Background),
+                ..SkillSpectorSettings::default()
+            }),
+            ..LocalSettings::default()
+        };
+        let text = toml::to_string_pretty(&settings).unwrap();
+        assert!(text.contains("install = \"background\""), "{text}");
+        let back: LocalSettings = toml::from_str(&text).unwrap();
+        assert_eq!(back, settings);
+        assert_eq!(InstallChoice::default(), InstallChoice::Wait);
     }
 }

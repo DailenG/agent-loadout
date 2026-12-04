@@ -44,7 +44,7 @@ use super::diagnostics::logged;
 use super::projects::{self, ProjectTrust};
 use super::remotes::mask_url;
 use super::scan::ScanResult;
-use super::scanner::ExternalScanResult;
+use super::scanner::{ExternalScanMode, ExternalScanResult, ExternalScanStatus, ScanEvents};
 use super::sources::{self, SourceTrustInfo, TrustGrantArg};
 use super::{
     AppState, CmdResult, Core, FileScope, IpcError, NO_REGISTRY, ReadOnly, SharedReview, blocking,
@@ -398,6 +398,9 @@ pub struct SkillInstalled {
     pub scan: ScanResult,
     /// The external scan (SkillSpector) the install was gated on.
     pub external: Option<ExternalScanResult>,
+    /// The run id of the background SkillSpector scan this install queued
+    /// ("Install now; SkillSpector checks in the background", M62).
+    pub background_scan: Option<String>,
 }
 
 /// Where reviewed content comes from. A local source shows no path (it
@@ -646,6 +649,7 @@ fn installed_of(env: &Env, installed: &Installed) -> SkillInstalled {
             .external
             .as_ref()
             .map(|report| ExternalScanResult::of(env, report)),
+        background_scan: None,
     }
 }
 
@@ -1163,8 +1167,13 @@ fn review_with(core: &Core, request: &InstallRequest) -> CmdResult<(Prepared, Sk
 /// (`source_trust_required`, `source_blocked` otherwise), and so must the
 /// repository it moved to (`moved_trust`, the answer for the review's
 /// `moved_trust`); then a `dangerous` verdict needs `allow_dangerous`
-/// ("Install anyway"); `scan_blocked` otherwise. On an error `prepared`
-/// stays usable.
+/// ("Install anyway"); `scan_blocked` otherwise. A SkillSpector report
+/// attached to the review gates the same way. Without one, `external`
+/// decides (M62): `wait` takes the result remembered for this content or
+/// refuses (`external_scan_required`) while SkillSpector is on and ready;
+/// `background` installs (the caller then queues the scan). On an error
+/// `prepared` stays usable.
+#[allow(clippy::too_many_arguments)]
 pub fn install_reviewed(
     core: &Core,
     prepared: &mut Prepared,
@@ -1173,11 +1182,22 @@ pub fn install_reviewed(
     allow_dangerous: bool,
     trust: Option<TrustGrantArg>,
     moved_trust: Option<TrustGrantArg>,
+    external: ExternalScanMode,
 ) -> CmdResult<SkillInstalled> {
     let env = &core.env;
-    // With SkillSpector on and ready, every review (local folders and
-    // archives too: nothing is uploaded) must carry its external report.
-    super::scanner::require_report(core, prepared.external().is_some())?;
+    surjection_core::diagnostics::log::event(
+        "skill.install_reviewed",
+        &[
+            ("external", &external.as_str()),
+            ("report", &prepared.external().is_some()),
+        ],
+    );
+    // With SkillSpector on and ready, "Install after both scans" needs the
+    // review's report (local folders and archives too: nothing is
+    // uploaded), or the one remembered for exactly this content.
+    if external == ExternalScanMode::Wait {
+        super::scanner::attach_remembered_or_require(core, prepared)?;
+    }
     let store = core.open_store_for_change()?;
     let (trust, via) = sources::grant_of(trust);
     let decisions = Decisions {
@@ -1695,12 +1715,19 @@ pub async fn review_local_skill(
 
 /// Installs the reviewed content. The review stays in the store until
 /// the install succeeds: on any error (`scan_blocked`, a trust error,
-/// `already_exists`, a worker failure) the dialog can ask and try again
-/// under the same token. Once the store commit is made the review is
-/// spent (a sync failure after it is a warning of the result).
+/// `already_exists`, `external_scan_required`, a worker failure) the
+/// dialog can ask and try again under the same token. Once the store
+/// commit is made the review is spent (a sync failure after it is a
+/// warning of the result). `external` is the review's SkillSpector choice
+/// (M62): `wait` needs the report (or one remembered for this content);
+/// `background` installs at once and, when SkillSpector is on and the
+/// review carried no report, queues a background scan of the installed
+/// copy (`backgroundScan`). The choice is remembered on this machine.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn install_reviewed_skill(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     token: String,
     id: Option<String>,
@@ -1708,6 +1735,7 @@ pub async fn install_reviewed_skill(
     allow_dangerous: bool,
     trust: Option<TrustGrantArg>,
     moved_trust: Option<TrustGrantArg>,
+    external: ExternalScanMode,
 ) -> CmdResult<SkillInstalled> {
     logged("install_reviewed_skill", async move {
         let answers = (trust, moved_trust);
@@ -1715,31 +1743,36 @@ pub async fn install_reviewed_skill(
             &state,
             &token,
             id,
-            rename_if_taken,
-            allow_dangerous,
+            (rename_if_taken, allow_dangerous),
             answers,
+            external,
+            Arc::new(app),
         )
         .await
     })
     .await
 }
 
-/// [`install_reviewed_skill`] on any [`AppState`]; `answers` are the
-/// trust dialog's for the source and for the repository it moved to.
+/// [`install_reviewed_skill`] on any [`AppState`]: `flags` are
+/// `(rename_if_taken, allow_dangerous)`, `answers` the trust dialog's for
+/// the source and for the repository it moved to; a background scan's
+/// events go to `events`.
 pub(crate) async fn install_review(
     state: &AppState,
     token: &str,
     id: Option<String>,
-    rename_if_taken: bool,
-    allow_dangerous: bool,
+    flags: (bool, bool),
     answers: (Option<TrustGrantArg>, Option<TrustGrantArg>),
+    external: ExternalScanMode,
+    events: Arc<dyn ScanEvents>,
 ) -> CmdResult<SkillInstalled> {
     let review = state.review(token)?;
     let shared = Arc::clone(&review);
     let result = run_blocking(state, move |core| {
         let mut prepared = shared.lock().unwrap_or_else(PoisonError::into_inner);
         let (trust, moved_trust) = answers;
-        install_reviewed(
+        let (rename_if_taken, allow_dangerous) = flags;
+        let mut installed = install_reviewed(
             core,
             &mut prepared,
             id,
@@ -1747,7 +1780,10 @@ pub(crate) async fn install_review(
             allow_dangerous,
             trust,
             moved_trust,
-        )
+            external,
+        )?;
+        let queue = after_install(core, &mut installed, external);
+        Ok((installed, queue))
     })
     .await;
     let mut done = vec![review];
@@ -1755,7 +1791,44 @@ pub(crate) async fn install_review(
         done.extend(state.forget_review(token));
     }
     drop_off_thread(done);
-    result
+    let (mut installed, queue) = result?;
+    if queue {
+        let run_id = state
+            .scanner
+            .enqueue(state.core()?, events, &installed.id, false);
+        installed.background_scan = Some(run_id);
+    }
+    Ok(installed)
+}
+
+/// After a reviewed install: remembers `external` on this machine (a
+/// failure is a warning: the install is done) and answers whether to
+/// queue the background scan: `background`, SkillSpector on and ready,
+/// and no finished (`scanned`) report came with the install. A canceled,
+/// failed or timed-out review run never gates and never stands in for
+/// the background scan.
+pub(crate) fn after_install(
+    core: &Core,
+    installed: &mut SkillInstalled,
+    external: ExternalScanMode,
+) -> bool {
+    if let Err(err) = super::scanner::set_install_choice(core, external) {
+        installed.warnings.push(err);
+    }
+    let scanned = installed
+        .external
+        .as_ref()
+        .is_some_and(|report| report.status == ExternalScanStatus::Scanned);
+    if external == ExternalScanMode::Wait || scanned {
+        return false;
+    }
+    match super::scanner::ready(core) {
+        Ok(ready) => ready,
+        Err(err) => {
+            installed.warnings.push(err);
+            false
+        }
+    }
 }
 
 /// Drops reviews on a worker thread: the last owner of a git review

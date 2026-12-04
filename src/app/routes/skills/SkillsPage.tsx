@@ -14,6 +14,8 @@ import { focusRevealed, REVEAL_HIGHLIGHT_MS, useRevealRequest } from "@/app/navi
 import { collapsibleAction, HEADER_ACTION_LABEL, HeaderToolbar } from "@/app/components/HeaderSlots";
 import { useVirtualList, VirtualSlot } from "@/app/components/useVirtualSlots";
 import { useNotifications } from "@/app/components/notifications";
+import { useExternalScanStatuses } from "@/app/components/BackgroundScans";
+import { scannerPhase, useScannerStatus } from "@/app/components/ExternalScan";
 import { SearchFieldIcon } from "@/app/components/SearchFieldIcon";
 import { ToolbarGoInstallButton } from "@/app/components/ToolbarGoInstallButton";
 import { errorMessage, t } from "@/i18n/en";
@@ -134,6 +136,10 @@ export function SkillsPage({ onOpenInstall }: SkillsPageProps) {
     () => [...new Set(skills.flatMap((skill) => skill.tags))].sort((a, b) => a.localeCompare(b)),
     [skills],
   );
+  // SkillSpector's status on each card (1.3.0), only while it is on and ready here.
+  const scannerOn = scannerPhase(useScannerStatus()) === "on";
+  const skillIds = useMemo(() => skills.filter((skill) => skill.hasContent).map((skill) => skill.id), [skills]);
+  const scanStatuses = useExternalScanStatuses(skillIds, scannerOn);
   // Typing stays responsive: the list filters on the deferred query in a background render.
   const deferredQuery = useDeferredValue(query);
   const needle = deferredQuery.trim().toLowerCase();
@@ -289,6 +295,7 @@ export function SkillsPage({ onOpenInstall }: SkillsPageProps) {
         onUpdated={handleUpdated}
         onActiveChange={handleActiveChange}
         allTags={allTags}
+        externalScan={scanStatuses?.get(skill.id)}
       />
     );
   }

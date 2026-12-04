@@ -23,6 +23,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ApplyDrawer } from "@/app/apply/ApplyDrawer";
+import { BackgroundScanWatcher } from "@/app/components/BackgroundScans";
 import { importQueryKeys, NOTICE_STALE_MS, storeQueryKeys } from "@/app/apply/changeNotice";
 import { useDriftTriggers } from "@/app/apply/driftTriggers";
 import { PendingChangesPill } from "@/app/apply/PendingChangesPill";
@@ -1065,6 +1066,7 @@ function AppContent(props: { features: FeatureFlags }) {
         </main>
         <ApplyDrawer open={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />
         <FirstRunWelcome onOpenInstall={openInstall} onOpenPending={openPending} />
+        <BackgroundScanWatcher />
       </div>
     </NavigationProvider>
   );

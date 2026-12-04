@@ -120,11 +120,13 @@ fn failed(stderr: &[u8], exit: Option<i32>, root: &Path, version: &str) -> Exter
             )),
         );
     }
+    // A scan with progress also logs at INFO level: the error is the last
+    // line that is not such a log line.
     let last = text
         .lines()
         .rev()
         .map(str::trim)
-        .find(|line| !line.is_empty())
+        .find(|line| !line.is_empty() && !super::progress::is_log_line(line))
         .map(|line| clean(&strip_root(line, root), MAX_DETAIL));
     let how = match exit {
         Some(code) => format!("SkillSpector exited with code {code}"),

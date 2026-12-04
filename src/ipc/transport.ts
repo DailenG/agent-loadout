@@ -5,7 +5,16 @@
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createContext, useContext } from "react";
-import { commands, events, type ErrorCode, type IpcError, type ScannerPrepareProgress } from "@/ipc/bindings";
+import {
+  commands,
+  events,
+  type BackgroundScanDangerous,
+  type BackgroundScanEvent,
+  type ErrorCode,
+  type ExternalScanProgress,
+  type IpcError,
+  type ScannerPrepareProgress,
+} from "@/ipc/bindings";
 
 /** The generated command accessors; a mock must match them exactly. */
 export type Commands = typeof commands;
@@ -35,6 +44,15 @@ export type TransportEvents = {
    * to the unsubscribe.
    */
   onScannerPrepareProgress(handler: (progress: ScannerPrepareProgress) => void): Promise<() => void>;
+  /**
+   * Calls `handler` with each analyzer step of every SkillSpector run (review, library, update, background):
+   * its run id, the step, the total and an allowlisted analyzer key (1.3.0); resolves to the unsubscribe.
+   */
+  onExternalScanProgress(handler: (progress: ExternalScanProgress) => void): Promise<() => void>;
+  /** Calls `handler` as a background SkillSpector scan is queued, starts, finishes or fails (1.3.0). */
+  onBackgroundScan(handler: (event: BackgroundScanEvent) => void): Promise<() => void>;
+  /** Calls `handler` when a background SkillSpector scan rated an installed skill dangerous (1.3.0). */
+  onBackgroundScanDangerous(handler: (event: BackgroundScanDangerous) => void): Promise<() => void>;
 };
 
 export type Transport = {
@@ -61,6 +79,9 @@ export const tauriTransport: Transport = {
   events: {
     onTargetsChanged: (handler) => events.targetsChanged.listen(() => handler()),
     onScannerPrepareProgress: (handler) => events.scannerPrepareProgress.listen((event) => handler(event.payload)),
+    onExternalScanProgress: (handler) => events.externalScanProgress.listen((event) => handler(event.payload)),
+    onBackgroundScan: (handler) => events.backgroundScanEvent.listen((event) => handler(event.payload)),
+    onBackgroundScanDangerous: (handler) => events.backgroundScanDangerous.listen((event) => handler(event.payload)),
   },
 };
 

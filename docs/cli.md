@@ -1172,7 +1172,7 @@ Commands:
   ls       List the scanners: the built-in scanner (always on) and SkillSpector (optional, local)
   status   Show SkillSpector on this machine: how it runs (uvx or on PATH), its version, on or off, the timeout, and what leaves the machine
   setup    Set SkillSpector up: when no uv is on PATH, download the pinned uv into Surjection's data folder (checked against SHA-256 values built into Surjection), then prepare SkillSpector with it. Does not turn it on; `surject scanner remove` undoes it
-  prepare  Download the pinned SkillSpector into uv's cache once (runs `uvx --python 3.13 --from skillspector==2.13.7 skillspector --version`). Needs uv on PATH; scans never download anything
+  prepare  Download the pinned SkillSpector into uv's cache once (runs `uvx --python 3.13 --exclude-newer 2026-11-25T00:00:00Z --from skillspector==2.13.7 skillspector --version`). Needs uv on PATH; scans never download anything
   enable   Run SkillSpector on skill installs and updates on this machine (locally; see `surject scanner status`)
   disable  Stop running SkillSpector on skill installs and updates
   run      Scan a library skill (its store content) with SkillSpector now; reports only. Exits 0 when it was scanned, 1 otherwise
@@ -1231,7 +1231,7 @@ Options:
 ## `surject scanner prepare`
 
 ```text
-Download the pinned SkillSpector into uv's cache once (runs `uvx --python 3.13 --from skillspector==2.13.7 skillspector --version`). Needs uv on PATH; scans never download anything
+Download the pinned SkillSpector into uv's cache once (runs `uvx --python 3.13 --exclude-newer 2026-11-25T00:00:00Z --from skillspector==2.13.7 skillspector --version`). Needs uv on PATH; scans never download anything
 
 Usage: surject scanner prepare [OPTIONS]
 

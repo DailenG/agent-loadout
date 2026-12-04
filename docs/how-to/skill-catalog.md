@@ -43,20 +43,30 @@ enabled for the clients you choose.
      commands, credential theft, hidden text, prompt injection and more).
    - **External scan**: SkillSpector, when it is on. It runs on this
      computer while the review is open ("Scanning with SkillSpector on this
-     computer: ..."); **Install** waits until it finishes or you choose
-     **Cancel scan**.
+     computer: ...", then how many of SkillSpector's checks are done, such
+     as "7 of 22 checks done (last: Supply chain)"); **Install after both scans** waits until it finishes or
+     you choose **Cancel scan**. Content SkillSpector scanned before shows
+     its result at once, with the date and **Scan again**.
 
-   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/skill-catalog-review-running.dark.webp"><img src="../media/skill-catalog-review-running.light.webp" alt="Review pdf: the built-in scan is clean with 0 findings and SkillSpector 2.13.7 is still scanning, with a Cancel scan button and Install not yet available." width="908" height="516"></picture>
+   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/skill-catalog-review-running.dark.webp"><img src="../media/skill-catalog-review-running.light.webp" alt="Review pdf: the built-in scan is clean with 0 findings and SkillSpector 2.13.7 is still scanning, with a Cancel scan button and Install after both scans not yet available." width="908" height="538"></picture>
+
+   Don't want to wait? Open the menu beside the Install button and choose
+   **Install now; SkillSpector checks in the background**. The skill is
+   installed right away (a SkillSpector scan still running in the review
+   is canceled first), and its card on the Skills page shows
+   SkillSpector's progress and then its verdict; a dangerous verdict raises
+   a warning with **Disable everywhere**. Surjection remembers this choice
+   on this computer.
 
    When both are done, read the findings:
 
-   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/skill-catalog-review-done.dark.webp"><img src="../media/skill-catalog-review-done.light.webp" alt="The same review once SkillSpector finished: both scans clean with 0 findings, and the Install button highlighted." width="908" height="452"></picture>
+   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/skill-catalog-review-done.dark.webp"><img src="../media/skill-catalog-review-done.light.webp" alt="The same review once SkillSpector finished: both scans clean with 0 findings, and the Install after both scans button highlighted." width="908" height="452"></picture>
 
    Warnings never block. A **dangerous** finding from either scan blocks
    the install until you read it and choose **Install anyway**. A clean
    scan is not a guarantee: skills instruct your agents, so still read
    what you install.
-5. Choose **Install**. The first time you install from a repository you
+5. Choose **Install after both scans** (or **Install now**). The first time you install from a repository you
    haven't trusted, Surjection asks how far to trust it: **Trust this time
    only**, or **Always trust** the repository (or everything from its
    owner). Choose, then **Trust once and continue** or **Always trust and

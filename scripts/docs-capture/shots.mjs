@@ -262,7 +262,7 @@ export const SHOTS = [
   {
     id: "skill-catalog-review-running",
     query: `${INSTANT}&scanner=clean`,
-    steps: reviewPdf,
+    steps: [...reviewPdf, { waitText: "checks done" }],
     crop: DIALOG,
     pad: 24,
   },
@@ -272,7 +272,29 @@ export const SHOTS = [
     steps: [...reviewPdf, { waitGone: "text=Cancel scan", timeout: 15_000 }],
     crop: DIALOG,
     pad: 24,
-    highlight: "[role=dialog] >>> text=Install",
+    highlight: "[role=dialog] >>> text=Install after both scans",
+  },
+  // The split Install button's menu (1.3.0, user-guide.md "Install without waiting").
+  {
+    id: "skill-review-install-menu",
+    query: `${INSTANT}&scanner=slow`,
+    steps: [...reviewPdf, { click: "text=When to install" }, { waitFor: "[role=menu]" }],
+    crop: DIALOG,
+    pad: 24,
+  },
+  // A result SkillSpector made before, shown at once (user-guide.md "Results are remembered").
+  {
+    id: "skill-review-cached",
+    query: `${INSTANT}&scanner=cached`,
+    steps: [
+      ...openCatalogs,
+      { click: "text=Details >> 0" },
+      { waitFor: "text=Review skill" },
+      { click: "text=Review skill" },
+      { waitText: "Scanned with SkillSpector" },
+    ],
+    crop: DIALOG,
+    pad: 24,
   },
   // Secrets (how-to/secrets.md, user-guide.md).
   {
@@ -395,7 +417,7 @@ export const CLIPS = [
       { click: "text=Details >> 0", pause: 800 },
       { click: "text=Review skill", pause: 400 },
       { waitGone: "text=Cancel scan", timeout: 15_000, pause: 1_200 },
-      { hover: "[role=dialog] >>> text=Install", pause: 400 },
+      { hover: "[role=dialog] >>> text=Install after both scans", pause: 400 },
     ],
   },
   {

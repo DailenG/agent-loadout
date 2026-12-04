@@ -3,7 +3,9 @@
 // on in Settings > Security and it is ready (uvx prepared, or a skillspector
 // on PATH), on this computer, as soon as an install or update review opens
 // (local folders too: nothing is uploaded) and on a library skill on request.
-// One run per review, cancelable. On but not ready: "Not scanned (<reason>)"
+// One run per review, cancelable; a result cached on this computer for the
+// same content and version is shown at once with its date and Scan again
+// (1.3.0), and a run shows its checks done. On but not ready: "Not scanned (<reason>)"
 // without running anything. A scan that didn't run never blocks; output the
 // app can't read is "not understood" and a partial scan "not fully scanned",
 // never clean. A dangerous verdict needs the same "... anyway" as the
@@ -14,8 +16,10 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { errorMessage, t, type MessageKey } from "@/i18n/en";
 import type {
   ExternalNotScanned,
+  ExternalScanMode,
   ExternalScanner,
   ExternalScannerStatus,
+  ExternalScanProgress,
   ExternalScanResult,
   ScannerAvailability,
 } from "@/ipc/bindings";
@@ -62,7 +66,7 @@ const NOT_SCANNED_KEYS: Record<ExternalNotScanned, MessageKey> = {
 };
 
 /** "Not scanned (timed out)." for a reason, or the generic failure. */
-function notScannedText(reason: ExternalNotScanned | null): string {
+export function notScannedText(reason: ExternalNotScanned | null): string {
   return t("external.notScanned", { reason: t(NOT_SCANNED_KEYS[reason ?? "failed"]) });
 }
 
@@ -74,12 +78,24 @@ const UNAVAILABLE_REASONS: Record<Exclude<ScannerAvailability, "ready">, Externa
 
 export type ExternalRun = {
   running: boolean;
+  /** The run in flight (its progress events carry it); null while none runs. */
+  runId: string | null;
+  /** Asking the result cache before the first run (no scan runs yet). */
+  looking: boolean;
   result: ExternalScanResult | null;
   /** A command failure (not a not-scanned result), as a sentence. */
   error: string | null;
+  /** Runs SkillSpector again, past the result cache ("Scan again"). */
   run: () => void;
   cancel: () => void;
+  /** Cancels the run in flight and resolves once it settled (Install now: the review's lock is free again). */
+  cancelAndWait: () => Promise<void>;
 };
+
+/** Starts one run; `rescan` false lets the backend answer from the result cache (1.3.0). */
+export type ScanStart = (runId: string, rescan: boolean) => Promise<CommandResult<ExternalScanResult>>;
+/** A cached result for exactly this content, or null; never runs SkillSpector. */
+export type ScanLookup = () => Promise<CommandResult<ExternalScanResult | null>>;
 
 /**
  * Where the scanner stands for a review: still asking, unknown (the status
@@ -109,13 +125,16 @@ function nextRunId(): string {
 }
 
 /**
- * One external scan: started once `autoStart` is true, never otherwise.
- * Leaving the review while it runs cancels that run only. `run` starts it
- * again (after a cancel, a timeout or a failure).
+ * One external scan: started once `autoStart` is true, never otherwise. With
+ * a `lookup`, the result cache answers first: a hit is shown at once and
+ * nothing runs. The first run may still be answered from the cache; `run`
+ * ("Scan again", after a cancel, a timeout, a failure or a cached result)
+ * always runs. Leaving the review while it runs cancels that run only.
  */
-export function useExternalScan(start: (runId: string) => Promise<CommandResult<ExternalScanResult>>, autoStart: boolean): ExternalRun {
+export function useExternalScan(start: ScanStart, autoStart: boolean, lookup: ScanLookup | null = null): ExternalRun {
   const { commands } = useTransport();
-  const [running, setRunning] = useState(false);
+  const [runId, setRunId] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
   const [result, setResult] = useState<ExternalScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
@@ -123,20 +142,25 @@ export function useExternalScan(start: (runId: string) => Promise<CommandResult<
   const mounted = useRef(true);
   const startRef = useRef(start);
   startRef.current = start;
+  const lookupRef = useRef(lookup);
+  lookupRef.current = lookup;
 
-  const run = useCallback(() => {
+  // The run in flight, settled once its answer is on screen (or dropped).
+  const settling = useRef<Promise<void> | null>(null);
+
+  const begin = useCallback((rescan: boolean) => {
     if (current.current !== null) {
       return;
     }
-    const runId = nextRunId();
+    const id = nextRunId();
     started.current = true;
-    current.current = runId;
-    setRunning(true);
+    current.current = id;
+    setRunId(id);
     // A new run's outcome replaces the last one: a failure must not leave an older result on screen.
     setResult(null);
     setError(null);
-    void startRef
-      .current(runId)
+    settling.current = startRef
+      .current(id, rescan)
       .then((answer) => {
         if (mounted.current) {
           setResult(unwrap(answer));
@@ -150,10 +174,12 @@ export function useExternalScan(start: (runId: string) => Promise<CommandResult<
       .finally(() => {
         current.current = null;
         if (mounted.current) {
-          setRunning(false);
+          setRunId(null);
         }
       });
   }, []);
+
+  const run = useCallback(() => begin(true), [begin]);
 
   const cancel = useCallback(() => {
     if (current.current !== null) {
@@ -161,11 +187,42 @@ export function useExternalScan(start: (runId: string) => Promise<CommandResult<
     }
   }, [commands]);
 
-  useEffect(() => {
-    if (autoStart && !started.current) {
-      run();
+  const cancelAndWait = useCallback(async () => {
+    const pending = settling.current;
+    if (current.current === null || !pending) {
+      return;
     }
-  }, [autoStart, run]);
+    await commands.cancelExternalScan(current.current);
+    await pending;
+  }, [commands]);
+
+  useEffect(() => {
+    if (!autoStart || started.current) {
+      return;
+    }
+    started.current = true;
+    const ask = lookupRef.current;
+    if (!ask) {
+      begin(false);
+      return;
+    }
+    setLooking(true);
+    void ask()
+      .then((answer) => unwrap(answer))
+      // A failed lookup is only a missed shortcut: the run says what is wrong.
+      .catch(() => null)
+      .then((cached) => {
+        if (!mounted.current) {
+          return;
+        }
+        setLooking(false);
+        if (cached) {
+          setResult(cached);
+        } else {
+          begin(false);
+        }
+      });
+  }, [autoStart, begin]);
 
   useEffect(() => {
     mounted.current = true;
@@ -180,7 +237,7 @@ export function useExternalScan(start: (runId: string) => Promise<CommandResult<
     };
   }, [commands]);
 
-  return { running, result, error, run, cancel };
+  return { running: runId !== null, runId, looking, result, error, run, cancel, cancelAndWait };
 }
 
 export type ReviewScan = {
@@ -192,23 +249,26 @@ export type ReviewScan = {
   version: string | null;
   /** While `unavailable`: why nothing runs. */
   unavailableReason: ExternalNotScanned | null;
-  /** Install / Update waits: the status is still loading or the scan runs. */
+  /** Install / Update waits: the status is still loading, the cache is asked or the scan runs. */
   busy: boolean;
   /** On and ready but no result to carry (the run failed): the backend refuses Install / Update until Scan again. */
   needsScan: boolean;
   /** The result on screen (none while a run is in flight). */
   shown: ExternalScanResult | null;
+  /** The install review's remembered choice on this computer ("wait" until known). */
+  installChoice: ExternalScanMode;
 };
 
 /**
  * The external scan of a review or a library skill: the scanner's phase,
- * then one run as soon as it is on and ready. While the status loads,
- * Install waits; while it is off or not ready, nothing is called.
+ * then the result cache (`lookup`) and one run as soon as it is on and
+ * ready. While the status loads, Install waits; while it is off or not
+ * ready, nothing is called.
  */
-export function useReviewScan(start: (runId: string) => Promise<CommandResult<ExternalScanResult>>): ReviewScan {
+export function useReviewScan(start: ScanStart, lookup: ScanLookup | null = null): ReviewScan {
   const status = useScannerStatus();
   const phase = scannerPhase(status);
-  const scan = useExternalScan(start, phase === "on");
+  const scan = useExternalScan(start, phase === "on", lookup);
   const availability = status.data?.availability;
   return {
     phase,
@@ -216,9 +276,10 @@ export function useReviewScan(start: (runId: string) => Promise<CommandResult<Ex
     timeoutSecs: status.data?.timeoutSecs ?? null,
     version: status.data?.version ?? null,
     unavailableReason: phase === "unavailable" && availability && availability !== "ready" ? UNAVAILABLE_REASONS[availability] : null,
-    busy: phase === "checking" || scan.running,
-    needsScan: phase === "on" && !scan.running && scan.result === null,
+    busy: phase === "checking" || scan.running || scan.looking,
+    needsScan: phase === "on" && !scan.running && !scan.looking && scan.result === null,
     shown: scan.running ? null : scan.result,
+    installChoice: status.data?.installChoice ?? "wait",
   };
 }
 
@@ -271,7 +332,7 @@ export function ExternalScanFindings({ result }: { result: ExternalScanResult })
 }
 
 /** The header's badges: the state, or the verdict; a partial scan never shows "Clean". */
-function stateBadges(result: ExternalScanResult): { tone: string; label: string }[] {
+export function stateBadges(result: ExternalScanResult): { tone: string; label: string }[] {
   if (result.status === "not_scanned") {
     return [{ tone: "tone-neutral", label: t("external.badge.notScanned") }];
   }
@@ -328,6 +389,107 @@ export function useElapsedSeconds(running: boolean): number {
   return elapsed;
 }
 
+/** SkillSpector 2.13.7's analyzers (the backend's allowlist) and their names in the progress line. */
+const ANALYZER_NAMES: Record<string, MessageKey> = {
+  behavioral_ast: "external.analyzer.behavioral_ast",
+  behavioral_taint_tracking: "external.analyzer.behavioral_taint_tracking",
+  mcp_least_privilege: "external.analyzer.mcp_least_privilege",
+  mcp_rug_pull: "external.analyzer.mcp_rug_pull",
+  mcp_tool_poisoning: "external.analyzer.mcp_tool_poisoning",
+  semantic_security_discovery: "external.analyzer.semantic_security_discovery",
+  static_yara: "external.analyzer.static_yara",
+  static_patterns_agent_snooping: "external.analyzer.static_patterns_agent_snooping",
+  static_patterns_anti_refusal: "external.analyzer.static_patterns_anti_refusal",
+  static_patterns_data_exfiltration: "external.analyzer.static_patterns_data_exfiltration",
+  static_patterns_deserialization: "external.analyzer.static_patterns_deserialization",
+  static_patterns_excessive_agency: "external.analyzer.static_patterns_excessive_agency",
+  static_patterns_harmful_content: "external.analyzer.static_patterns_harmful_content",
+  static_patterns_memory_poisoning: "external.analyzer.static_patterns_memory_poisoning",
+  static_patterns_output_handling: "external.analyzer.static_patterns_output_handling",
+  static_patterns_privilege_escalation: "external.analyzer.static_patterns_privilege_escalation",
+  static_patterns_prompt_injection: "external.analyzer.static_patterns_prompt_injection",
+  static_patterns_rogue_agent: "external.analyzer.static_patterns_rogue_agent",
+  static_patterns_ssrf: "external.analyzer.static_patterns_ssrf",
+  static_patterns_supply_chain: "external.analyzer.static_patterns_supply_chain",
+  static_patterns_system_prompt_leakage: "external.analyzer.static_patterns_system_prompt_leakage",
+  static_patterns_tool_misuse: "external.analyzer.static_patterns_tool_misuse",
+};
+
+/**
+ * How far run `runId` got (1.3.0): SkillSpector logs each check as it
+ * finishes, the backend counts them. None until the first one finishes
+ * (about 25 s of loading); the count never goes back.
+ */
+export function useScanProgress(runId: string | null): ExternalScanProgress | null {
+  const { events } = useTransport();
+  const [progress, setProgress] = useState<ExternalScanProgress | null>(null);
+  useEffect(() => {
+    setProgress(null);
+    if (runId === null) {
+      return;
+    }
+    let disposed = false;
+    let unsubscribe: (() => void) | null = null;
+    void events
+      .onExternalScanProgress((event) => {
+        if (event.runId !== runId || event.done < 1 || event.total < 1) {
+          return;
+        }
+        setProgress((current) => (current && current.done >= event.done ? current : event));
+      })
+      .then((stop) => {
+        if (disposed) {
+          stop();
+        } else {
+          unsubscribe = stop;
+        }
+      });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, [events, runId]);
+  return progress;
+}
+
+/**
+ * "7 of 22 checks done (last: Supply chain)": SkillSpector's
+ * checks report when they finish, in no fixed order, so the line counts them
+ * and names the last one. A check this build doesn't name shows the count alone.
+ */
+export function scanStepText(progress: ExternalScanProgress): string {
+  const done = Math.min(progress.done, progress.total);
+  const key = Object.hasOwn(ANALYZER_NAMES, progress.analyzer) ? ANALYZER_NAMES[progress.analyzer] : undefined;
+  return key
+    ? t("external.step", { done, total: progress.total, name: t(key) })
+    : t("external.stepCount", { done, total: progress.total });
+}
+
+/**
+ * The progress line under the elapsed time: "Starting SkillSpector…" until
+ * the first check finishes (it loads for about 25 s), then the count. Not
+ * live: the status line announces only the start and the end.
+ */
+export function ScanStepLine({ runId }: { runId: string }) {
+  const progress = useScanProgress(runId);
+  return <p className="external-scan__step">{progress ? scanStepText(progress) : t("external.starting")}</p>;
+}
+
+const SCAN_DATE = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
+
+/** When a cached result was made, in local time ("Dec 3, 2026, 2:05 PM"). */
+export function formatScanDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : SCAN_DATE.format(date);
+}
+
+/** "Scanned with SkillSpector 2.13.7 on <date>." for a result with a date. */
+export function scannedOnText(result: ExternalScanResult): string | null {
+  return result.scannedAt
+    ? t("external.cachedOn", { scanner: SCANNER_NAMES[result.scanner], version: result.version, date: formatScanDate(result.scannedAt) })
+    : null;
+}
+
 export type ExternalScanSectionProps = {
   review: ReviewScan;
   /**
@@ -361,11 +523,13 @@ export function ExternalScanSection({ review, actionNote = null, note = t("exter
         ? [{ tone: "tone-neutral", label: t("external.badge.notScanned") }]
         : [];
   const count = !running && result?.status === "scanned" ? result.findings.length : null;
+  // A cached result offers Scan again too (1.3.0): the cache answers until the user asks for a new run.
   const action = running
     ? { label: t("external.cancel"), onClick: scan.cancel }
-    : phase === "on" && done && (error !== null || result?.status !== "scanned")
+    : phase === "on" && done && (error !== null || result?.status !== "scanned" || result.cached)
       ? { label: t("external.runAgain"), onClick: scan.run }
       : null;
+  const scannedOn = !running && result?.cached ? scannedOnText(result) : null;
   const version = result?.version ?? review.version ?? "";
 
   const live =
@@ -430,10 +594,12 @@ export function ExternalScanSection({ review, actionNote = null, note = t("exter
               ? t("external.running", { elapsed: formatClock(elapsed), limit: formatClock(timeoutSecs) })
               : t("external.runningNoLimit", { elapsed: formatClock(elapsed) })}
           </p>
+          {scan.runId ? <ScanStepLine runId={scan.runId} /> : null}
           <p className="external-scan__detail">{t("external.runningNote")}</p>
         </>
       ) : null}
       {!running && error ? <p className="dialog-error">{error}</p> : null}
+      {scannedOn ? <p className="external-scan__detail">{scannedOn}</p> : null}
       {!running && result ? <ExternalScanFindings result={result} /> : null}
       {action ? (
         <div className="external-scan__running">

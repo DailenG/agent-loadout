@@ -318,6 +318,8 @@ fn a_scan_passes_exactly_the_documented_arguments() {
         "--offline",
         "--python",
         "3.13",
+        "--exclude-newer",
+        EXCLUDE_NEWER,
         "--from",
         "skillspector==2.13.7",
         "skillspector",
@@ -354,7 +356,7 @@ fn a_scan_passes_exactly_the_documented_arguments() {
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(argv, expected[6..]);
+    assert_eq!(argv, expected[8..]);
     for runtime in [&uvx, &uv, &path] {
         let argv = runtime.argv(skill);
         for flag in FORBIDDEN {
@@ -367,8 +369,98 @@ fn a_scan_passes_exactly_the_documented_arguments() {
     }
     assert_eq!(
         uvx.command_line(),
-        "/usr/local/bin/uvx --python 3.13 --from skillspector==2.13.7 skillspector"
+        "/usr/local/bin/uvx --python 3.13 --exclude-newer 2026-11-25T00:00:00Z --from \
+         skillspector==2.13.7 skillspector"
     );
+}
+
+/// The pin date is the day after 2.13.7's PyPI upload (2026-11-24T20:58Z),
+/// in a form uv reads without a time zone of its own.
+#[test]
+fn the_resolution_is_pinned_to_the_release_day() {
+    assert_eq!(EXCLUDE_NEWER, "2026-11-25T00:00:00Z");
+    assert!(results::fingerprint().contains(EXCLUDE_NEWER));
+    assert!(
+        results::fingerprint().contains(env!("CARGO_PKG_VERSION")),
+        "another build maps again"
+    );
+}
+
+fn scanned(hash: &str) -> ExternalReport {
+    let mut report = output("caution.json", 0);
+    report.content_hash = Some(hash.to_owned());
+    report
+}
+
+#[test]
+fn results_are_cached_by_content_runtime_and_version() {
+    let (_dir, home) = temp_home();
+    let fs = crate::fs::RealFs;
+    let uvx = results::Ran::pinned();
+    let report = scanned("sha256:aa");
+    assert_eq!(results::get(&fs, &home, "sha256:aa", &uvx), None);
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_796_000_000);
+    let put = results::put_at(&fs, &home, &uvx, &report, time).unwrap();
+    assert_eq!(put.scanned_at, "2026-11-30T00:53:20Z");
+    let hit = results::get(&fs, &home, "sha256:aa", &uvx).unwrap();
+    assert_eq!(hit, put);
+    assert_eq!(hit.report, report);
+    // Other content, another version, another runtime: a miss.
+    assert_eq!(results::get(&fs, &home, "sha256:bb", &uvx), None);
+    let newer = results::Ran {
+        version: "2.14.0".to_owned(),
+        ..uvx.clone()
+    };
+    assert_eq!(results::get(&fs, &home, "sha256:aa", &newer), None);
+    let on_path = results::Ran {
+        kind: RuntimeKind::Path,
+        ..uvx.clone()
+    };
+    assert_eq!(
+        results::get(&fs, &home, "sha256:aa", &on_path),
+        None,
+        "a skillspector on PATH resolves without the pin"
+    );
+    // Machine-local cache, never the store.
+    let dir = home.cache_dir().join(results::RESULTS_DIR);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    assert!(!dir.starts_with(home.store_dir()));
+    // Forgotten on request.
+    results::remove(&fs, &home, "sha256:aa", &uvx);
+    assert_eq!(results::get(&fs, &home, "sha256:aa", &uvx), None);
+}
+
+#[test]
+fn only_finished_scans_are_cached() {
+    let (_dir, home) = temp_home();
+    let fs = crate::fs::RealFs;
+    let ran = results::Ran::pinned();
+    let mut not_scanned = ExternalReport::not_scanned(SCANNER, VERSION, NotScanned::Canceled, None);
+    not_scanned.content_hash = Some("sha256:aa".to_owned());
+    assert_eq!(results::put(&fs, &home, &ran, &not_scanned), None);
+    let mut not_understood = ExternalReport::not_understood(SCANNER, VERSION, "garbled");
+    not_understood.content_hash = Some("sha256:aa".to_owned());
+    assert_eq!(results::put(&fs, &home, &ran, &not_understood), None);
+    let mut unknown = scanned("sha256:aa");
+    unknown.content_hash = None;
+    assert_eq!(results::put(&fs, &home, &ran, &unknown), None);
+    assert_eq!(results::get(&fs, &home, "sha256:aa", &ran), None);
+    assert!(!home.cache_dir().join(results::RESULTS_DIR).exists());
+}
+
+#[test]
+fn the_install_choice_is_machine_local_and_waits_by_default() {
+    let (_dir, home) = temp_home();
+    let fs = crate::fs::RealFs;
+    assert_eq!(settings(&fs, &home).unwrap().install, InstallChoice::Wait);
+    set_install_choice(&fs, &home, InstallChoice::Background).unwrap();
+    set_enabled(&fs, &home, true).unwrap();
+    let saved = settings(&fs, &home).unwrap();
+    assert_eq!(saved.install, InstallChoice::Background);
+    assert!(saved.enabled, "one key does not reset the other");
+    let text = std::fs::read_to_string(home.state_dir().join("local-settings.toml")).unwrap();
+    assert!(text.contains("install = \"background\""), "{text}");
+    assert!(!home.store_dir().exists(), "no store, no commit");
 }
 
 #[test]

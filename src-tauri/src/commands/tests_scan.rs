@@ -6,11 +6,15 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use surjection_core::{CoreError, ErrorCode};
 
 use super::scan::{ScanSeverity, ScanVerdict};
+use super::scanner::{
+    BackgroundScanDangerous, BackgroundScanEvent, ExternalScanMode, ExternalScanProgress,
+    ScanEvents,
+};
 use super::skills::{self, SkillOrigin};
 use super::tests::Fx;
 use super::{AppState, Reviews};
@@ -94,11 +98,29 @@ fn the_review_shows_findings_and_install_anyway_installs_what_was_reviewed() {
 
     // The folder changes after the review: what was reviewed is installed.
     std::fs::write(helper.join("SKILL.md"), "---\nname: other\n---\n").unwrap();
-    let err = skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None)
-        .unwrap_err();
+    let err = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap_err();
     assert_eq!(err.code, ErrorCode::ScanBlocked);
-    let installed =
-        skills::install_reviewed(&fx.core, &mut prepared, None, false, true, None, None).unwrap();
+    let installed = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        true,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
     assert_eq!(installed.id, "helper");
     assert_eq!(installed.scan.verdict, ScanVerdict::Dangerous);
     let file = skills::read_file(&fx.core, "helper", "SKILL.md").unwrap();
@@ -162,11 +184,21 @@ fn a_failed_install_keeps_the_review() {
         &state,
         &token,
         None,
-        false,
-        false,
+        (false, false),
         (None, None),
+        ExternalScanMode::Wait,
+        Arc::new(NoEvents),
     ))
     .unwrap_err();
     assert_eq!(err.code, ErrorCode::NotFound, "{}", err.message);
     assert!(state.review(&token).is_ok(), "kept for a retry");
+}
+
+/// Background scan events nobody reads.
+struct NoEvents;
+
+impl ScanEvents for NoEvents {
+    fn progress(&self, _: ExternalScanProgress) {}
+    fn background(&self, _: BackgroundScanEvent) {}
+    fn dangerous(&self, _: BackgroundScanDangerous) {}
 }

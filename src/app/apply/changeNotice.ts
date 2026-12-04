@@ -47,6 +47,8 @@ export const storeQueryKeys = {
   catalogs: ["catalogs_overview"],
   /** Settings > Agent integration: skill removes, restores and syncs change it (M46). */
   agentSkill: ["agent_skill_status"],
+  /** Prefix of `["external_scan_statuses", ids]`: a skill's SkillSpector status follows its store content (1.3.0). */
+  externalScans: ["external_scan_statuses"],
 } as const;
 
 /**

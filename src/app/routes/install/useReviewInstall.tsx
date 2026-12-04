@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTrustPrompt } from "@/app/components/TrustDialog";
 import { useNotifications } from "@/app/components/notifications";
 import { errorMessage } from "@/i18n/en";
-import type { SkillInstallReview } from "@/ipc/bindings";
+import type { ExternalScanMode, SkillInstallReview } from "@/ipc/bindings";
 import { IpcFailure, unwrap, useTransport, type CommandResult } from "@/ipc/transport";
 import { useSkillActions } from "../skills/actions";
 import { failureText } from "../skills/labels";
@@ -30,7 +30,9 @@ type OpenReview = {
  * when the source needs it; a taken id asks, then installs as `<id>-2`
  * (SPEC 12.1). Closing the review without installing discards it. The toast's
  * View shows the installed skill on the Skills page, expanded (1.2.0);
- * outside the shell it calls `onView`.
+ * outside the shell it calls `onView`. "Install now" (1.3.0) closes the review
+ * once installed; SkillSpector checks the skill in the backend and the card
+ * shows how far it got.
  */
 export function useReviewInstall(onView: () => void) {
   const { commands } = useTransport();
@@ -79,7 +81,7 @@ export function useReviewInstall(onView: () => void) {
     setOpen(null);
   }
 
-  async function install(allowDangerous: boolean) {
+  async function install(allowDangerous: boolean, external: ExternalScanMode) {
     if (!open) {
       return;
     }
@@ -92,7 +94,7 @@ export function useReviewInstall(onView: () => void) {
     }
     setIsInstalling(true);
     const run = (renameIfTaken: boolean) =>
-      actions.installReviewed(current.token, id, renameIfTaken, allowDangerous, answer, (installed) =>
+      actions.installReviewed(current.token, id, renameIfTaken, allowDangerous, answer, external, (installed) =>
         navigation ? navigation.reveal("skill", installed) : onView(),
       );
     try {
@@ -121,7 +123,7 @@ export function useReviewInstall(onView: () => void) {
           review={open.review}
           origin={open.origin}
           isInstalling={isInstalling}
-          onInstall={(allowDangerous) => void install(allowDangerous)}
+          onInstall={(allowDangerous, external) => void install(allowDangerous, external)}
           onClose={close}
         />
       ) : null}

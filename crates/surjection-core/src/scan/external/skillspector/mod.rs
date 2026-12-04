@@ -4,10 +4,11 @@
 //!
 //! It runs, in this order of preference ([`detect`]):
 //!
-//! 1. the pinned uvx form, `uvx --python 3.13 --from skillspector==2.13.7
-//!    skillspector ...` (or `uv tool run ...` when only `uv` is on
-//!    `PATH`), once [`prepare`] downloaded it into uv's cache; scans pass
-//!    uv's `--offline`, so a scan never downloads anything. The uv is the
+//! 1. the pinned uvx form, `uvx --python 3.13 --exclude-newer <date>
+//!    --from skillspector==2.13.7 skillspector ...` (or `uv tool run ...`
+//!    when only `uv` is on `PATH`), once [`prepare`] downloaded it into
+//!    uv's cache; every uvx call passes the same [`EXCLUDE_NEWER`], and
+//!    scans pass uv's `--offline`, so a scan never downloads anything. The uv is the
 //!    user's own on `PATH`, else the private uv "Set up SkillSpector"
 //!    ([`setup`]) put in Surjection's data folder ([`uv::PrivateUv`]);
 //! 2. a `skillspector` the user installed on `PATH` (any version; one
@@ -28,6 +29,8 @@
 //! maps the JSON report into M40 findings ([`parse`]).
 
 mod adapter;
+pub mod progress;
+pub mod results;
 #[cfg(test)]
 mod tests;
 pub mod uv;
@@ -48,6 +51,7 @@ use super::{Choice, ExternalReport, NotScanned, Scanner, snyk_leftover, text};
 use crate::env::{Env, Os};
 use crate::error::{CoreError, ErrorCode};
 use crate::fs::Fs;
+pub use crate::local_settings::InstallChoice;
 use crate::local_settings::{LocalSettings, SkillSpectorSettings};
 use crate::paths::SurjectionHome;
 use crate::skills::{SkillFiles, content_hash};
@@ -57,6 +61,11 @@ use uv::PrivateUv;
 pub const SCANNER: Scanner = Scanner::SkillSpector;
 /// The version this Surjection is tested with; the uvx form pins it.
 pub const VERSION: &str = "2.13.7";
+/// uv's `--exclude-newer` for every uvx call (probe, Prepare, scan): the
+/// day after [`VERSION`] was uploaded to PyPI (2026-11-24T20:58:45Z), so
+/// its whole dependency resolution is pinned to what existed then. Every
+/// call must pass the same value, or uv resolves (and downloads) again.
+pub const EXCLUDE_NEWER: &str = "2026-11-25T00:00:00Z";
 /// The uvx form's interpreter (yara-python has no wheels for 3.14+).
 pub const PYTHON: &str = "3.13";
 /// Seconds per scan unless `[skillspector] timeout_secs` says otherwise.
@@ -142,6 +151,11 @@ pub const PASSED_VARS: &[&str] = &[
 /// the run).
 pub const TEMP_VARS: &[&str] = &["TEMP", "TMP", "TMPDIR"];
 
+/// Set for a scan whose progress is asked for ([`Runner::scan_files_with`]):
+/// SkillSpector then logs one line per analyzer on stderr
+/// ([`progress::Progress`]). Nothing else of `SKILLSPECTOR_*` is passed.
+pub const PROGRESS_VARS: &[(&str, &str)] = &[("SKILLSPECTOR_LOG_LEVEL", "INFO")];
+
 /// Always set: UTF-8 output, no colors, and LangSmith tracing off (the
 /// scan runs as a LangGraph graph; a user's tracing setting must never
 /// send it anywhere).
@@ -210,6 +224,9 @@ pub struct Settings {
     /// Seconds per scan; 0 or unset is [`DEFAULT_TIMEOUT`], more than
     /// [`MAX_TIMEOUT`] is [`MAX_TIMEOUT`].
     pub timeout_secs: Option<u64>,
+    /// The app's install review: wait for the report, or install and scan
+    /// in the background (M62).
+    pub install: InstallChoice,
 }
 
 impl Settings {
@@ -229,17 +246,36 @@ pub fn settings(fs: &dyn Fs, home: &SurjectionHome) -> Result<Settings, CoreErro
     Ok(Settings {
         enabled: saved.enabled == Some(true),
         timeout_secs: saved.timeout_secs,
+        install: saved.install.unwrap_or_default(),
     })
+}
+
+/// Changes `[skillspector]` of this machine's settings with `change`.
+fn change_settings(
+    fs: &dyn Fs,
+    home: &SurjectionHome,
+    change: impl FnOnce(&mut SkillSpectorSettings),
+) -> Result<(), CoreError> {
+    let state = home.state_dir();
+    let mut settings = LocalSettings::load(fs, &state)?;
+    let mut scanner = settings.skillspector.take().unwrap_or_default();
+    change(&mut scanner);
+    settings.skillspector = (scanner != SkillSpectorSettings::default()).then_some(scanner);
+    settings.save(fs, &state)
 }
 
 /// Turns SkillSpector on or off on this machine.
 pub fn set_enabled(fs: &dyn Fs, home: &SurjectionHome, enabled: bool) -> Result<(), CoreError> {
-    let state = home.state_dir();
-    let mut settings = LocalSettings::load(fs, &state)?;
-    let mut scanner = settings.skillspector.take().unwrap_or_default();
-    scanner.enabled = Some(enabled);
-    settings.skillspector = (scanner != SkillSpectorSettings::default()).then_some(scanner);
-    settings.save(fs, &state)
+    change_settings(fs, home, |scanner| scanner.enabled = Some(enabled))
+}
+
+/// Remembers the install review's choice on this machine (M62).
+pub fn set_install_choice(
+    fs: &dyn Fs,
+    home: &SurjectionHome,
+    choice: InstallChoice,
+) -> Result<(), CoreError> {
+    change_settings(fs, home, |scanner| scanner.install = Some(choice))
 }
 
 /// Whether to run: [`Choice::On`], or [`Choice::Default`] with SkillSpector
@@ -304,8 +340,9 @@ impl Runtime {
         argv
     }
 
-    /// How it is started, for `scanner status`: `uvx --python 3.13 --from
-    /// skillspector==2.13.7 skillspector` or the program's path.
+    /// How it is started, for `scanner status`: `uvx --python 3.13
+    /// --exclude-newer <date> --from skillspector==2.13.7 skillspector` or
+    /// the program's path.
     pub fn command_line(&self) -> String {
         let program = self.program.display().to_string();
         match self.kind {
@@ -324,8 +361,9 @@ pub fn untested_note(version: &str) -> String {
 }
 
 /// The arguments before SkillSpector's own: `[tool run] [--offline]
-/// --python 3.13 --from skillspector==2.13.7 skillspector`. `tool run`
-/// when `program` is `uv` rather than `uvx`.
+/// --python 3.13 --exclude-newer <EXCLUDE_NEWER> --from
+/// skillspector==2.13.7 skillspector`. `tool run` when `program` is `uv`
+/// rather than `uvx`.
 fn uvx_prefix(program: &Path, offline: bool) -> Vec<String> {
     let mut prefix = Vec::new();
     if is_uv(program) {
@@ -337,6 +375,8 @@ fn uvx_prefix(program: &Path, offline: bool) -> Vec<String> {
     prefix.extend([
         "--python".to_owned(),
         PYTHON.to_owned(),
+        "--exclude-newer".to_owned(),
+        EXCLUDE_NEWER.to_owned(),
         "--from".to_owned(),
         format!("skillspector=={VERSION}"),
         "skillspector".to_owned(),
@@ -544,6 +584,8 @@ pub struct Status {
     pub private_uv_present: bool,
     /// [`setup`] can install a private uv on this platform.
     pub setup_supported: bool,
+    /// The app's install review choice (M62).
+    pub install: InstallChoice,
 }
 
 pub fn status(env: &Env, fs: &dyn Fs, home: &SurjectionHome) -> Result<Status, CoreError> {
@@ -562,20 +604,35 @@ pub fn status(env: &Env, fs: &dyn Fs, home: &SurjectionHome) -> Result<Status, C
             .map(|private| private.version().to_owned()),
         private_uv_present: uv::root(home).exists(),
         setup_supported: private.is_some(),
+        install: settings.install,
     })
 }
 
 /// Whether an install or update must carry an external report: SkillSpector
 /// is on and ready (a not-scanned report still counts as a report).
 pub fn required(env: &Env, fs: &dyn Fs, home: &SurjectionHome) -> Result<bool, CoreError> {
+    Ok(required_runtime(env, fs, home)?.is_some())
+}
+
+/// [`required`] with the runtime that would scan (its version keys the
+/// result cache, [`results`]).
+pub fn required_runtime(
+    env: &Env,
+    fs: &dyn Fs,
+    home: &SurjectionHome,
+) -> Result<Option<Runtime>, CoreError> {
     if !settings(fs, home)?.enabled {
-        return Ok(false);
+        return Ok(None);
     }
-    Ok(matches!(detect(env, home), Availability::Ready(_)))
+    Ok(match detect(env, home) {
+        Availability::Ready(runtime) => Some(runtime),
+        _ => None,
+    })
 }
 
 /// Downloads the pinned SkillSpector into uv's cache: runs `uvx --python
-/// 3.13 --from skillspector==2.13.7 skillspector --version` once (PyPI,
+/// 3.13 --exclude-newer <date> --from skillspector==2.13.7 skillspector
+/// --version` once (PyPI,
 /// and a Python 3.13 build when uv has none), at most [`PREPARE_TIMEOUT`],
 /// with the uv [`find_uv`] finds (never downloads uv itself).
 /// `progress` gets each line uv prints (one line, control characters
@@ -814,11 +871,26 @@ impl Runner {
         files: &SkillFiles,
         cancel: Option<&AtomicBool>,
     ) -> ExternalReport {
+        self.scan_files_with(env, home, files, cancel, None)
+    }
+
+    /// [`Runner::scan_files`] that reports its steps: with `progress`,
+    /// the run also gets [`PROGRESS_VARS`] and each stderr line is read
+    /// against the analyzer allowlist ([`progress::Progress`]); only
+    /// allowlisted steps reach `progress`, never a line.
+    pub fn scan_files_with(
+        &self,
+        env: &Env,
+        home: &SurjectionHome,
+        files: &SkillFiles,
+        cancel: Option<&AtomicBool>,
+        progress: Option<&mut dyn FnMut(progress::Step)>,
+    ) -> ExternalReport {
         let started = std::time::Instant::now();
         let hash = content_hash(files);
         let mut report = match process::stage(home, files) {
             // The run folder goes when `run` drops.
-            Ok(run) => self.run(env, home, &run, cancel),
+            Ok(run) => self.run(env, home, &run, cancel, progress),
             Err(why) => ExternalReport::not_scanned(
                 SCANNER,
                 &self.runtime.version,
@@ -848,6 +920,7 @@ impl Runner {
         home: &SurjectionHome,
         run: &RunDir,
         cancel: Option<&AtomicBool>,
+        progress: Option<&mut dyn FnMut(progress::Step)>,
     ) -> ExternalReport {
         let version = self.runtime.version.as_str();
         let not_scanned = |reason, detail: Option<String>| {
@@ -859,7 +932,26 @@ impl Runner {
             .current_dir(&run.dir)
             .env_clear()
             .envs(run_env(env, home, &run.tmp, self.runtime.uv));
-        let executed = match process::execute(command, self.timeout, cancel, MAX_STDOUT, None) {
+        if progress.is_some() {
+            command.envs(PROGRESS_VARS.iter().copied());
+        }
+        let mut steps = progress::Progress::default();
+        let mut on_line = progress.map(|progress| {
+            move |line: &str| {
+                if let Some(step) = steps.line(line) {
+                    progress(step);
+                }
+            }
+        });
+        let executed = match process::execute(
+            command,
+            self.timeout,
+            cancel,
+            MAX_STDOUT,
+            on_line
+                .as_mut()
+                .map(|on_line| on_line as &mut dyn FnMut(&str)),
+        ) {
             Ok(executed) => executed,
             Err(why) => return not_scanned(NotScanned::Failed, Some(why)),
         };

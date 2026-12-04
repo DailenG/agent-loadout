@@ -7,7 +7,7 @@ import { useCallback, useMemo } from "react";
 import { useInvalidateStore } from "@/app/apply/changeNotice";
 import { useNotifications } from "@/app/components/notifications";
 import { t } from "@/i18n/en";
-import type { SkillChange, SkillInstalled, SkillMethod, SkillScope } from "@/ipc/bindings";
+import type { ExternalScanMode, SkillChange, SkillInstalled, SkillMethod, SkillScope } from "@/ipc/bindings";
 import type { TrustAnswer } from "@/app/components/TrustDialog";
 import { IpcFailure, unwrap, useTransport } from "@/ipc/transport";
 import { failureText, syncMessage } from "./labels";
@@ -67,7 +67,8 @@ export function useSkillActions() {
 
   const installed = useCallback(
     (result: SkillInstalled) => {
-      const message = t("install.success", { name: result.name, id: result.id });
+      // Install now (1.3.0): SkillSpector goes on in the background and the card shows it.
+      const message = t(result.backgroundScan ? "install.success.background" : "install.success", { name: result.name, id: result.id });
       if (result.links?.needsAttention) {
         notify({ tone: "info", message: syncMessage(result.links, message) });
         return null;
@@ -149,20 +150,30 @@ export function useSkillActions() {
           async () => unwrap(await commands.runAgentsSkillCli(action, name)),
           () => t("skills.agents.done", { name }),
         ),
-      /** Installs exactly the reviewed content (`review_git_skill` / `review_local_skill`). */
+      /** Installs exactly the reviewed content (`review_git_skill` / `review_local_skill`); `external`
+       * waits for SkillSpector's report or lets it check the installed skill in the background. */
       installReviewed: (
         token: string,
         id: string | null,
         renameIfTaken: boolean,
         allowDangerous: boolean,
         answer: TrustAnswer,
+        external: ExternalScanMode,
         /** View on the toast: shows the installed skill (its id). */
         onView?: (id: string) => void,
       ) =>
         run(
           async () =>
             unwrap(
-              await commands.installReviewedSkill(token, id, renameIfTaken, allowDangerous, answer.trust, answer.movedTrust),
+              await commands.installReviewedSkill(
+                token,
+                id,
+                renameIfTaken,
+                allowDangerous,
+                answer.trust,
+                answer.movedTrust,
+                external,
+              ),
             ),
           installed,
           { quietTaken: true, onView: onView ? (result: SkillInstalled) => onView(result.id) : undefined },

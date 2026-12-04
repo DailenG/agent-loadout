@@ -170,10 +170,13 @@ is never contacted. Trust never skips the scan.
 [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) 2.13.7 can
 scan skills as a local second opinion (off by default; Settings >
 Security or `surject scanner enable`, per machine). Surjection never bundles
-it: it runs `uvx --python 3.13 --from skillspector==2.13.7 skillspector`
-once you prepared it, or a `skillspector` you installed on `PATH`. When
-no uv is on `PATH`, **Set up SkillSpector** (or `surject scanner setup`)
-installs a private uv for that, described below.
+it: it runs `uvx --python 3.13 --exclude-newer 2026-11-25T00:00:00Z
+--from skillspector==2.13.7 skillspector` once you prepared it, or a
+`skillspector` you installed on `PATH`. `--exclude-newer` pins the whole
+dependency set to versions published before that date, and the check,
+Prepare and every scan pass the same arguments, so uv never resolves
+anything else. When no uv is on `PATH`, **Set up SkillSpector** (or
+`surject scanner setup`) installs a private uv for that, described below.
 
 What leaves the machine, exactly: SkillSpector runs on this computer and
 never uploads the skill. Nothing leaves this machine except the names and
@@ -204,8 +207,12 @@ How each run is contained:
   plus what Python and uv need (system, profile, locale, proxy and CA
   variables, uv's cache folders) and its own temp folder. AI provider
   keys (`OPENAI_*`, `ANTHROPIC_*`, `AWS_*`, `NVIDIA_*`, `GOOGLE_*`,
-  `LANGSMITH_*`, ...) and `SKILLSPECTOR_*` never reach it;
+  `LANGSMITH_*`, ...) and your `SKILLSPECTOR_*` never reach it;
   `LANGSMITH_TRACING=false` and `LANGCHAIN_TRACING_V2=false` are set.
+  Surjection sets `SKILLSPECTOR_LOG_LEVEL=INFO` to follow its progress:
+  only the names of SkillSpector's own checks that Surjection knows reach
+  the app ("7 of 22 checks done"); its log lines are never shown, stored or
+  sent.
 - **Bounded.** 600 s per scan by default (120 s before 1.0.1); on timeout
   or cancel the whole process tree is killed (Windows Job Object, Unix
   process group).
@@ -213,7 +220,23 @@ How each run is contained:
   same explicit install anyway; a run that fails, times out or prints
   something Surjection cannot read is "not scanned" or "not understood",
   never clean, and a partial scan is "not fully scanned". While it is on
-  and ready, every install and update must carry its report.
+  and ready, every update and every install with **Install after both
+  scans** must carry its report.
+- **Install now is your choice.** With **Install now; SkillSpector checks
+  in the background**, the skill is installed after the built-in scan
+  (whose dangerous verdict still needs Install anyway), and SkillSpector
+  scans the installed copy afterwards: a review scan still running is
+  canceled first, and a canceled, failed or timed-out review scan never
+  skips that background scan. Until it answers, the skill can be in use
+  without its second opinion. A dangerous result
+  raises a warning that stays until closed, with **Disable everywhere**.
+  The choice is stored only on this computer and starts as **Install after
+  both scans**.
+- **Cached results.** Finished scans are kept in `cache/skillspector/`,
+  keyed by a hash of the content, the SkillSpector version and the exact
+  arguments (including the `--exclude-newer` date), so a result is reused
+  only for the same content scanned the same way. Changed content, another
+  version or other arguments scan again; **Scan again** always does.
 
 ### The private uv (Set up)
 

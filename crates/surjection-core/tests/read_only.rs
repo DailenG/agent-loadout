@@ -152,11 +152,13 @@ fn probe_never_modifies_or_creates() {
 #[derive(Default)]
 struct Hooks {
     probe: bool,
-    probe_delay: Duration,
     calls: Arc<AtomicUsize>,
     deny_folder: Option<PathBuf>,
     readonly_on_temp: Option<PathBuf>,
     gate: Option<Gate>,
+    /// Every `replace` destination, in order: a file waited for as a
+    /// lock is replaced more than once.
+    replaced: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 struct Hooked {
@@ -211,6 +213,7 @@ impl Fs for Hooked {
         Ok(())
     }
     fn replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        self.hooks.replaced.lock().unwrap().push(to.to_path_buf());
         self.check(to)?;
         self.inner.replace(from, to)
     }
@@ -245,12 +248,11 @@ impl Fs for Hooked {
         if !self.hooks.probe {
             return None;
         }
-        let (delay, calls) = (self.hooks.probe_delay, self.hooks.calls.clone());
+        let calls = self.hooks.calls.clone();
         let gate = self.hooks.gate.clone();
         let real = self.inner.write_probe()?;
         Some(Arc::new(move |path: &Path| {
             calls.fetch_add(1, Ordering::SeqCst);
-            std::thread::sleep(delay);
             if let Some(gate) = &gate {
                 let (open, opened) = &**gate;
                 let mut open = open.lock().unwrap();
@@ -265,6 +267,40 @@ impl Fs for Hooked {
 
 /// A probe that waits until the test opens it.
 type Gate = Arc<(Mutex<bool>, Condvar)>;
+
+fn open(gate: &Gate) {
+    *gate.0.lock().unwrap() = true;
+    gate.1.notify_all();
+}
+
+/// Generous upper bound for a background probe thread to get scheduled
+/// and finish: only reached when the test fails, never part of a passing
+/// run's timing.
+const SETTLE: Duration = Duration::from_secs(60);
+
+/// Waits until `calls` probes started (each probe thread counts itself
+/// when it runs), then checks no other one did.
+fn settle_calls(calls: &AtomicUsize, expected: usize) {
+    let started = Instant::now();
+    while calls.load(Ordering::SeqCst) < expected {
+        assert!(started.elapsed() < SETTLE, "probe {expected} never ran");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), expected);
+}
+
+/// Asks again until the late probe answer for `files` is in the cache.
+fn settle_answer(fs: &Hooked, files: &[(PathBuf, Option<u64>)], cache: &ProbeCache) -> WriteAccess {
+    let started = Instant::now();
+    loop {
+        let found = probe_files(fs, files, Some(cache))[&files[0].0];
+        if found != WriteAccess::Unknown {
+            return found;
+        }
+        assert!(started.elapsed() < SETTLE, "the late answer is kept");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
 
 #[test]
 fn invalidating_keeps_a_stalled_probe_and_its_late_answer() {
@@ -291,23 +327,14 @@ fn invalidating_keeps_a_stalled_probe_and_its_late_answer() {
         // The app's invalidate (watcher event) between refreshes.
         cache.clear();
     }
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(calls.load(Ordering::SeqCst), 1, "one probe thread per path");
+    // One probe thread per path.
+    settle_calls(&calls, 1);
 
-    *gate.0.lock().unwrap() = true;
-    gate.1.notify_all();
-    let started = Instant::now();
-    loop {
-        let found = probe_files(&stalled, &files, Some(&cache))[&file];
-        if found == WriteAccess::Writable {
-            break;
-        }
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "the late answer is kept"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    open(&gate);
+    assert_eq!(
+        settle_answer(&stalled, &files, &cache),
+        WriteAccess::Writable
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
@@ -432,11 +459,13 @@ fn probe_past_the_deadline_is_unknown_then_cached() {
     let fx = Fx::new();
     let file = fx.claude();
     fx.write(&file, EMPTY);
+    // The probe answers only once the gate opens: past any budget.
+    let gate: Gate = Arc::default();
     let slow = hooked(
         &fx,
         Hooks {
             probe: true,
-            probe_delay: Duration::from_millis(400),
+            gate: Some(gate.clone()),
             ..Hooks::default()
         },
     );
@@ -444,33 +473,32 @@ fn probe_past_the_deadline_is_unknown_then_cached() {
     let cache = ProbeCache::with_budget(Duration::from_millis(50));
     let files = [(file.clone(), fingerprint(Some(EMPTY.as_bytes())))];
 
-    let started = Instant::now();
     let found = probe_files(&slow, &files, Some(&cache));
-    assert!(started.elapsed() < Duration::from_millis(350));
     assert_eq!(found[&file], WriteAccess::Unknown);
     // Asked again while the probe still runs: no second probe.
     assert_eq!(
         probe_files(&slow, &files, Some(&cache))[&file],
         WriteAccess::Unknown
     );
+    settle_calls(&calls, 1);
 
     // The late answer is kept for the same fingerprint.
-    std::thread::sleep(Duration::from_millis(600));
-    assert_eq!(
-        probe_files(&slow, &files, Some(&cache))[&file],
-        WriteAccess::Writable
-    );
+    open(&gate);
+    assert_eq!(settle_answer(&slow, &files, &cache), WriteAccess::Writable);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     // Another fingerprint (the file changed) probes again.
     let changed = [(file.clone(), fingerprint(Some(b"{}")))];
     let _ = probe_files(&slow, &changed, Some(&cache));
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    settle_calls(&calls, 2);
     // So does a cleared cache (the app's invalidate), once that probe
     // answered (a running one is kept, not started again).
-    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(
+        settle_answer(&slow, &changed, &cache),
+        WriteAccess::Writable
+    );
     cache.clear();
     let _ = probe_files(&slow, &changed, Some(&cache));
-    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    settle_calls(&calls, 3);
 }
 
 #[test]
@@ -479,22 +507,23 @@ fn a_plan_whose_probe_stalls_counts_the_file_writable() {
     let file = fx.claude();
     fx.write(&file, EMPTY);
     fx.put_server(stdio("notes", &["claude-code"], &NOTES_ARGS));
+    // The probe never answers while the plan is made.
+    let gate: Gate = Arc::default();
     let slow = hooked(
         &fx,
         Hooks {
             probe: true,
-            probe_delay: Duration::from_millis(500),
+            gate: Some(gate.clone()),
             ..Hooks::default()
         },
     );
     let cache = PlanCache::with_probe_budget(Duration::from_millis(50));
-    let started = Instant::now();
     let cached = cache
         .plan(&ax(&fx, &slow), &|fs| {
             Store::open(&fx.env, fs, &fx.home, "surjection-test/0")
         })
         .unwrap();
-    assert!(started.elapsed() < Duration::from_millis(450));
+    open(&gate);
     let target = cached.plan.targets.iter().find(|t| t.file == file).unwrap();
     assert_eq!(target.read_only, None);
     assert!(target.after.is_some());
@@ -536,6 +565,14 @@ fn a_write_refused_as_read_only_is_blocked_and_the_run_goes_on() {
 }
 
 #[cfg(windows)]
+/// How often `fs` tried to replace `file`: once unless it waited for a
+/// lock.
+fn replace_attempts(fs: &Hooked, file: &Path) -> usize {
+    let replaced = fs.hooks.replaced.lock().unwrap();
+    replaced.iter().filter(|to| *to == file).count()
+}
+
+#[cfg(windows)]
 #[test]
 fn read_only_attribute_at_replace_is_not_waited_for() {
     // Set after planning: the replace's access denied is checked by the
@@ -550,13 +587,9 @@ fn read_only_attribute_at_replace_is_not_waited_for() {
             ..Hooks::default()
         },
     );
-    let started = Instant::now();
     let report = run(&fx, &late);
-    assert!(
-        started.elapsed() < Duration::from_secs(2),
-        "waited as for a lock"
-    );
     set_readonly(&file, false);
+    assert_eq!(replace_attempts(&late, &file), 1, "waited as for a lock");
     let claude = report.targets.iter().find(|t| t.file == file).unwrap();
     assert_eq!(claude.outcome, ApplyOutcome::Blocked, "{report:#?}");
     assert_eq!(claude.read_only, Some(ReadOnlyKind::Attribute));
@@ -643,12 +676,20 @@ mod windows {
         let folder_acl = deny(&folder, DENY_DELETE_CHILD);
         assert!(std::fs::OpenOptions::new().write(true).open(&file).is_ok());
         assert_eq!(probe(&fx, &file), WriteAccess::ReadOnly(ReadOnlyKind::Acl));
-        let started = Instant::now();
-        let (report, _) = fx.apply();
-        let elapsed = started.elapsed();
+        let hooked = hooked(
+            &fx,
+            Hooks {
+                probe: true,
+                ..Hooks::default()
+            },
+        );
+        let report = run(&fx, &hooked);
         restore(&file, &file_acl);
         restore(&folder, &folder_acl);
-        assert!(elapsed < Duration::from_secs(2), "waited as for a lock");
+        assert!(
+            replace_attempts(&hooked, &file) <= 1,
+            "waited as for a lock"
+        );
         let claude = report.targets.iter().find(|t| t.file == file).unwrap();
         assert_eq!(claude.outcome, ApplyOutcome::Blocked, "{report:#?}");
         assert_eq!(claude.read_only, Some(ReadOnlyKind::Acl));

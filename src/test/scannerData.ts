@@ -1,19 +1,27 @@
-// Mock of the optional external scanner (M50 contract, M51 GUI, M52 setup):
-// SkillSpector's detection status, Prepare with uv's progress lines and cancel,
-// Set up (the private uv's download, then Prepare) and Remove, the switch and
-// the external scans. Hand-made demo data shaped like the M50 mapping of
-// SkillSpector's JSON (rule ids such as E2 and SC4 are SkillSpector's; the
-// files, lines and messages are invented). Nothing here runs or downloads.
+// Mock of the optional external scanner (M50 contract, M51 GUI, M52 setup,
+// 1.3.0 M62): SkillSpector's detection status, Prepare with uv's progress
+// lines and cancel, Set up (the private uv's download, then Prepare) and
+// Remove, the switch, the external scans with their analyzer steps, the result
+// cache on this computer, the remembered install choice and the background
+// queue. Hand-made demo data shaped like the M50 mapping of SkillSpector's
+// JSON (rule ids such as E2 and SC4 are SkillSpector's; the files, lines and
+// messages are invented). Nothing here runs or downloads.
 
 import type {
+  BackgroundScanDangerous,
+  BackgroundScanEvent,
   ExternalNotScanned,
+  ExternalScanMode,
   ExternalScannerStatus,
+  ExternalScanProgress,
   ExternalScanResult,
+  IpcError,
   ScanFinding,
   ScannerAvailability,
   ScannerPrepareProgress,
   ScannerRuntime,
   ScannerUvSource,
+  SkillExternalScanStatus,
 } from "@/ipc/bindings";
 import type { CommandResult, Commands } from "@/ipc/transport";
 
@@ -24,6 +32,33 @@ const PYTHON = "3.13";
 export const UV_VERSION = "0.13.10";
 /** The pinned uv archive's size (Windows x86_64), as the download's total. */
 const UV_ARCHIVE_SIZE = 15_641_577;
+/** The analyzers SkillSpector 2.13.7 runs with `--no-llm` (the backend's allowlist), in a plausible order. */
+export const ANALYZER_KEYS = [
+  "static_yara",
+  "static_patterns_prompt_injection",
+  "static_patterns_data_exfiltration",
+  "static_patterns_agent_snooping",
+  "static_patterns_anti_refusal",
+  "static_patterns_deserialization",
+  "static_patterns_excessive_agency",
+  "static_patterns_harmful_content",
+  "static_patterns_memory_poisoning",
+  "static_patterns_output_handling",
+  "static_patterns_privilege_escalation",
+  "static_patterns_rogue_agent",
+  "static_patterns_ssrf",
+  "static_patterns_supply_chain",
+  "static_patterns_system_prompt_leakage",
+  "static_patterns_tool_misuse",
+  "behavioral_ast",
+  "behavioral_taint_tracking",
+  "mcp_least_privilege",
+  "mcp_rug_pull",
+  "mcp_tool_poisoning",
+  "semantic_security_discovery",
+];
+/** When the mock's fresh results say they were made ("scannedAt"). */
+export const MOCK_SCANNED_AT = "2026-12-03T14:05:09Z";
 
 /** Which external scan answers which command. */
 export type ScannerResults = {
@@ -33,6 +68,15 @@ export type ScannerResults = {
 };
 
 export type ScannerMockState = {
+  /** The install review's remembered choice (machine-local settings). */
+  installChoice: ExternalScanMode;
+  /** Analyzer keys each run reports as steps, spread over `scanMs` (none: no progress line). */
+  progressSteps: string[];
+  /**
+   * The result cache on this computer: `review` answers every install review (the mock has one content),
+   * `skill:<id>` a library skill. Fresh scanned results are written here.
+   */
+  cache: Record<string, ExternalScanResult>;
   availability: ScannerAvailability;
   /** Ready: the form that runs; needs Prepare: `uvx`. */
   runtime: ScannerRuntime | null;
@@ -77,8 +121,15 @@ function result(fields: Partial<ExternalScanResult>): ExternalScanResult {
     incomplete: false,
     findings: [],
     detail: null,
+    cached: false,
+    scannedAt: null,
     ...fields,
   };
+}
+
+/** `answer` as the result cache gives it back: cached, with the date of the run that made it. */
+export function cachedResult(answer: ExternalScanResult, scannedAt = MOCK_SCANNED_AT): ExternalScanResult {
+  return { ...answer, cached: true, scannedAt };
 }
 
 function finding(fields: Partial<ScanFinding> & Pick<ScanFinding, "rule" | "severity" | "message">): ScanFinding {
@@ -194,6 +245,9 @@ export const MOCK_PREPARE_LINES = [
 
 export function defaultScannerState(): ScannerMockState {
   return {
+    installChoice: "wait",
+    progressSteps: [],
+    cache: {},
     availability: "not_available",
     runtime: null,
     version: null,
@@ -244,13 +298,17 @@ export const SCANNER_NEEDS_PREPARE: Partial<ScannerMockState> = { availability: 
  * `clean` (every scan finds nothing, after about 3 s so the running scan can be seen),
  * `incomplete` (every scan not fully scanned), `garbled` (output not
  * understood), `failed` (the scanner failed), `timeout` and `slow` (scans
- * run until canceled).
+ * run until canceled; `slow` steps through the analyzers about every 25 s),
+ * `cached` (the install review was scanned before: its result shows at once
+ * with its date), `background` (Install now is the remembered choice; the
+ * background scan takes about 20 s and rates the skill dangerous).
  */
 export function demoScannerState(name: string | null): Partial<ScannerMockState> {
   const on: Partial<ScannerMockState> = {
     ...SCANNER_ON,
     results: { review: EXTERNAL_DANGEROUS, update: EXTERNAL_WARNING, skill: EXTERNAL_INCOMPLETE },
     scanMs: 1_200,
+    progressSteps: ANALYZER_KEYS,
   };
   const every = (answer: ExternalScanResult): ScannerResults => ({ review: answer, update: answer, skill: answer });
   switch (name) {
@@ -280,6 +338,15 @@ export function demoScannerState(name: string | null): Partial<ScannerMockState>
       return { ...on, results: every(EXTERNAL_CLEAN), scanMs: 3_000 };
     case "slow":
       return { ...on, scanMs: 10 * 60_000 };
+    case "cached":
+      return { ...on, cache: { review: cachedResult(EXTERNAL_CLEAN, "2026-11-28T09:30:00Z") } };
+    case "background":
+      return {
+        ...on,
+        installChoice: "background",
+        results: { review: EXTERNAL_CLEAN, update: EXTERNAL_WARNING, skill: EXTERNAL_DANGEROUS },
+        scanMs: 20_000,
+      };
     default:
       return on;
   }
@@ -289,22 +356,39 @@ const ok = <T,>(data: T): CommandResult<T> => ({ status: "ok", data });
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The scanner commands over `state`; `emit` fires the prepare progress listeners. */
-export function scannerCommands(
-  state: ScannerMockState,
-  emit: (progress: ScannerPrepareProgress) => void,
-): Pick<
+/** The listeners the scanner mock fires, as the backend's events. */
+export type ScannerEmitters = {
+  prepare: (progress: ScannerPrepareProgress) => void;
+  progress: (progress: ExternalScanProgress) => void;
+  background: (event: BackgroundScanEvent) => void;
+  dangerous: (event: BackgroundScanDangerous) => void;
+};
+
+export type ScannerCommands = Pick<
   Commands,
   | "scannerStatus"
   | "prepareScanner"
   | "setupScanner"
   | "removePrivateUv"
   | "setScannerEnabled"
+  | "setScannerInstallChoice"
   | "externalScanReview"
+  | "cachedExternalScanReview"
   | "externalScanUpdate"
   | "externalScanSkill"
+  | "externalScanStatuses"
+  | "queueExternalScan"
   | "cancelExternalScan"
-> {
+>;
+
+export type ScannerMock = {
+  commands: ScannerCommands;
+  /** Queues a background scan of installed skill `id` (Install now), as `install_reviewed_skill` does; its run id. */
+  queueBackground: (id: string, name: string) => string;
+};
+
+/** The scanner commands over `state`; `emit` fires the event listeners. */
+export function scannerCommands(state: ScannerMockState, emit: ScannerEmitters): ScannerMock {
   // Runs in flight by id; a cancel marks one (or, with null, every run and the prepare) canceled.
   const canceledRuns = new Set<string>();
   const activeRuns = new Set<string>();
@@ -312,6 +396,10 @@ export function scannerCommands(
   let preparing = false;
   // Like the backend: a null cancel while no prepare runs cancels the next one before it starts.
   let cancelPending = false;
+  // The background queue: skills waiting or scanning, one run at a time.
+  const queued = new Map<string, SkillExternalScanStatus>();
+  let queue: Promise<void> = Promise.resolve();
+  let backgroundCounter = 0;
 
   const status = (): ExternalScannerStatus => {
     const ready = state.availability === "ready";
@@ -330,6 +418,7 @@ export function scannerCommands(
       privateUv: state.privateUv,
       privateUvPresent: state.privateUv !== null || state.privateUvPresent,
       setupSupported: state.setupSupported,
+      installChoice: state.installChoice,
     };
   };
 
@@ -355,7 +444,7 @@ export function scannerCommands(
       if (prepareCanceled) {
         return canceledError();
       }
-      emit({ line, received: null, total: null });
+      emit.prepare({ line, received: null, total: null });
     }
     if (state.prepareError) {
       return { status: "error", error: state.prepareError };
@@ -388,7 +477,37 @@ export function scannerCommands(
     }
   }
 
-  async function run(answer: ExternalScanResult, runId: string): Promise<CommandResult<ExternalScanResult>> {
+  /** Waits out `scanMs` in short steps (a cancel ends it promptly), reporting `progressSteps` spread over it. */
+  async function scanFor(runId: string) {
+    const steps = state.progressSteps;
+    let reported = 0;
+    const report = (upTo: number) => {
+      for (; reported < Math.min(upTo, steps.length); reported += 1) {
+        emit.progress({ runId, done: reported + 1, total: ANALYZER_KEYS.length, analyzer: steps[reported] });
+      }
+    };
+    if (state.scanMs <= 0) {
+      report(steps.length);
+      await Promise.resolve();
+      return;
+    }
+    // Short steps so a cancel ends the run promptly, as the backend kills the process tree.
+    for (let waited = 0; waited < state.scanMs && !canceledRuns.has(runId); waited += 50) {
+      await sleep(50);
+      report(Math.floor(((waited + 50) * (steps.length + 1)) / state.scanMs));
+    }
+  }
+
+  /**
+   * One run. Without `rescan`, a result cached under `cacheKey` answers at once, as the backend reads its cache
+   * (same content, version and arguments); a fresh scanned result is written there with its date.
+   */
+  async function run(
+    answer: ExternalScanResult,
+    runId: string,
+    cacheKey: string | null = null,
+    rescan = true,
+  ): Promise<CommandResult<ExternalScanResult>> {
     if (!state.enabled) {
       return { status: "error", error: { code: "scanner_unavailable", message: "SkillSpector is off" } };
     }
@@ -398,28 +517,86 @@ export function scannerCommands(
     if (state.availability === "needs_prepare") {
       return ok(externalNotScanned("not_prepared"));
     }
+    const hit = cacheKey !== null && !rescan ? state.cache[cacheKey] : undefined;
+    if (hit) {
+      return ok(hit);
+    }
     activeRuns.add(runId);
     try {
-      if (state.scanMs > 0) {
-        // Short steps so a cancel ends the run promptly, as the backend kills the process tree.
-        for (let waited = 0; waited < state.scanMs && !canceledRuns.has(runId); waited += 50) {
-          await sleep(50);
-        }
-      } else {
-        await Promise.resolve();
-      }
+      await scanFor(runId);
       // Like the backend: turned off while the run went on, its report is dropped.
       if (!state.enabled) {
         return { status: "error", error: { code: "scanner_unavailable", message: "SkillSpector was turned off during the scan" } };
       }
-      return ok(canceledRuns.has(runId) ? externalNotScanned("canceled") : { ...answer, version: state.version ?? answer.version });
+      if (canceledRuns.has(runId)) {
+        return ok(externalNotScanned("canceled"));
+      }
+      const fresh: ExternalScanResult = {
+        ...answer,
+        version: state.version ?? answer.version,
+        cached: false,
+        scannedAt: answer.status === "scanned" ? MOCK_SCANNED_AT : null,
+      };
+      if (cacheKey !== null && fresh.status === "scanned") {
+        state.cache[cacheKey] = cachedResult(fresh);
+      }
+      return ok(fresh);
     } finally {
       activeRuns.delete(runId);
       canceledRuns.delete(runId);
     }
   }
 
-  return {
+  /** Where skill `id` stands: in the queue, or its cached result. */
+  function skillStatus(id: string): SkillExternalScanStatus {
+    const waiting = queued.get(id);
+    if (waiting) {
+      return waiting;
+    }
+    const cached = state.cache[`skill:${id}`];
+    return cached ? { id, state: "scanned", runId: null, result: cached } : { id, state: "not_scanned", runId: null, result: null };
+  }
+
+  /** The background queue, as the backend's worker: queued, started, the steps, then finished or failed. */
+  function queueBackground(id: string, name: string, rescan = false): string {
+    const waiting = queued.get(id);
+    if (waiting?.runId) {
+      return waiting.runId;
+    }
+    backgroundCounter += 1;
+    const runId = `bg-${backgroundCounter}`;
+    queued.set(id, { id, state: "queued", runId, result: null });
+    emit.background({ id, runId, state: "queued", result: null, error: null });
+    const fail = (error: IpcError) => {
+      queued.delete(id);
+      emit.background({ id, runId, state: "failed", result: null, error });
+    };
+    queue = queue.then(async () => {
+      // Canceled while it waited: already taken off the queue.
+      if (queued.get(id)?.runId !== runId) {
+        return;
+      }
+      if (!state.enabled) {
+        fail({ code: "scanner_unavailable", message: "SkillSpector is off" });
+        return;
+      }
+      queued.set(id, { id, state: "scanning", runId, result: null });
+      emit.background({ id, runId, state: "started", result: null, error: null });
+      const answer = await run(state.results.skill, runId, `skill:${id}`, rescan);
+      if (answer.status === "error") {
+        fail(answer.error);
+        return;
+      }
+      queued.delete(id);
+      emit.background({ id, runId, state: "finished", result: answer.data, error: null });
+      if (answer.data.status === "scanned" && answer.data.verdict === "dangerous") {
+        emit.dangerous({ id, name, runId, result: answer.data });
+      }
+    });
+    return runId;
+  }
+
+  const commands: ScannerCommands = {
     scannerStatus: async () => ok(status()),
     prepareScanner: async () =>
       inSlot(async () => {
@@ -449,7 +626,7 @@ export function scannerCommands(
             if (state.setupError && index === steps) {
               return { status: "error", error: state.setupError };
             }
-            emit({ line: "", received: Math.round((UV_ARCHIVE_SIZE * index) / steps), total: UV_ARCHIVE_SIZE });
+            emit.prepare({ line: "", received: Math.round((UV_ARCHIVE_SIZE * index) / steps), total: UV_ARCHIVE_SIZE });
           }
           state.privateUv = UV_VERSION;
           state.uvSource = "private";
@@ -483,9 +660,20 @@ export function scannerCommands(
       }
       return ok(status());
     },
-    externalScanReview: async (_token, runId) => run(state.results.review, runId),
+    setScannerInstallChoice: async (choice) => {
+      state.installChoice = choice;
+      return ok(null);
+    },
+    externalScanReview: async (_token, runId, rescan) => run(state.results.review, runId, "review", rescan),
+    cachedExternalScanReview: async () => ok(state.enabled && state.availability === "ready" ? (state.cache.review ?? null) : null),
+    // The update's content isn't the installed one: its cached result doesn't describe the skill yet.
     externalScanUpdate: async (_id, _latest, runId) => run(state.results.update, runId),
-    externalScanSkill: async (_id, runId) => run(state.results.skill, runId),
+    externalScanSkill: async (id, runId, rescan) => run(state.results.skill, runId, `skill:${id}`, rescan),
+    externalScanStatuses: async (ids) => ok(ids.map(skillStatus)),
+    queueExternalScan: async (id, rescan) =>
+      state.enabled
+        ? ok(queueBackground(id, id, rescan))
+        : { status: "error", error: { code: "scanner_unavailable", message: "SkillSpector is off" } },
     cancelExternalScan: async (runId) => {
       if (runId === null) {
         activeRuns.forEach((id) => canceledRuns.add(id));
@@ -495,8 +683,17 @@ export function scannerCommands(
         }
       } else if (activeRuns.has(runId)) {
         canceledRuns.add(runId);
+      } else {
+        // Like the backend: a job still waiting is taken off the queue, with a final event.
+        const waiting = [...queued.values()].find((entry) => entry.runId === runId && entry.state === "queued");
+        if (waiting) {
+          queued.delete(waiting.id);
+          emit.background({ id: waiting.id, runId, state: "finished", result: externalNotScanned("canceled"), error: null });
+        }
       }
       return ok(null);
     },
   };
+
+  return { commands, queueBackground: (id, name) => queueBackground(id, name) };
 }

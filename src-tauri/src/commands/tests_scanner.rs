@@ -14,7 +14,7 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use surjection_core::brand;
@@ -31,8 +31,10 @@ use surjection_testkit::skillspector_stub::{
 
 use super::scan::ScanVerdict;
 use super::scanner::{
-    self, ExternalNotScanned, ExternalScanResult, ExternalScanStatus, ExternalScanner,
-    ScannerAvailability, ScannerRuntime, ScannerState, ScannerUvSource,
+    self, BackgroundScanDangerous, BackgroundScanEvent, BackgroundScanState, ExternalNotScanned,
+    ExternalScanMode, ExternalScanProgress, ExternalScanResult, ExternalScanState,
+    ExternalScanStatus, ExternalScanner, Run, ScanEvents, ScannerAvailability, ScannerRuntime,
+    ScannerState, ScannerUvSource,
 };
 use super::skills;
 use super::sources::{SourceScope, TrustGrantArg};
@@ -124,7 +126,16 @@ fn review_scan(
     prepared: &mut Prepared,
     cancel: &AtomicBool,
 ) -> CmdResult<ExternalScanResult> {
-    scanner::scan_review(&fx.core, prepared, cancel, &AtomicU64::new(0), 0)
+    let generation = AtomicU64::new(0);
+    scanner::scan_review(&fx.core, prepared, Run::new(cancel, &generation, 0))
+        .map(|scanned| scanned.result(&fx.core.env))
+}
+
+/// A library scan with no switch-off meanwhile.
+fn library_scan(fx: &Fx, id: &str, cancel: &AtomicBool) -> CmdResult<ExternalScanResult> {
+    let generation = AtomicU64::new(0);
+    scanner::scan_library(&fx.core, id, Run::new(cancel, &generation, 0))
+        .map(|scanned| scanned.result(&fx.core.env))
 }
 
 fn app_state() -> AppState {
@@ -132,7 +143,7 @@ fn app_state() -> AppState {
         core: Err(CoreError::new(ErrorCode::NotFound, "no core in this test")),
         picked: Mutex::new(HashMap::new()),
         reviews: Mutex::new(Reviews::default()),
-        scanner: ScannerState::default(),
+        scanner: Default::default(),
         newer: None,
         legacy_notice: std::sync::Mutex::new(None),
     }
@@ -424,7 +435,11 @@ fn a_switch_off_during_a_review_scan_leaves_nothing_attached() {
             let generation = state.scanner.generation_counter();
             let running = state.scanner.start(Some("run-1".to_owned())).unwrap();
             let mut prepared = review.lock().unwrap();
-            scanner::scan_review(&fx.core, &mut prepared, &running.flag, &generation, since)
+            scanner::scan_review(
+                &fx.core,
+                &mut prepared,
+                Run::new(&running.flag, &generation, since),
+            )
         });
         let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while stub.scans().is_empty() && std::time::Instant::now() < deadline {
@@ -447,8 +462,18 @@ fn runs_are_refused_while_off() {
     let err = review_scan(&fx, &mut prepared, &cancel).unwrap_err();
     assert_eq!(err.code, ErrorCode::ScannerUnavailable);
     assert!(prepared.external().is_none());
-    skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None).unwrap();
-    let err = scanner::scan_library(&fx.core, "tidy", &cancel).unwrap_err();
+    skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
+    let err = library_scan(&fx, "tidy", &cancel).unwrap_err();
     assert_eq!(err.code, ErrorCode::ScannerUnavailable);
     assert!(stub.scans().is_empty());
 }
@@ -475,13 +500,34 @@ fn a_local_review_is_scanned_and_installed() {
     assert!(json.contains("\"incomplete\":false"), "{json}");
     fx.assert_no_root(&json);
     assert!(prepared.external().is_some());
-    let installed =
-        skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None).unwrap();
+    let installed = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
     assert!(installed.external.is_some());
 
-    // A library skill's store content, report only.
+    // A library skill's store content, report only ("Scan again": the
+    // review's result is remembered for this content).
     stub.answer(&output("incomplete.json"), 0);
-    let result = scanner::scan_library(&fx.core, "tidy", &cancel).unwrap();
+    let generation = AtomicU64::new(0);
+    let result = scanner::scan_library(
+        &fx.core,
+        "tidy",
+        Run {
+            rescan: true,
+            ..Run::new(&cancel, &generation, 0)
+        },
+    )
+    .unwrap()
+    .result(&fx.core.env);
+    assert!(!result.cached);
     assert!(result.incomplete);
     assert!(
         result
@@ -505,16 +551,34 @@ fn a_dangerous_report_needs_install_anyway() {
     assert_eq!(result.verdict, ScanVerdict::Dangerous);
     assert!(result.findings.iter().all(|f| f.scanner == "skillspector"));
 
-    let err = skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None)
-        .unwrap_err();
+    let err = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap_err();
     assert_eq!(err.code, ErrorCode::ScanBlocked);
     assert!(
         err.message.starts_with("SkillSpector found"),
         "{}",
         err.message
     );
-    let installed =
-        skills::install_reviewed(&fx.core, &mut prepared, None, false, true, None, None).unwrap();
+    let installed = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        true,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
     assert_eq!(
         installed.external.map(|external| external.verdict),
         Some(ScanVerdict::Dangerous)
@@ -534,7 +598,17 @@ fn not_scanned_never_blocks() {
     assert_eq!(result.status, ExternalScanStatus::NotScanned);
     assert_eq!(result.reason, Some(ExternalNotScanned::NotPrepared));
     assert!(stub.scans().is_empty(), "nothing ran");
-    skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None).unwrap();
+    skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
 
     stub.set_prepared(true);
     stub.answer("", 2);
@@ -542,7 +616,17 @@ fn not_scanned_never_blocks() {
     let result = review_scan(&fx, &mut prepared, &cancel).unwrap();
     assert_eq!(result.reason, Some(ExternalNotScanned::Failed));
     fx.assert_no_root(&serde_json::to_string(&result).unwrap());
-    skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None).unwrap();
+    skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
 
     let report = ExternalScanResult::of(&fx.core.env, prepared.external().unwrap());
     assert_eq!(report.status, ExternalScanStatus::NotScanned);
@@ -561,8 +645,17 @@ fn installs_need_a_report_while_on_and_ready() {
     assert!(scanner::require_report(&fx.core, false).is_ok());
 
     stub.set_prepared(true);
-    let err = skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None)
-        .unwrap_err();
+    let err = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap_err();
     assert_eq!(err.code, ErrorCode::ExternalScanRequired);
     let err = skills::install_git(
         &fx.core,
@@ -583,11 +676,31 @@ fn installs_need_a_report_while_on_and_ready() {
     stub.answer(&output("safe.json"), 0);
     let cancel = AtomicBool::new(false);
     review_scan(&fx, &mut prepared, &cancel).unwrap();
-    skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None).unwrap();
+    skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
 
     scanner::set_enabled(&fx.core, false).unwrap();
     let (mut prepared, _) = skills::review_local(&fx.core, &folder(&fx, "neat")).unwrap();
-    skills::install_reviewed(&fx.core, &mut prepared, None, false, false, None, None).unwrap();
+    skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
     skills::install_local(&fx.core, &folder(&fx, "plain"), None, false).unwrap();
 }
 
@@ -1038,4 +1151,644 @@ fn a_leftover_uv_folder_is_present_and_removed() {
     let status = scanner::remove_uv(&fx.core).unwrap();
     assert!(!root.exists());
     assert!(!status.private_uv_present);
+}
+
+/// Another `Core` over `fx`'s home, for the background worker (which owns
+/// its `Arc`).
+fn shared_core(fx: &Fx) -> Arc<super::Core> {
+    Arc::new(super::Core {
+        env: fx.core.env.clone(),
+        fs: Box::new(fx.th.fs()),
+        home: fx.core.home.clone(),
+        delivery: surjection_core::secrets::delivery::DeliveryEnv::new(None, fx.keyring.clone()),
+        plan_cache: surjection_core::apply::cache::PlanCache::new(),
+    })
+}
+
+/// The hand-made INFO stderr of a 2.13.7 scan.
+fn info_lines() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../fixtures/skillspector/stderr/info-2.13.7.txt");
+    std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
+}
+
+/// What the background queue sent; with `watch`, also which skills a
+/// last event (finished, failed) found still `scanning` in the queue.
+#[derive(Default)]
+struct Collected {
+    progress: Mutex<Vec<ExternalScanProgress>>,
+    background: Mutex<Vec<BackgroundScanEvent>>,
+    dangerous: Mutex<Vec<BackgroundScanDangerous>>,
+    watch: std::sync::OnceLock<Arc<ScannerState>>,
+    stale: Mutex<Vec<String>>,
+}
+
+impl ScanEvents for Collected {
+    fn progress(&self, event: ExternalScanProgress) {
+        self.progress.lock().unwrap().push(event);
+    }
+
+    fn background(&self, event: BackgroundScanEvent) {
+        let last = matches!(
+            event.state,
+            BackgroundScanState::Finished | BackgroundScanState::Failed
+        );
+        if last
+            && let Some(state) = self.watch.get()
+            && let Some((ExternalScanState::Scanning, _)) = state.background_of(&event.id)
+        {
+            self.stale.lock().unwrap().push(event.id.clone());
+        }
+        self.background.lock().unwrap().push(event);
+    }
+
+    fn dangerous(&self, event: BackgroundScanDangerous) {
+        if let Some(state) = self.watch.get()
+            && let Some((ExternalScanState::Scanning, _)) = state.background_of(&event.id)
+        {
+            self.stale.lock().unwrap().push(event.id.clone());
+        }
+        self.dangerous.lock().unwrap().push(event);
+    }
+}
+
+impl Collected {
+    /// Waits (at most a minute) until `count` scans finished or failed.
+    fn wait_for_ends(&self, count: usize) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let ends = self
+                .background
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|event| {
+                    matches!(
+                        event.state,
+                        BackgroundScanState::Finished | BackgroundScanState::Failed
+                    )
+                })
+                .count();
+            if ends >= count {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{ends} of {count} ended"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn states(&self) -> Vec<(String, BackgroundScanState)> {
+        self.background
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|event| (event.id.clone(), event.state))
+            .collect()
+    }
+}
+
+/// "Install after both scans" still needs the report; "Install now"
+/// installs without one and asks for the background scan, and the choice
+/// is remembered on this machine.
+#[test]
+fn wait_needs_a_report_and_background_installs_at_once() {
+    let mut fx = Fx::new();
+    let stub = ready(&mut fx);
+    scanner::set_enabled(&fx.core, true).unwrap();
+    let (mut prepared, _) = skills::review_local(&fx.core, &folder(&fx, "tidy")).unwrap();
+    let err = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, ErrorCode::ExternalScanRequired);
+    let mut installed = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Background,
+    )
+    .unwrap();
+    assert!(installed.external.is_none());
+    assert!(stub.scans().is_empty(), "nothing ran before the install");
+    assert!(skills::after_install(
+        &fx.core,
+        &mut installed,
+        ExternalScanMode::Background
+    ));
+    assert!(installed.warnings.is_empty(), "{:?}", installed.warnings);
+    assert_eq!(
+        scanner::status(&fx.core).unwrap().install_choice,
+        ExternalScanMode::Background
+    );
+
+    // A review that carries its report gates on it and queues nothing.
+    stub.answer(&output("safe.json"), 0);
+    let (mut prepared, _) = skills::review_local(&fx.core, &folder(&fx, "neat")).unwrap();
+    review_scan(&fx, &mut prepared, &AtomicBool::new(false)).unwrap();
+    let mut installed = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Background,
+    )
+    .unwrap();
+    assert!(installed.external.is_some());
+    assert!(!skills::after_install(
+        &fx.core,
+        &mut installed,
+        ExternalScanMode::Background
+    ));
+
+    // Off: nothing to queue. Wait: never queues, and is remembered.
+    scanner::set_enabled(&fx.core, false).unwrap();
+    let (mut prepared, _) = skills::review_local(&fx.core, &folder(&fx, "plain")).unwrap();
+    let mut installed = skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Background,
+    )
+    .unwrap();
+    assert!(!skills::after_install(
+        &fx.core,
+        &mut installed,
+        ExternalScanMode::Background
+    ));
+    assert!(!skills::after_install(
+        &fx.core,
+        &mut installed,
+        ExternalScanMode::Wait
+    ));
+    assert_eq!(
+        scanner::status(&fx.core).unwrap().install_choice,
+        ExternalScanMode::Wait
+    );
+}
+
+/// A result is remembered by content: the same content again answers at
+/// once (review, install, card, library), "Scan again" runs, and the
+/// store copy hashes exactly like the reviewed content.
+#[test]
+fn remembered_results_answer_reviews_installs_and_cards() {
+    let mut fx = Fx::new();
+    let stub = ready(&mut fx);
+    stub.answer(&output("safe.json"), 0);
+    scanner::set_enabled(&fx.core, true).unwrap();
+    let source = folder(&fx, "tidy");
+    let cancel = AtomicBool::new(false);
+    let generation = AtomicU64::new(0);
+
+    let (mut prepared, _) = skills::review_local(&fx.core, &source).unwrap();
+    let reviewed = content_hash(prepared.files());
+    let first = review_scan(&fx, &mut prepared, &cancel).unwrap();
+    assert!(!first.cached);
+    assert!(first.scanned_at.is_some(), "{first:?}");
+    assert_eq!(stub.scans().len(), 1);
+
+    let (mut again, _) = skills::review_local(&fx.core, &source).unwrap();
+    let second = review_scan(&fx, &mut again, &cancel).unwrap();
+    assert!(second.cached);
+    assert_eq!(second.scanned_at, first.scanned_at);
+    assert_eq!(stub.scans().len(), 1, "answered from the cache");
+    assert!(again.external().is_some());
+
+    let rescan = scanner::scan_review(
+        &fx.core,
+        &mut again,
+        Run {
+            rescan: true,
+            ..Run::new(&cancel, &generation, 0)
+        },
+    )
+    .unwrap();
+    assert!(!rescan.cached);
+    assert_eq!(stub.scans().len(), 2, "Scan again runs");
+
+    // A review that opens: the remembered result, no probe, no run.
+    let (mut opened, _) = skills::review_local(&fx.core, &source).unwrap();
+    let calls = stub.calls().len();
+    let remembered = scanner::remembered_review(
+        &fx.core,
+        &mut opened,
+        &surjection_core::scan::external::skillspector::results::Ran::pinned(),
+        &generation,
+        0,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(remembered.cached);
+    assert!(opened.external().is_some());
+    assert_eq!(stub.calls().len(), calls, "nothing started");
+
+    // "Install after both scans" of a review without a report takes it.
+    let (mut fresh, _) = skills::review_local(&fx.core, &source).unwrap();
+    let installed = skills::install_reviewed(
+        &fx.core,
+        &mut fresh,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Wait,
+    )
+    .unwrap();
+    assert!(installed.external.is_some());
+    assert_eq!(stub.scans().len(), 2);
+
+    // The store copy is exactly the reviewed content.
+    let store = fx.core.open_store().unwrap().unwrap();
+    let stored = surjection_core::skills::store::read_content(&store, &installed.id).unwrap();
+    assert_eq!(content_hash(&stored), reviewed);
+    drop(store);
+
+    let state = ScannerState::default();
+    let statuses = scanner::statuses(
+        &fx.core,
+        &state,
+        &[installed.id.clone(), "missing".to_owned()],
+    )
+    .unwrap();
+    assert_eq!(statuses[0].state, ExternalScanState::Scanned);
+    let card = statuses[0].result.as_ref().unwrap();
+    assert!(card.cached);
+    assert_eq!(card.scanned_at, rescan.scanned_at);
+    assert_eq!(statuses[1].state, ExternalScanState::NotScanned);
+    assert!(statuses[1].result.is_none());
+
+    let library = library_scan(&fx, &installed.id, &cancel).unwrap();
+    assert!(library.cached);
+    assert_eq!(stub.scans().len(), 2);
+    fx.assert_no_root(&serde_json::to_string(&statuses).unwrap());
+}
+
+/// Background scans run one at a time, report allowlisted steps, are
+/// remembered, and a dangerous result raises its own event.
+#[test]
+fn background_scans_run_one_at_a_time_and_flag_dangerous_content() {
+    let mut fx = Fx::new();
+    let stub = ready(&mut fx);
+    stub.set(&StubConfig {
+        stdout: output("do-not-install.json"),
+        exit: 1,
+        stderr: Some(info_lines()),
+        ..StubConfig::default()
+    });
+    scanner::set_enabled(&fx.core, true).unwrap();
+    for name in ["tidy", "neat"] {
+        let (mut prepared, _) = skills::review_local(&fx.core, &folder(&fx, name)).unwrap();
+        skills::install_reviewed(
+            &fx.core,
+            &mut prepared,
+            None,
+            false,
+            false,
+            None,
+            None,
+            ExternalScanMode::Background,
+        )
+        .unwrap();
+    }
+    assert!(stub.scans().is_empty());
+
+    let core = shared_core(&fx);
+    let state = Arc::new(ScannerState::default());
+    let events = Arc::new(Collected::default());
+    let _ = events.watch.set(Arc::clone(&state));
+    let tidy = state.enqueue(Arc::clone(&core), events.clone(), "tidy", false);
+    let neat = state.enqueue(Arc::clone(&core), events.clone(), "neat", false);
+    assert_ne!(tidy, neat);
+    assert_eq!(
+        state.enqueue(Arc::clone(&core), events.clone(), "tidy", false),
+        tidy,
+        "queued or running once"
+    );
+    events.wait_for_ends(2);
+
+    assert!(
+        events.stale.lock().unwrap().is_empty(),
+        "a last event went out while the scan still read as scanning"
+    );
+    use BackgroundScanState::{Finished, Queued, Started};
+    let states = events.states();
+    assert_eq!(
+        states,
+        [
+            ("tidy".to_owned(), Queued),
+            ("neat".to_owned(), Queued),
+            ("tidy".to_owned(), Started),
+            ("tidy".to_owned(), Finished),
+            ("neat".to_owned(), Started),
+            ("neat".to_owned(), Finished),
+        ]
+    );
+    let background = events.background.lock().unwrap().clone();
+    let finished = background
+        .iter()
+        .find(|event| event.state == Finished)
+        .unwrap();
+    assert_eq!(finished.run_id, tidy);
+    assert_eq!(
+        finished.result.as_ref().unwrap().verdict,
+        ScanVerdict::Dangerous
+    );
+    let dangerous = events.dangerous.lock().unwrap().clone();
+    let named: Vec<(&str, &str)> = dangerous
+        .iter()
+        .map(|event| (event.id.as_str(), event.name.as_str()))
+        .collect();
+    assert_eq!(named, [("tidy", "tidy"), ("neat", "neat")]);
+
+    let progress = events.progress.lock().unwrap().clone();
+    let total = surjection_core::scan::external::skillspector::progress::ANALYZERS.len();
+    for run in [&tidy, &neat] {
+        let steps: Vec<&ExternalScanProgress> =
+            progress.iter().filter(|step| &step.run_id == run).collect();
+        assert_eq!(steps.len(), total, "{run}");
+        assert!(steps.iter().all(|step| step.total as usize == total));
+        assert!(steps.iter().all(|step| {
+            surjection_core::scan::external::skillspector::progress::ANALYZERS
+                .contains(&step.analyzer.as_str())
+        }));
+    }
+    let json = serde_json::to_string(&progress).unwrap();
+    assert!(!json.contains("OSV"), "no raw line crosses: {json}");
+    assert!(!json.contains("requests"), "no raw line crosses: {json}");
+
+    // Remembered: the card reads it, and queueing again takes the cache.
+    let statuses = scanner::statuses(&fx.core, &state, &["tidy".to_owned()]).unwrap();
+    assert_eq!(statuses[0].state, ExternalScanState::Scanned);
+    let scans = stub.scans().len();
+    assert_eq!(scans, 2);
+    state.enqueue(Arc::clone(&core), events.clone(), "tidy", false);
+    events.wait_for_ends(3);
+    assert_eq!(stub.scans().len(), scans, "answered from the cache");
+    let last = events.background.lock().unwrap().last().cloned().unwrap();
+    assert!(last.result.unwrap().cached);
+}
+
+/// Turned off mid-run: the run is canceled, its result and the queued
+/// scans are dropped, and nothing is remembered (as after a quit).
+#[test]
+fn a_background_scan_turned_off_midway_keeps_nothing() {
+    let mut fx = Fx::new();
+    let stub = ready(&mut fx);
+    let heartbeat = fx.th.root().join("heartbeat");
+    stub.set(&StubConfig {
+        hang: true,
+        heartbeat: Some(heartbeat),
+        ..StubConfig::default()
+    });
+    scanner::set_enabled(&fx.core, true).unwrap();
+    for name in ["tidy", "neat"] {
+        let (mut prepared, _) = skills::review_local(&fx.core, &folder(&fx, name)).unwrap();
+        skills::install_reviewed(
+            &fx.core,
+            &mut prepared,
+            None,
+            false,
+            false,
+            None,
+            None,
+            ExternalScanMode::Background,
+        )
+        .unwrap();
+    }
+    let core = shared_core(&fx);
+    let state = Arc::new(ScannerState::default());
+    let events = Arc::new(Collected::default());
+    let _ = events.watch.set(Arc::clone(&state));
+    state.enqueue(Arc::clone(&core), events.clone(), "tidy", false);
+    state.enqueue(Arc::clone(&core), events.clone(), "neat", false);
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while stub.scans().is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        state.background_of("tidy").map(|(state, _)| state),
+        Some(ExternalScanState::Scanning)
+    );
+    assert_eq!(
+        state.background_of("neat").map(|(state, _)| state),
+        Some(ExternalScanState::Queued)
+    );
+    // What `set_scanner_enabled(false)` does.
+    scanner::set_enabled(&fx.core, false).unwrap();
+    state.turned_off();
+    events.wait_for_ends(2);
+
+    let background = events.background.lock().unwrap().clone();
+    let failed: Vec<(&str, ErrorCode)> = background
+        .iter()
+        .filter(|event| event.state == BackgroundScanState::Failed)
+        .map(|event| (event.id.as_str(), event.error.as_ref().unwrap().code))
+        .collect();
+    assert_eq!(
+        failed,
+        [
+            ("tidy", ErrorCode::ScannerUnavailable),
+            ("neat", ErrorCode::ScannerUnavailable)
+        ]
+    );
+    assert!(events.dangerous.lock().unwrap().is_empty());
+    assert!(
+        !fx.core
+            .home
+            .cache_dir()
+            .join(surjection_core::scan::external::skillspector::results::RESULTS_DIR)
+            .exists(),
+        "nothing remembered"
+    );
+    // After a restart (a fresh state), the card reads "not scanned".
+    let statuses =
+        scanner::statuses(&fx.core, &ScannerState::default(), &["tidy".to_owned()]).unwrap();
+    assert_eq!(statuses[0].state, ExternalScanState::NotScanned);
+}
+
+/// Each skill's background events, in order.
+fn states_of(events: &Collected, id: &str) -> Vec<BackgroundScanState> {
+    events
+        .states()
+        .into_iter()
+        .filter(|(event_id, _)| event_id == id)
+        .map(|(_, state)| state)
+        .collect()
+}
+
+/// Installs `name` from a review without a report, "Install now".
+fn install_now(fx: &Fx, name: &str) -> skills::SkillInstalled {
+    let (mut prepared, _) = skills::review_local(&fx.core, &folder(fx, name)).unwrap();
+    skills::install_reviewed(
+        &fx.core,
+        &mut prepared,
+        None,
+        false,
+        false,
+        None,
+        None,
+        ExternalScanMode::Background,
+    )
+    .unwrap()
+}
+
+/// On but not ready (needs Prepare): nothing is queued, so nothing
+/// promises a scan; once ready, it is.
+#[test]
+fn background_installs_queue_only_when_skillspector_is_ready() {
+    let mut fx = Fx::new();
+    let stub = stub(&mut fx, &["uvx"], false);
+    scanner::set_enabled(&fx.core, true).unwrap();
+    let mut installed = install_now(&fx, "tidy");
+    assert!(!skills::after_install(
+        &fx.core,
+        &mut installed,
+        ExternalScanMode::Background
+    ));
+    assert!(installed.warnings.is_empty(), "{:?}", installed.warnings);
+    stub.set_prepared(true);
+    assert!(skills::after_install(
+        &fx.core,
+        &mut installed,
+        ExternalScanMode::Background
+    ));
+}
+
+/// "Install now" during the review's scan: the dialog cancels it, the
+/// review is free again at once (not after the scan's minutes), the
+/// canceled report gates nothing, and the background scan is still queued.
+#[test]
+fn a_canceled_review_scan_frees_the_review_and_the_background_scan_still_runs() {
+    let mut fx = Fx::new();
+    let stub = ready(&mut fx);
+    stub.set(&StubConfig {
+        hang: true,
+        heartbeat: Some(fx.th.root().join("heartbeat")),
+        ..StubConfig::default()
+    });
+    scanner::set_enabled(&fx.core, true).unwrap();
+    let (prepared, _) = skills::review_local(&fx.core, &folder(&fx, "tidy")).unwrap();
+    let review = Mutex::new(prepared);
+    let state = ScannerState::default();
+    let since = state.generation();
+    let generation = state.generation_counter();
+    std::thread::scope(|scope| {
+        let scan = scope.spawn(|| {
+            // What `external_scan_review` does.
+            let running = state.start(Some("run-1".to_owned())).unwrap();
+            let mut prepared = review.lock().unwrap();
+            scanner::scan_review(
+                &fx.core,
+                &mut prepared,
+                Run::new(&running.flag, &generation, since),
+            )
+            .map(|_| ())
+        });
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while stub.scans().is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(stub.scans().len(), 1, "the review's scan runs");
+        let canceled = std::time::Instant::now();
+        state.cancel(Some("run-1"));
+        // What `install_reviewed_skill` does next: take the review.
+        let mut prepared = review.lock().unwrap();
+        let waited = canceled.elapsed();
+        assert!(waited < Duration::from_secs(20), "waited {waited:?}");
+        assert_eq!(
+            prepared.external().and_then(|report| report.reason),
+            Some(surjection_core::scan::external::NotScanned::Canceled)
+        );
+        let mut installed = skills::install_reviewed(
+            &fx.core,
+            &mut prepared,
+            None,
+            false,
+            false,
+            None,
+            None,
+            ExternalScanMode::Background,
+        )
+        .unwrap();
+        assert_eq!(
+            installed.external.as_ref().map(|report| report.status),
+            Some(ExternalScanStatus::NotScanned)
+        );
+        assert!(
+            skills::after_install(&fx.core, &mut installed, ExternalScanMode::Background),
+            "a canceled run never stands in for the background scan"
+        );
+        drop(prepared);
+        scan.join().unwrap().unwrap();
+    });
+}
+
+/// Cancel on a waiting card: the scan leaves the queue at once, finishes
+/// as `not_scanned` (`canceled`) and never runs; the running one cancels
+/// the same way.
+#[test]
+fn canceling_a_waiting_background_scan_takes_it_out_of_the_queue() {
+    let mut fx = Fx::new();
+    let stub = ready(&mut fx);
+    stub.set(&StubConfig {
+        hang: true,
+        heartbeat: Some(fx.th.root().join("heartbeat")),
+        ..StubConfig::default()
+    });
+    scanner::set_enabled(&fx.core, true).unwrap();
+    install_now(&fx, "tidy");
+    install_now(&fx, "neat");
+    let core = shared_core(&fx);
+    let state = Arc::new(ScannerState::default());
+    let events = Arc::new(Collected::default());
+    let _ = events.watch.set(Arc::clone(&state));
+    let tidy = state.enqueue(Arc::clone(&core), events.clone(), "tidy", false);
+    let neat = state.enqueue(Arc::clone(&core), events.clone(), "neat", false);
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while stub.scans().is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    state.cancel(Some(&neat));
+    assert_eq!(state.background_of("neat"), None, "out of the queue");
+    use BackgroundScanState::{Finished, Queued, Started};
+    assert_eq!(states_of(&events, "neat"), [Queued, Finished]);
+    state.cancel(Some(&tidy));
+    events.wait_for_ends(2);
+    assert_eq!(states_of(&events, "tidy"), [Queued, Started, Finished]);
+    assert_eq!(stub.scans().len(), 1, "the canceled waiting scan never ran");
+    for event in events.background.lock().unwrap().iter() {
+        if event.state == Finished {
+            let result = event.result.as_ref().unwrap();
+            assert_eq!(result.status, ExternalScanStatus::NotScanned, "{event:?}");
+            assert_eq!(
+                result.reason,
+                Some(ExternalNotScanned::Canceled),
+                "{event:?}"
+            );
+        }
+    }
+    assert!(events.stale.lock().unwrap().is_empty());
+    assert!(events.dangerous.lock().unwrap().is_empty());
 }

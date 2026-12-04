@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ExternalScanSection, formatClock, type ExternalRun, type ReviewScan } from "@/app/components/ExternalScan";
 import { SkillReviewDialog } from "@/app/routes/install/SkillReviewDialog";
-import { SkillExternalScanButton, SkillExternalScanDialog } from "@/app/routes/skills/SkillExternalScan";
+import { SkillExternalScanDialog, SkillExternalScanPanel } from "@/app/routes/skills/SkillExternalScan";
 import { SkillUpdateDialog } from "@/app/routes/skills/SkillFileDialog";
 import type { ScanResult, SkillInfo, SkillInstallReview, SkillUpdateCheck } from "@/ipc/bindings";
 import { createMockTransport, mockIpcError, MOCK_SCAN_CLEAN, MOCK_SKILL_REVIEW, ok } from "@/test/mockTransport";
@@ -123,7 +123,7 @@ describe("SkillSpector in the install review", () => {
     expect(screen.queryByRole("region", { name: "External scan" })).toBeNull();
     expect(screen.queryByText(/SkillSpector/)).toBeNull();
     await user.click(install);
-    expect(onInstall).toHaveBeenCalledWith(false);
+    expect(onInstall).toHaveBeenCalledWith(false, "wait");
     expect(scanCalls(transport)).toEqual([]);
   });
 
@@ -140,7 +140,7 @@ describe("SkillSpector in the install review", () => {
     expect(within(section).getByRole("status")).toHaveTextContent(`${text} Install is available.`);
     expect(screen.queryByRole("checkbox", { name: ACK })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Install" }));
-    expect(onInstall).toHaveBeenCalledWith(false);
+    expect(onInstall).toHaveBeenCalledWith(false, "wait");
     expect(scanCalls(transport)).toEqual([]);
   });
 
@@ -158,7 +158,7 @@ describe("SkillSpector in the install review", () => {
     const section = await screen.findByRole("region", { name: "External scan" });
     expect(await within(section).findAllByText("SkillSpector status unknown, not scanned.")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Install" }));
-    expect(onInstall).toHaveBeenCalledWith(false);
+    expect(onInstall).toHaveBeenCalledWith(false, "wait");
     expect(scanCalls(transport)).toEqual([]);
   });
 
@@ -191,7 +191,7 @@ describe("SkillSpector in the install review", () => {
     expect(anyway).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: ACK }));
     await user.click(anyway);
-    expect(onInstall).toHaveBeenCalledWith(true);
+    expect(onInstall).toHaveBeenCalledWith(true, "wait");
   });
 
   it("gates SkillSpector's DO_NOT_INSTALL recommendation like a dangerous finding", async () => {
@@ -207,7 +207,7 @@ describe("SkillSpector in the install review", () => {
     expect(await within(section).findByText("scripts/env_report.py:14")).toBeInTheDocument();
     expect(invokedArgs(transport, "externalScanReview")).toHaveLength(1);
     // Warnings don't gate.
-    expect(screen.getByRole("button", { name: "Install" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Install after both scans" })).toBeEnabled();
     // SkillSpector's own "OSV.dev unreachable" finding is shown as is.
     expect(within(section).getByText("OSV.dev unreachable, using static fallback. Results may be incomplete.")).toBeInTheDocument();
   });
@@ -235,24 +235,24 @@ describe("SkillSpector in the install review", () => {
     const cancel = await screen.findByRole("button", { name: "Cancel scan" });
     expect(screen.getByText("Scanning with SkillSpector on this computer: 00:00 so far, limit 10:00.")).toBeInTheDocument();
     expect(screen.getByText("A scan can take a few minutes; the first one after setup takes the longest.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Install" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Install after both scans" })).toBeDisabled();
     expect(await liveStatus()).toHaveTextContent("Scanning with SkillSpector…");
     await user.click(cancel);
     const again = await screen.findByRole("button", { name: "Scan again" });
     expect(again).toBe(cancel);
     expect(again).toHaveFocus();
-    expect(await liveStatus()).toHaveTextContent("Not scanned (canceled). Install is available.");
+    expect(await liveStatus()).toHaveTextContent("Not scanned (canceled). Install after both scans is available.");
     // Only that run was canceled.
     const [[, firstRun]] = invokedArgs(transport, "externalScanReview");
     expect(invokedArgs(transport, "cancelExternalScan")).toEqual([[firstRun]]);
-    expect(screen.getByRole("button", { name: "Install" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Install after both scans" })).toBeEnabled();
 
     await user.click(again);
     expect(again).toHaveFocus();
     expect(again).toHaveTextContent("Cancel scan");
     // Clean: no Scan again, so focus moves to the section's heading instead of the page.
     await waitFor(() => expect(screen.getByRole("heading", { name: "External scan" })).toHaveFocus(), { timeout: 3_000 });
-    expect(await liveStatus()).toHaveTextContent("SkillSpector: Clean, 0 findings. Install is available.");
+    expect(await liveStatus()).toHaveTextContent("SkillSpector: Clean, 0 findings. Install after both scans is available.");
     expect(screen.getByText(/^SkillSpector found nothing to point out/)).toBeInTheDocument();
   });
 
@@ -279,8 +279,8 @@ describe("SkillSpector in the install review", () => {
     expect(within(section).queryByText("Clean")).toBeNull();
     expect(within(section).getByRole("button", { name: "Scan again" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: ACK })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Install" }));
-    expect(onInstall).toHaveBeenCalledWith(false);
+    await user.click(screen.getByRole("button", { name: "Install after both scans" }));
+    expect(onInstall).toHaveBeenCalledWith(false, "wait");
   });
 
   it("shows the scanner's one-line detail of a failure", async () => {
@@ -297,12 +297,12 @@ describe("SkillSpector in the install review", () => {
     expect(within(section).getByText(/couldn't inspect all of this content, so this result doesn't count as clean/)).toBeInTheDocument();
     expect(within(section).getByText("not fully scanned (partial, 62% coverage)")).toBeInTheDocument();
     expect(within(section).getByRole("status")).toHaveTextContent(
-      "SkillSpector: not fully scanned, 1 finding. Install is available.",
+      "SkillSpector: not fully scanned, 1 finding. Install after both scans is available.",
     );
     expect(within(section).getByRole("status")).not.toHaveTextContent(/Clean/);
     expect(screen.queryByRole("checkbox", { name: ACK })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Install" }));
-    expect(onInstall).toHaveBeenCalledWith(false);
+    await user.click(screen.getByRole("button", { name: "Install after both scans" }));
+    expect(onInstall).toHaveBeenCalledWith(false, "wait");
   });
 
   it("still gates a dangerous scan that wasn't complete", async () => {
@@ -399,20 +399,21 @@ describe("SkillSpector in the update review", () => {
 describe("Scan with SkillSpector on a library skill", () => {
   it("is offered only while SkillSpector is on and ready, named with its visible text", async () => {
     for (const scanner of [SCANNER_READY, { ...SCANNER_NEEDS_PREPARE, enabled: true }, { enabled: true }]) {
-      const { transport, unmount } = renderWithProviders(<SkillExternalScanButton skill={SKILL} onOpen={() => undefined} />, {
-        scanner,
-      });
+      const { transport, unmount } = renderWithProviders(
+        <SkillExternalScanPanel skill={SKILL} status={undefined} onOpen={() => undefined} />,
+        { scanner },
+      );
       await waitFor(() => expect(transport.calls).toContain("scannerStatus"));
       expect(screen.queryByRole("button")).toBeNull();
       expect(scanCalls(transport)).toEqual([]);
       unmount();
     }
-    renderWithProviders(<SkillExternalScanButton skill={SKILL} onOpen={() => undefined} />, { scanner: SCANNER_ON });
+    renderWithProviders(<SkillExternalScanPanel skill={SKILL} status={undefined} onOpen={() => undefined} />, { scanner: SCANNER_ON });
     expect(await screen.findByRole("button", { name: "Scan with SkillSpector: alpha" })).toHaveTextContent("Scan with SkillSpector");
   });
 
   it("scans the store copy and reports the result, partial scans included", async () => {
-    const { transport } = renderWithProviders(<SkillExternalScanDialog skill={SKILL} onClose={() => undefined} />, {
+    const { transport } = renderWithProviders(<SkillExternalScanDialog skill={SKILL} cached={null} onClose={() => undefined} />, {
       scanner: on(EXTERNAL_INCOMPLETE),
     });
     const dialog = await screen.findByRole("dialog", { name: "SkillSpector: alpha" });
@@ -435,19 +436,19 @@ describe("The mock backend (M50)", () => {
       const { commands } = createMockTransport({ scanner: on(result) });
       const review = await commands.reviewGitSkill("https://github.com/acme/skills", null, null);
       expect(review.status).toBe("ok");
-      await commands.externalScanReview("review-1", "run-1");
-      const refused = await commands.installReviewedSkill("review-1", null, false, false, null, null);
+      await commands.externalScanReview("review-1", "run-1", true);
+      const refused = await commands.installReviewedSkill("review-1", null, false, false, null, null, "wait");
       expect(refused.status === "error" && refused.error.code === "scan_blocked").toBe(blocked);
-      expect((await commands.installReviewedSkill("review-1", null, false, true, null, null)).status).toBe("ok");
+      expect((await commands.installReviewedSkill("review-1", null, false, true, null, null, "wait")).status).toBe("ok");
     }
   });
 
   it("refuses a scan while off and runs nothing while not ready", async () => {
     const off = createMockTransport({ scanner: SCANNER_READY });
-    const refused = await off.commands.externalScanSkill("alpha", "run-1");
+    const refused = await off.commands.externalScanSkill("alpha", "run-1", true);
     expect(refused.status === "error" && refused.error.code).toBe("scanner_unavailable");
     const unprepared = createMockTransport({ scanner: { ...SCANNER_NEEDS_PREPARE, enabled: true } });
-    const answer = await unprepared.commands.externalScanSkill("alpha", "run-1");
+    const answer = await unprepared.commands.externalScanSkill("alpha", "run-1", true);
     expect(answer.status === "ok" && answer.data.reason).toBe("not_prepared");
   });
 
@@ -466,11 +467,11 @@ describe("The mock backend (M50)", () => {
 
   it("cancels one run by id without touching the next one", async () => {
     const { commands } = createMockTransport({ scanner: on(EXTERNAL_WARNING, { scanMs: 200 }) });
-    const first = commands.externalScanSkill("alpha", "run-a");
+    const first = commands.externalScanSkill("alpha", "run-a", true);
     await commands.cancelExternalScan("run-a");
     const firstResult = await first;
     expect(firstResult.status === "ok" && firstResult.data.reason).toBe("canceled");
-    const second = commands.externalScanSkill("alpha", "run-b");
+    const second = commands.externalScanSkill("alpha", "run-b", true);
     // A late cancel of the finished run.
     await commands.cancelExternalScan("run-a");
     const secondResult = await second;
@@ -484,7 +485,7 @@ describe("Elapsed time while SkillSpector scans (#42)", () => {
   });
 
   function review(running: boolean, timeoutSecs: number | null): ReviewScan {
-    const scan: ExternalRun = { running, result: null, error: null, run: () => {}, cancel: () => {} };
+    const scan: ExternalRun = { running, runId: null, looking: false, result: null, error: null, run: () => {}, cancel: () => {}, cancelAndWait: async () => {} };
     return {
       phase: "on",
       scan,
@@ -494,6 +495,7 @@ describe("Elapsed time while SkillSpector scans (#42)", () => {
       busy: running,
       needsScan: false,
       shown: null,
+      installChoice: "wait",
     };
   }
 

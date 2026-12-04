@@ -6,16 +6,27 @@
 //! the switch, and one run on an install review, an available update or a
 //! library skill. Nothing runs unless the user turned the scanner on.
 //! Details and progress lines are scrubbed of the home folder.
+//!
+//! M62: results are remembered machine-local by content and version
+//! (`skillspector::results`), so a review or library scan of content
+//! already scanned answers at once ("Scan again" runs anyway); every run
+//! reports its analyzer steps (`ExternalScanProgress`, allowlisted keys
+//! only); and an install may go ahead at once with SkillSpector checking
+//! the installed copy in the background, one scan at a time
+//! (`BackgroundScanEvent`, `BackgroundScanDangerous`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use surjection_core::scan::Verdict;
 use surjection_core::scan::external::download::Download;
+use surjection_core::scan::external::skillspector::progress::Step;
 use surjection_core::scan::external::skillspector::{
-    self, Availability, RuntimeKind, SetupStep, UvSource,
+    self, Availability, InstallChoice, RuntimeKind, SetupStep, UvSource,
+    results::{self, Ran},
 };
 use surjection_core::scan::external::{ExternalReport, ExternalStatus, NotScanned, Scanner};
 use surjection_core::skills::install::{self, Prepared};
@@ -100,6 +111,11 @@ pub struct ExternalScanResult {
     pub findings: Vec<ScanFinding>,
     /// English, one line, no paths or values.
     pub detail: Option<String>,
+    /// Read from the machine-local result cache: no run happened (M62).
+    pub cached: bool,
+    /// When the run that made it ended (RFC 3339, UTC): set for every
+    /// result the cache keeps (`scanned`), cached or fresh.
+    pub scanned_at: Option<String>,
 }
 
 impl ExternalScanResult {
@@ -116,6 +132,8 @@ impl ExternalScanResult {
                 .detail
                 .as_deref()
                 .map(|detail| scrub(env, detail, None)),
+            cached: false,
+            scanned_at: None,
         }
     }
 }
@@ -198,6 +216,148 @@ pub struct ExternalScannerStatus {
     pub private_uv_present: bool,
     /// This platform has a pinned uv, so `setup_scanner` can download it.
     pub setup_supported: bool,
+    /// The install review's remembered choice (M62); `wait` on a new
+    /// machine.
+    pub install_choice: ExternalScanMode,
+}
+
+/// The install review's choice for SkillSpector (M62): "Install after both
+/// scans" or "Install now; SkillSpector checks in the background".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalScanMode {
+    Wait,
+    Background,
+}
+
+impl ExternalScanMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Wait => "wait",
+            Self::Background => "background",
+        }
+    }
+}
+
+impl From<InstallChoice> for ExternalScanMode {
+    fn from(choice: InstallChoice) -> Self {
+        match choice {
+            InstallChoice::Wait => Self::Wait,
+            InstallChoice::Background => Self::Background,
+        }
+    }
+}
+
+impl From<ExternalScanMode> for InstallChoice {
+    fn from(mode: ExternalScanMode) -> Self {
+        match mode {
+            ExternalScanMode::Wait => Self::Wait,
+            ExternalScanMode::Background => Self::Background,
+        }
+    }
+}
+
+/// One more analyzer of a scan finished (M62): `done` distinct analyzers
+/// of `total` so far, in no fixed order; `analyzer` (the one that just
+/// finished) is one of SkillSpector's allowlisted analyzer keys
+/// (`skillspector::progress::ANALYZERS`); no output line ever crosses.
+/// None arrives during the first ~25 s of a run (SkillSpector starting).
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalScanProgress {
+    pub run_id: String,
+    pub done: u32,
+    pub total: u32,
+    pub analyzer: String,
+}
+
+impl ExternalScanProgress {
+    fn of(run_id: &str, step: Step) -> Self {
+        Self {
+            run_id: run_id.to_owned(),
+            done: step.done,
+            total: step.total,
+            analyzer: step.analyzer.to_owned(),
+        }
+    }
+}
+
+/// Where a background scan is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BackgroundScanState {
+    Queued,
+    Started,
+    Finished,
+    Failed,
+}
+
+/// A background scan of an installed skill moved on: queued, started,
+/// finished (`result`) or failed (`error`: `scanner_unavailable` when the
+/// scanner was turned off, `not_found` when the skill is gone).
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundScanEvent {
+    pub id: String,
+    pub run_id: String,
+    pub state: BackgroundScanState,
+    pub result: Option<ExternalScanResult>,
+    pub error: Option<IpcError>,
+}
+
+/// A background scan found the installed skill `dangerous`: the window
+/// raises a notification (View, Disable everywhere).
+#[derive(Debug, Clone, Serialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundScanDangerous {
+    pub id: String,
+    /// Frontmatter `name`, else the id.
+    pub name: String,
+    pub run_id: String,
+    pub result: ExternalScanResult,
+}
+
+/// A skill's SkillSpector state for its card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalScanState {
+    /// A remembered result exists for the skill's current content.
+    Scanned,
+    Scanning,
+    Queued,
+    NotScanned,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillExternalScanStatus {
+    pub id: String,
+    pub state: ExternalScanState,
+    /// The background run, while queued or scanning.
+    pub run_id: Option<String>,
+    /// The remembered result (`cached`, with `scannedAt`), if any.
+    pub result: Option<ExternalScanResult>,
+}
+
+/// Where the background queue's events go: the window, or a test.
+pub(crate) trait ScanEvents: Send + Sync {
+    fn progress(&self, event: ExternalScanProgress);
+    fn background(&self, event: BackgroundScanEvent);
+    fn dangerous(&self, event: BackgroundScanDangerous);
+}
+
+impl<R: tauri::Runtime> ScanEvents for tauri::AppHandle<R> {
+    fn progress(&self, event: ExternalScanProgress) {
+        let _ = event.emit(self);
+    }
+
+    fn background(&self, event: BackgroundScanEvent) {
+        let _ = event.emit(self);
+    }
+
+    fn dangerous(&self, event: BackgroundScanDangerous) {
+        let _ = event.emit(self);
+    }
 }
 
 /// Progress of `prepare_scanner` and `setup_scanner`: one line of uv's
@@ -248,6 +408,34 @@ pub(crate) struct ScannerState {
     /// remembers its report only if it did not change since the run began.
     generation: Arc<AtomicU64>,
     updates: Mutex<HashMap<String, ExternalReport>>,
+    /// What the last detection found (runtime kind and version): keys the
+    /// result cache for lookups that start nothing (cards, a review that
+    /// opens). Unknown until then: the pinned uvx form.
+    ran: Mutex<Option<Ran>>,
+    /// The background scans (M62), one at a time.
+    background: Mutex<Queue>,
+}
+
+/// One background scan.
+#[derive(Debug, Clone)]
+struct Job {
+    id: String,
+    run_id: String,
+    /// The switch-off generation when it was queued.
+    since: u64,
+    rescan: bool,
+}
+
+/// The background scans waiting and the one running; `worker` while a
+/// thread works through them; `events`: where the last enqueue sends
+/// them (for a cancel of a waiting scan).
+#[derive(Default)]
+struct Queue {
+    next: u64,
+    pending: VecDeque<Job>,
+    current: Option<Job>,
+    worker: bool,
+    events: Option<Arc<dyn ScanEvents>>,
 }
 
 impl ScannerState {
@@ -274,16 +462,37 @@ impl ScannerState {
     }
 
     /// Cancels the run `run_id`, or every run and the Prepare or Set up
-    /// with `None` (the next one too, when none is registered yet).
+    /// with `None` (the next one too, when none is registered yet). A
+    /// background scan `run_id` that still waits leaves the queue and
+    /// finishes as `not_scanned` (`canceled`).
     pub(crate) fn cancel(&self, run_id: Option<&str>) {
-        let running = self.running();
-        for (id, flag) in running.iter() {
-            if run_id.is_none() || id.as_deref() == run_id {
-                flag.store(true, Ordering::SeqCst);
+        {
+            let running = self.running();
+            for (id, flag) in running.iter() {
+                if run_id.is_none() || id.as_deref() == run_id {
+                    flag.store(true, Ordering::SeqCst);
+                }
+            }
+            if run_id.is_none() && !self.preparing.load(Ordering::SeqCst) {
+                self.cancel_pending.store(true, Ordering::SeqCst);
             }
         }
-        if run_id.is_none() && !self.preparing.load(Ordering::SeqCst) {
-            self.cancel_pending.store(true, Ordering::SeqCst);
+        let Some(run_id) = run_id else {
+            return;
+        };
+        let (dropped, events) = {
+            let mut queue = self.queue();
+            let at = queue.pending.iter().position(|job| job.run_id == run_id);
+            (
+                at.and_then(|at| queue.pending.remove(at)),
+                queue.events.clone(),
+            )
+        };
+        if let (Some(job), Some(events)) = (dropped, events) {
+            events.background(BackgroundScanEvent {
+                result: Some(canceled_result(&self.ran().version)),
+                ..BackgroundScanEvent::of(&job, BackgroundScanState::Finished)
+            });
         }
     }
 
@@ -405,6 +614,164 @@ impl ScannerState {
         }
         self.forget_updates();
     }
+
+    /// What the last detection found, else the pinned uvx form.
+    pub(crate) fn ran(&self) -> Ran {
+        self.ran
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .unwrap_or_else(Ran::pinned)
+    }
+
+    /// Remembers what a detection found.
+    pub(crate) fn detected(&self, ran: Option<&Ran>) {
+        if let Some(ran) = ran {
+            *self.ran.lock().unwrap_or_else(PoisonError::into_inner) = Some(ran.clone());
+        }
+    }
+
+    fn queue(&self) -> std::sync::MutexGuard<'_, Queue> {
+        self.background
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Where skill `id`'s background scan is, with its run id.
+    pub(crate) fn background_of(&self, id: &str) -> Option<(ExternalScanState, String)> {
+        let queue = self.queue();
+        if let Some(job) = queue.current.as_ref().filter(|job| job.id == id) {
+            return Some((ExternalScanState::Scanning, job.run_id.clone()));
+        }
+        queue
+            .pending
+            .iter()
+            .find(|job| job.id == id)
+            .map(|job| (ExternalScanState::Queued, job.run_id.clone()))
+    }
+
+    /// Queues a background scan of skill `id`'s store copy and starts the
+    /// worker when none runs; its run id. Already queued or running: that
+    /// run's id (a queued one scans again when `rescan` asks for it).
+    pub(crate) fn enqueue(
+        self: &Arc<Self>,
+        core: Arc<Core>,
+        events: Arc<dyn ScanEvents>,
+        id: &str,
+        rescan: bool,
+    ) -> String {
+        let mut queue = self.queue();
+        queue.events = Some(Arc::clone(&events));
+        if let Some(job) = queue.current.as_ref().filter(|job| job.id == id) {
+            return job.run_id.clone();
+        }
+        if let Some(job) = queue.pending.iter_mut().find(|job| job.id == id) {
+            job.rescan |= rescan;
+            return job.run_id.clone();
+        }
+        queue.next += 1;
+        let job = Job {
+            id: id.to_owned(),
+            run_id: format!("background-{}", queue.next),
+            since: self.generation(),
+            rescan,
+        };
+        let run_id = job.run_id.clone();
+        events.background(BackgroundScanEvent::of(&job, BackgroundScanState::Queued));
+        queue.pending.push_back(job);
+        if !queue.worker {
+            queue.worker = true;
+            let state = Arc::clone(self);
+            std::thread::spawn(move || state.work(&core, events.as_ref()));
+        }
+        run_id
+    }
+
+    /// The worker: one background scan after the other until none waits.
+    /// A scan's last events go out once it is no longer `current`, so a
+    /// card that reads its status then never sees it still scanning.
+    fn work(&self, core: &Core, events: &dyn ScanEvents) {
+        loop {
+            let job = {
+                let mut queue = self.queue();
+                queue.current = queue.pending.pop_front();
+                match &queue.current {
+                    Some(job) => job.clone(),
+                    None => {
+                        queue.worker = false;
+                        return;
+                    }
+                }
+            };
+            let (last, dangerous) = self.run_job(core, events, &job);
+            self.queue().current = None;
+            events.background(last);
+            if let Some(dangerous) = dangerous {
+                events.dangerous(dangerous);
+            }
+        }
+    }
+
+    /// One background scan: a cached result of exactly this content, else
+    /// a run, kept only while the scanner stays on. Emits `started` and the
+    /// progress; answers the last event (`finished` or `failed`) and, for
+    /// a dangerous result, the notification's.
+    fn run_job(
+        &self,
+        core: &Core,
+        events: &dyn ScanEvents,
+        job: &Job,
+    ) -> (BackgroundScanEvent, Option<BackgroundScanDangerous>) {
+        let failed = |error: IpcError| {
+            (
+                BackgroundScanEvent {
+                    error: Some(error),
+                    ..BackgroundScanEvent::of(job, BackgroundScanState::Failed)
+                },
+                None,
+            )
+        };
+        if self.generation() != job.since {
+            return failed(turned_off_meanwhile());
+        }
+        let running = match self.start(Some(job.run_id.clone())) {
+            Ok(running) => running,
+            Err(err) => return failed(err),
+        };
+        events.background(BackgroundScanEvent::of(job, BackgroundScanState::Started));
+        let mut progress = |step| events.progress(ExternalScanProgress::of(&job.run_id, step));
+        let scanned = scan_installed(
+            core,
+            &job.id,
+            Run {
+                cancel: &running.flag,
+                generation: &self.generation,
+                since: job.since,
+                rescan: job.rescan,
+                progress: Some(&mut progress),
+            },
+        );
+        drop(running);
+        let (name, scanned) = match scanned {
+            Ok(scanned) => scanned,
+            Err(err) => return failed(err),
+        };
+        self.detected(scanned.ran.as_ref());
+        let result = scanned.result(&core.env);
+        let dangerous = (scanned.report.status == ExternalStatus::Scanned
+            && scanned.report.verdict == Verdict::Dangerous)
+            .then(|| BackgroundScanDangerous {
+                id: job.id.clone(),
+                name,
+                run_id: job.run_id.clone(),
+                result: result.clone(),
+            });
+        let finished = BackgroundScanEvent {
+            result: Some(result),
+            ..BackgroundScanEvent::of(job, BackgroundScanState::Finished)
+        };
+        (finished, dangerous)
+    }
 }
 
 pub(crate) struct Running<'a> {
@@ -490,6 +857,7 @@ pub fn status(core: &Core) -> CmdResult<ExternalScannerStatus> {
         private_uv: status.private_uv,
         private_uv_present: status.private_uv_present,
         setup_supported: status.setup_supported,
+        install_choice: status.install.into(),
     })
 }
 
@@ -572,25 +940,128 @@ fn require_enabled(core: &Core) -> CmdResult<()> {
     }
 }
 
+/// One run's controls.
+pub struct Run<'a> {
+    pub cancel: &'a AtomicBool,
+    /// Bumped when the scanner is turned off: the run keeps its result
+    /// (attached, remembered, cached) only while it still reads `since`.
+    pub generation: &'a AtomicU64,
+    pub since: u64,
+    /// "Scan again": the result cache is not read (a fresh result is
+    /// still written).
+    pub rescan: bool,
+    /// Gets each analyzer step of the run (none for a cache hit).
+    pub progress: Option<&'a mut dyn FnMut(Step)>,
+}
+
+impl<'a> Run<'a> {
+    /// A run that reads the cache and reports no steps.
+    pub fn new(cancel: &'a AtomicBool, generation: &'a AtomicU64, since: u64) -> Self {
+        Self {
+            cancel,
+            generation,
+            since,
+            rescan: false,
+            progress: None,
+        }
+    }
+}
+
+/// What one run answered.
+#[derive(Debug, Clone)]
+pub struct Scanned {
+    pub report: ExternalReport,
+    /// When the remembered result was made (a cache hit, or a fresh
+    /// `scanned` result just written).
+    pub scanned_at: Option<String>,
+    /// Read from the result cache: nothing ran.
+    pub cached: bool,
+    /// What detection found (none when it was not ready).
+    pub ran: Option<Ran>,
+}
+
+impl Scanned {
+    pub fn result(&self, env: &Env) -> ExternalScanResult {
+        ExternalScanResult {
+            cached: self.cached,
+            scanned_at: self.scanned_at.clone(),
+            ..ExternalScanResult::of(env, &self.report)
+        }
+    }
+}
+
 /// One run, while the scanner is on: the switch is checked before
 /// detection, again just before the scanner starts, and once more after
 /// it ends, so a run the user turned off meanwhile
 /// (`set_scanner_enabled(false)` also cancels it) leaves no report behind.
 /// On but not ready: the `not_scanned` report (`not_available` /
-/// `not_prepared`), nothing runs.
-fn scan(core: &Core, files: &SkillFiles, cancel: &AtomicBool) -> CmdResult<ExternalReport> {
+/// `not_prepared`), nothing runs. Ready: unless `run.rescan`, a result
+/// remembered for exactly this content, runtime and version answers
+/// without a run; a fresh `scanned` result is remembered (M62), and
+/// forgotten again when the scanner was turned off as it was written.
+fn scan(core: &Core, files: &SkillFiles, run: &mut Run<'_>) -> CmdResult<Scanned> {
     require_enabled(core)?;
     let runner = skillspector::prepare_run(&core.env, core.fs.as_ref(), &core.home);
     require_enabled(core)?;
-    let report = match runner {
-        Ok(runner) => runner.scan_files(&core.env, &core.home, files, Some(cancel)),
+    let fs = core.fs.as_ref();
+    let hash = content_hash(files);
+    let mut scanned = match runner {
+        Ok(runner) => {
+            let ran = Ran::of(runner.runtime());
+            let hit = (!run.rescan)
+                .then(|| results::get(fs, &core.home, &hash, &ran))
+                .flatten();
+            match hit {
+                Some(hit) => Scanned {
+                    report: hit.report,
+                    scanned_at: Some(hit.scanned_at),
+                    cached: true,
+                    ran: Some(ran),
+                },
+                None => Scanned {
+                    report: runner.scan_files_with(
+                        &core.env,
+                        &core.home,
+                        files,
+                        Some(run.cancel),
+                        run.progress
+                            .as_mut()
+                            .map(|progress| &mut **progress as &mut dyn FnMut(Step)),
+                    ),
+                    scanned_at: None,
+                    cached: false,
+                    ran: Some(ran),
+                },
+            }
+        }
         Err(mut report) => {
-            report.content_hash = Some(content_hash(files));
-            report
+            report.content_hash = Some(hash.clone());
+            Scanned {
+                report,
+                scanned_at: None,
+                cached: false,
+                ran: None,
+            }
         }
     };
     require_enabled(core)?;
-    Ok(report)
+    let moved = || run.generation.load(Ordering::SeqCst) != run.since;
+    if moved() {
+        return Err(turned_off_meanwhile());
+    }
+    if !scanned.cached
+        && let Some(ran) = &scanned.ran
+    {
+        scanned.scanned_at =
+            results::put(fs, &core.home, ran, &scanned.report).map(|cached| cached.scanned_at);
+        // Turned off between the check and the write: `turned_off` bumps
+        // the generation first, so a write it raced is seen here.
+        if moved() {
+            results::remove(fs, &core.home, &hash, ran);
+            return Err(turned_off_meanwhile());
+        }
+    }
+    Ok(scanned)
 }
 
 /// `external_scan_required` when SkillSpector is on and ready but
@@ -604,12 +1075,87 @@ pub(crate) fn require_report(core: &Core, has_report: bool) -> CmdResult<()> {
     {
         return Ok(());
     }
-    Err(IpcError {
+    Err(external_scan_required())
+}
+
+fn external_scan_required() -> IpcError {
+    IpcError {
         code: ErrorCode::ExternalScanRequired,
         message: "SkillSpector is on but has not scanned this content yet; run the scan, \
                   then try again"
             .to_owned(),
+    }
+}
+
+/// [`require_report`] for a review without a report ("Install after both
+/// scans"): SkillSpector on and ready, a result remembered for exactly
+/// this content and the runtime that would run is attached (it gates the
+/// install like a fresh one); none is `external_scan_required`.
+pub(crate) fn attach_remembered_or_require(core: &Core, prepared: &mut Prepared) -> CmdResult<()> {
+    if prepared.external().is_some() {
+        return Ok(());
+    }
+    let Some(runtime) = skillspector::required_runtime(&core.env, core.fs.as_ref(), &core.home)
+        .map_err(|err| ipc(core, &err))?
+    else {
+        return Ok(());
+    };
+    let hash = content_hash(prepared.files());
+    let hit = results::get(core.fs.as_ref(), &core.home, &hash, &Ran::of(&runtime))
+        .ok_or_else(external_scan_required)?;
+    prepared.set_external(Some(hit.report));
+    Ok(())
+}
+
+/// Whether SkillSpector is turned on and ready, so a background scan can
+/// run (detection: up to three `--version` probes).
+pub(crate) fn ready(core: &Core) -> CmdResult<bool> {
+    skillspector::required(&core.env, core.fs.as_ref(), &core.home).map_err(|err| ipc(core, &err))
+}
+
+/// What a ready status runs (runtime kind and version).
+fn ran_of(status: &ExternalScannerStatus) -> Option<Ran> {
+    let kind = match status.runtime? {
+        ScannerRuntime::Uvx => RuntimeKind::Uvx,
+        ScannerRuntime::Path => RuntimeKind::Path,
+    };
+    Some(Ran {
+        kind,
+        version: status.version.clone()?,
     })
+}
+
+/// A background scan canceled while it waited: `not_scanned`
+/// (`canceled`).
+fn canceled_result(version: &str) -> ExternalScanResult {
+    let report =
+        ExternalReport::not_scanned(skillspector::SCANNER, version, NotScanned::Canceled, None);
+    ExternalScanResult {
+        scanner: report.scanner.into(),
+        version: report.version,
+        status: report.status.into(),
+        reason: report.reason.map(ExternalNotScanned::from),
+        verdict: report.verdict.into(),
+        incomplete: false,
+        findings: Vec::new(),
+        detail: None,
+        cached: false,
+        scanned_at: None,
+    }
+}
+
+/// Whether SkillSpector is turned on (a settings read, nothing runs).
+pub(crate) fn enabled(core: &Core) -> CmdResult<bool> {
+    Ok(skillspector::settings(core.fs.as_ref(), &core.home)
+        .map_err(|err| ipc(core, &err))?
+        .enabled)
+}
+
+/// Remembers the install review's choice on this machine (no store
+/// commit).
+pub fn set_install_choice(core: &Core, choice: ExternalScanMode) -> CmdResult<()> {
+    skillspector::set_install_choice(core.fs.as_ref(), &core.home, choice.into())
+        .map_err(|err| ipc(core, &err))
 }
 
 /// `scanner_unavailable`: the scanner was turned off while a run went on.
@@ -620,44 +1166,66 @@ fn turned_off_meanwhile() -> IpcError {
     }
 }
 
-/// Scans an install review's content and attaches the report to it. An
-/// earlier report is dropped first; the new one is attached only while
-/// `generation` still reads `since` (the scanner was not turned off
-/// since the run began). The caller holds the review's lock throughout.
-pub fn scan_review(
-    core: &Core,
-    prepared: &mut Prepared,
-    cancel: &AtomicBool,
-    generation: &AtomicU64,
-    since: u64,
-) -> CmdResult<ExternalScanResult> {
+/// Scans an install review's content (or takes the result remembered for
+/// it) and attaches the report to it. An earlier report is dropped first;
+/// the new one is attached only while `run.generation` still reads
+/// `run.since` (the scanner was not turned off since the run began). The
+/// caller holds the review's lock throughout.
+pub fn scan_review(core: &Core, prepared: &mut Prepared, mut run: Run<'_>) -> CmdResult<Scanned> {
     prepared.set_external(None);
-    let report = scan(core, prepared.files(), cancel)?;
-    if generation.load(Ordering::SeqCst) != since {
+    let scanned = scan(core, prepared.files(), &mut run)?;
+    attach(prepared, scanned, &run)
+}
+
+/// Attaches `scanned` to the review unless the scanner was turned off
+/// since `run` began.
+fn attach(prepared: &mut Prepared, scanned: Scanned, run: &Run<'_>) -> CmdResult<Scanned> {
+    if run.generation.load(Ordering::SeqCst) != run.since {
         return Err(turned_off_meanwhile());
     }
-    let result = ExternalScanResult::of(&core.env, &report);
-    prepared.set_external(Some(report));
+    prepared.set_external(Some(scanned.report.clone()));
     // Turned off between the check and the attach: `turned_off` could not
     // take this review's lock, so drop the report here.
-    if generation.load(Ordering::SeqCst) != since {
+    if run.generation.load(Ordering::SeqCst) != run.since {
         prepared.set_external(None);
         return Err(turned_off_meanwhile());
     }
-    Ok(result)
+    Ok(scanned)
+}
+
+/// The result remembered for an install review's content, attached to the
+/// review, when SkillSpector is on; starts nothing (`ran` is what the last
+/// detection found). `None`: nothing remembered, nothing changed.
+pub fn remembered_review(
+    core: &Core,
+    prepared: &mut Prepared,
+    ran: &Ran,
+    generation: &AtomicU64,
+    since: u64,
+) -> CmdResult<Option<Scanned>> {
+    if !enabled(core)? {
+        return Ok(None);
+    }
+    let hash = content_hash(prepared.files());
+    let Some(hit) = results::get(core.fs.as_ref(), &core.home, &hash, ran) else {
+        return Ok(None);
+    };
+    let cancel = AtomicBool::new(false);
+    let run = Run::new(&cancel, generation, since);
+    let scanned = Scanned {
+        report: hit.report,
+        scanned_at: Some(hit.scanned_at),
+        cached: true,
+        ran: Some(ran.clone()),
+    };
+    attach(prepared, scanned, &run).map(Some)
 }
 
 /// Scans the content the last update check of `id` fetched (the cache
-/// clone, not fetched again); `update_skill` gates on the report.
-pub fn scan_update(
-    core: &Core,
-    id: &str,
-    cancel: &AtomicBool,
-) -> CmdResult<(ExternalReport, ExternalScanResult)> {
-    let store = core.open_store()?.ok_or_else(|| IpcError {
-        code: ErrorCode::NotFound,
-        message: "there is no skill in the store yet".to_owned(),
-    })?;
+/// clone, not fetched again); `update_skill` gates on the report. Update
+/// reviews always run (`run.rescan` is set); the result is remembered.
+pub fn scan_update(core: &Core, id: &str, mut run: Run<'_>) -> CmdResult<Scanned> {
+    let store = core.open_store()?.ok_or_else(no_store)?;
     let files = install::cached_latest(&store, &super::skills::sx(core), id)
         .map_err(|err| ipc(core, &err))?
         .ok_or_else(|| IpcError {
@@ -665,32 +1233,105 @@ pub fn scan_update(
             message: format!("skill {id:?} has no checked update; check for updates again"),
         })?;
     drop(store);
-    let report = scan(core, &files, cancel)?;
-    let result = ExternalScanResult::of(&core.env, &report);
-    Ok((report, result))
+    run.rescan = true;
+    scan(core, &files, &mut run)
 }
 
-/// Scans a library skill's store content; report only.
-pub fn scan_library(core: &Core, id: &str, cancel: &AtomicBool) -> CmdResult<ExternalScanResult> {
-    let store = core.open_store()?.ok_or_else(|| IpcError {
+fn no_store() -> IpcError {
+    IpcError {
         code: ErrorCode::NotFound,
         message: "there is no skill in the store yet".to_owned(),
-    })?;
+    }
+}
+
+/// Scans a library skill's store content (or takes the result remembered
+/// for it); report only.
+pub fn scan_library(core: &Core, id: &str, run: Run<'_>) -> CmdResult<Scanned> {
+    scan_installed(core, id, run).map(|(_, scanned)| scanned)
+}
+
+/// Scans skill `id`'s store copy: its name (frontmatter `name`, else the
+/// id) and the answer.
+fn scan_installed(core: &Core, id: &str, mut run: Run<'_>) -> CmdResult<(String, Scanned)> {
+    let store = core.open_store()?.ok_or_else(no_store)?;
     let files = skill_store::read_content(&store, id).map_err(|err| ipc(core, &err))?;
+    let name = skill_store::read_meta(&store, id)
+        .ok()
+        .flatten()
+        .and_then(|meta| meta.name)
+        .unwrap_or_else(|| id.to_owned());
     drop(store);
-    let report = scan(core, &files, cancel)?;
-    Ok(ExternalScanResult::of(&core.env, &report))
+    let scanned = scan(core, &files, &mut run)?;
+    Ok((name, scanned))
+}
+
+/// Each skill's SkillSpector state for its card: queued or scanning in
+/// the background, else scanned when a result is remembered for its
+/// current store content (`ran`: what the last detection found), else
+/// not scanned. Starts nothing.
+pub(crate) fn statuses(
+    core: &Core,
+    state: &ScannerState,
+    ids: &[String],
+) -> CmdResult<Vec<SkillExternalScanStatus>> {
+    let store = core.open_store()?;
+    let ran = state.ran();
+    Ok(ids
+        .iter()
+        .map(|id| {
+            let result = store
+                .as_ref()
+                .and_then(|store| skill_store::read_content(store, id).ok())
+                .and_then(|files| {
+                    results::get(core.fs.as_ref(), &core.home, &content_hash(&files), &ran)
+                })
+                .map(|hit| {
+                    Scanned {
+                        report: hit.report,
+                        scanned_at: Some(hit.scanned_at),
+                        cached: true,
+                        ran: Some(ran.clone()),
+                    }
+                    .result(&core.env)
+                });
+            let (scan_state, run_id) = match state.background_of(id) {
+                Some((scan_state, run_id)) => (scan_state, Some(run_id)),
+                None if result.is_some() => (ExternalScanState::Scanned, None),
+                None => (ExternalScanState::NotScanned, None),
+            };
+            SkillExternalScanStatus {
+                id: id.clone(),
+                state: scan_state,
+                run_id,
+                result,
+            }
+        })
+        .collect())
+}
+
+impl BackgroundScanEvent {
+    fn of(job: &Job, state: BackgroundScanState) -> Self {
+        Self {
+            id: job.id.clone(),
+            run_id: job.run_id.clone(),
+            state,
+            result: None,
+            error: None,
+        }
+    }
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn scanner_status(state: tauri::State<'_, AppState>) -> CmdResult<ExternalScannerStatus> {
     let uv_files = state.scanner.uv_files();
-    blocking(&state, "scanner_status", move |core| {
+    let status = blocking(&state, "scanner_status", move |core| {
         let _probe = uv_files.read().unwrap_or_else(PoisonError::into_inner);
         status(core)
     })
-    .await
+    .await?;
+    state.scanner.detected(ran_of(&status).as_ref());
+    Ok(status)
 }
 
 /// Downloads the pinned SkillSpector once (uv on `PATH`, or the uv Surjection
@@ -816,30 +1457,75 @@ pub async fn set_scanner_enabled(
     .await
 }
 
+/// Emits each step of run `run_id` as `ExternalScanProgress`.
+fn progress_to(events: &dyn ScanEvents, run_id: &str) -> impl FnMut(Step) {
+    move |step| events.progress(ExternalScanProgress::of(run_id, step))
+}
+
 /// Runs the scanner on an install review's content and attaches the
 /// report: `install_reviewed_skill` then needs `allowDangerous` for a
-/// dangerous external verdict. `run_id` names the run for
-/// `cancel_external_scan`.
+/// dangerous external verdict. Unless `rescan` ("Scan again"), a result
+/// remembered for exactly this content answers without a run (`cached`).
+/// `run_id` names the run for `cancel_external_scan` and its
+/// `ExternalScanProgress` events.
 #[tauri::command]
 #[specta::specta]
 pub async fn external_scan_review(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     token: String,
     run_id: String,
+    rescan: bool,
 ) -> CmdResult<ExternalScanResult> {
     logged("external_scan_review", async move {
         let since = state.scanner.generation();
         let generation = state.scanner.generation_counter();
         let review = state.review(&token)?;
-        let running = state.scanner.start(Some(run_id))?;
+        let running = state.scanner.start(Some(run_id.clone()))?;
         let flag = Arc::clone(&running.flag);
-        let result = run_blocking(&state, move |core| {
+        let scanned = run_blocking(&state, move |core| {
             let mut prepared = review.lock().unwrap_or_else(PoisonError::into_inner);
-            scan_review(core, &mut prepared, &flag, &generation, since)
+            let mut progress = progress_to(&app, &run_id);
+            let run = Run {
+                rescan,
+                progress: Some(&mut progress),
+                ..Run::new(&flag, &generation, since)
+            };
+            let scanned = scan_review(core, &mut prepared, run)?;
+            Ok((scanned.result(&core.env), scanned.ran))
         })
         .await;
         drop(running);
-        result
+        let (result, ran) = scanned?;
+        state.scanner.detected(ran.as_ref());
+        Ok(result)
+    })
+    .await
+}
+
+/// The result remembered for an install review's content, attached to the
+/// review (so "Install after both scans" needs no run), when SkillSpector
+/// is on: shown at once with its date and "Scan again". Starts nothing;
+/// `null` when nothing is remembered.
+#[tauri::command]
+#[specta::specta]
+pub async fn cached_external_scan_review(
+    state: tauri::State<'_, AppState>,
+    token: String,
+) -> CmdResult<Option<ExternalScanResult>> {
+    logged("cached_external_scan_review", async move {
+        let since = state.scanner.generation();
+        let generation = state.scanner.generation_counter();
+        let ran = state.scanner.ran();
+        let review = state.review(&token)?;
+        run_blocking(&state, move |core| {
+            let mut prepared = review.lock().unwrap_or_else(PoisonError::into_inner);
+            Ok(
+                remembered_review(core, &mut prepared, &ran, &generation, since)?
+                    .map(|scanned| scanned.result(&core.env)),
+            )
+        })
+        .await
     })
     .await
 }
@@ -848,10 +1534,11 @@ pub async fn external_scan_review(
 /// and remembers the report for `update_skill(id, latest, ..)`. A report
 /// remembered for `id` before is dropped first, so a failed run never
 /// leaves an older one. `latest` is the checked commit; when the source
-/// moved on since, `update_skill` answers `entry_changed`.
+/// moved on since, `update_skill` answers `entry_changed`. Always runs.
 #[tauri::command]
 #[specta::specta]
 pub async fn external_scan_update(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     id: String,
     latest: String,
@@ -860,14 +1547,28 @@ pub async fn external_scan_update(
     logged("external_scan_update", async move {
         let _ = latest;
         let since = state.scanner.generation();
+        let generation = state.scanner.generation_counter();
         let _ = state.scanner.take_update(&id);
-        let running = state.scanner.start(Some(run_id))?;
+        let running = state.scanner.start(Some(run_id.clone()))?;
         let flag = Arc::clone(&running.flag);
         let key = id.clone();
-        let result = run_blocking(&state, move |core| scan_update(core, &id, &flag)).await;
+        let scanned = run_blocking(&state, move |core| {
+            let mut progress = progress_to(&app, &run_id);
+            let run = Run {
+                progress: Some(&mut progress),
+                ..Run::new(&flag, &generation, since)
+            };
+            let scanned = scan_update(core, &id, run)?;
+            Ok((scanned.result(&core.env), scanned))
+        })
+        .await;
         drop(running);
-        let (report, result) = result?;
-        if !state.scanner.remember_update_since(&key, report, since) {
+        let (result, scanned) = scanned?;
+        state.scanner.detected(scanned.ran.as_ref());
+        if !state
+            .scanner
+            .remember_update_since(&key, scanned.report, since)
+        {
             return Err(turned_off_meanwhile());
         }
         Ok(result)
@@ -876,19 +1577,101 @@ pub async fn external_scan_update(
 }
 
 /// Runs the scanner on a library skill's store content; report only.
+/// Unless `rescan`, a result remembered for exactly this content answers
+/// without a run (`cached`).
 #[tauri::command]
 #[specta::specta]
 pub async fn external_scan_skill(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     id: String,
     run_id: String,
+    rescan: bool,
 ) -> CmdResult<ExternalScanResult> {
     logged("external_scan_skill", async move {
-        let running = state.scanner.start(Some(run_id))?;
+        let since = state.scanner.generation();
+        let generation = state.scanner.generation_counter();
+        let running = state.scanner.start(Some(run_id.clone()))?;
         let flag = Arc::clone(&running.flag);
-        let result = run_blocking(&state, move |core| scan_library(core, &id, &flag)).await;
+        let scanned = run_blocking(&state, move |core| {
+            let mut progress = progress_to(&app, &run_id);
+            let run = Run {
+                rescan,
+                progress: Some(&mut progress),
+                ..Run::new(&flag, &generation, since)
+            };
+            let scanned = scan_library(core, &id, run)?;
+            Ok((scanned.result(&core.env), scanned.ran))
+        })
+        .await;
         drop(running);
-        result
+        let (result, ran) = scanned?;
+        state.scanner.detected(ran.as_ref());
+        Ok(result)
+    })
+    .await
+}
+
+/// Each skill's SkillSpector state for its card (same order as `ids`):
+/// queued or scanning in the background, scanned (with the remembered
+/// result of its current content), or not scanned. Starts nothing.
+#[tauri::command]
+#[specta::specta]
+pub async fn external_scan_statuses(
+    state: tauri::State<'_, AppState>,
+    ids: Vec<String>,
+) -> CmdResult<Vec<SkillExternalScanStatus>> {
+    let scanner = Arc::clone(&state.scanner);
+    blocking(&state, "external_scan_statuses", move |core| {
+        statuses(core, &scanner, &ids)
+    })
+    .await
+}
+
+/// Queues a background scan of library skill `id`'s store copy (a card's
+/// "Scan now"); its run id, also when it was already queued or running.
+/// `scanner_unavailable` while SkillSpector is off.
+#[tauri::command]
+#[specta::specta]
+pub async fn queue_external_scan(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    rescan: bool,
+) -> CmdResult<String> {
+    logged("queue_external_scan", async move {
+        let known = id.clone();
+        run_blocking(&state, move |core| require_queueable(core, &known)).await?;
+        let core = state.core()?;
+        Ok(state.scanner.enqueue(core, Arc::new(app), &id, rescan))
+    })
+    .await
+}
+
+/// `scanner_unavailable` while SkillSpector is off, `not_found` when the
+/// store has no skill `id`.
+pub(crate) fn require_queueable(core: &Core, id: &str) -> CmdResult<()> {
+    require_enabled(core)?;
+    let store = core.open_store()?.ok_or_else(no_store)?;
+    skill_store::read_meta(&store, id)
+        .map_err(|err| ipc(core, &err))?
+        .map(|_| ())
+        .ok_or_else(|| IpcError {
+            code: ErrorCode::NotFound,
+            message: format!("skill {id:?} is not in the store"),
+        })
+}
+
+/// Remembers the install review's choice on this machine without
+/// installing (`install_reviewed_skill` also remembers it).
+#[tauri::command]
+#[specta::specta]
+pub async fn set_scanner_install_choice(
+    state: tauri::State<'_, AppState>,
+    choice: ExternalScanMode,
+) -> CmdResult<()> {
+    blocking(&state, "set_scanner_install_choice", move |core| {
+        set_install_choice(core, choice)
     })
     .await
 }

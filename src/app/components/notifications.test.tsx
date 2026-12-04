@@ -65,4 +65,44 @@ describe("notifications", () => {
     fireEvent.click(view);
     expect(onAction).toHaveBeenCalled();
   });
+
+  it("keeps a persistent warning until an action closes it, and runs its second action (1.3.0)", () => {
+    const disable = vi.fn();
+    function Warn() {
+      const { notify } = useNotifications();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            notify({
+              tone: "error",
+              message: "SkillSpector rated tidy dangerous.",
+              actionLabel: "View",
+              onAction: () => undefined,
+              secondary: { label: "Disable everywhere", onAction: disable },
+              persistent: true,
+            })
+          }
+        >
+          warn
+        </button>
+      );
+    }
+    render(
+      <NotificationProvider>
+        <Warn />
+      </NotificationProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "warn" }));
+    waitOut();
+    waitOut();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("SkillSpector rated tidy dangerous.");
+    fireEvent.click(screen.getByRole("button", { name: "Disable everywhere" }));
+    expect(disable).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(screen.queryByText("SkillSpector rated tidy dangerous.")).toBeNull();
+  });
 });

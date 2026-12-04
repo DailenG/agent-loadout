@@ -198,7 +198,7 @@ pub struct AppState {
     reviews: Mutex<Reviews>,
     /// External scans in flight and update reviews' external reports
     /// (#27).
-    pub(crate) scanner: scanner::ScannerState,
+    pub(crate) scanner: Arc<scanner::ScannerState>,
     /// The data folder was written by a newer Surjection (M56): the window
     /// shows a blocking screen and `core` is `unsupported_schema`.
     pub(crate) newer: Option<NewerData>,
@@ -258,7 +258,7 @@ impl AppState {
             core,
             picked: Mutex::new(HashMap::new()),
             reviews: Mutex::new(Reviews::default()),
-            scanner: scanner::ScannerState::default(),
+            scanner: Arc::default(),
             newer,
             legacy_notice: Mutex::new(legacy_notice),
         }

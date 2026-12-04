@@ -16,3 +16,8 @@ SkillSpector publishes no JSON Schema. Every report says so in `skill.source`.
 - `malformed.txt`: a truncated report.
 
 The test stub (`skillspector-stub` in the testkit) prints them, as `skillspector` or as `uvx`.
+
+`stderr/info-2.13.7.txt` (M62) is **captured**, unlike the reports: the stderr of a real warm SkillSpector 2.13.7
+`--no-llm` scan of anthropics/skills `mcp-builder` with `SKILLSPECTOR_LOG_LEVEL=INFO`, taken in Windows Sandbox on
+2026-12-03. Each analyzer logs one line when it finishes (YARA also logs its rule count first), in no fixed order,
+then the meta analyzer and deduplication. A cold run first prints uv's download lines; those are not in it.

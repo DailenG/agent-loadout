@@ -22,13 +22,20 @@ type AppNotification = {
   tone: NotificationTone;
   actionLabel?: string;
   onAction?: () => void;
+  secondary?: NotificationAction;
 };
+
+export type NotificationAction = { label: string; onAction: () => void };
 
 export type NotifyInput = {
   message: string;
   tone?: NotificationTone;
   actionLabel?: string;
   onAction?: () => void;
+  /** A second action beside the first (1.3.0: a dangerous background scan's Disable everywhere). */
+  secondary?: NotificationAction;
+  /** Stays until the user closes it or takes an action: a warning that must not slip by unread. */
+  persistent?: boolean;
 };
 
 type NotificationContextValue = {
@@ -99,11 +106,14 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
       tone: input.tone ?? "info",
       actionLabel: input.actionLabel,
       onAction: input.onAction,
+      secondary: input.secondary,
     };
 
     setNotifications((current) => [...current, notification]);
-    delays.current.set(notificationId, input.actionLabel ? ACTION_AUTO_DISMISS_DELAY_MS : AUTO_DISMISS_DELAY_MS);
-    schedule(notificationId);
+    if (!input.persistent) {
+      delays.current.set(notificationId, input.actionLabel || input.secondary ? ACTION_AUTO_DISMISS_DELAY_MS : AUTO_DISMISS_DELAY_MS);
+      schedule(notificationId);
+    }
   }, [schedule]);
 
   useEffect(() => () => {
@@ -157,6 +167,18 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
                 }}
               >
                 {notification.actionLabel}
+              </button>
+            ) : null}
+            {notification.secondary ? (
+              <button
+                className="app-notification__action"
+                type="button"
+                onClick={() => {
+                  notification.secondary?.onAction();
+                  dismiss(notification.id);
+                }}
+              >
+                {notification.secondary.label}
               </button>
             ) : null}
             <button

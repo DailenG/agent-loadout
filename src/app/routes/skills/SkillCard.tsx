@@ -14,13 +14,13 @@ import { PlaceholderPath } from "@/app/components/PlaceholderPath";
 import { displayPath } from "@/app/routes/projects/labels";
 import { toolLogoUrl } from "@/app/components/ToolLogo";
 import { errorMessage, t } from "@/i18n/en";
-import type { SkillClient, SkillInfo, SkillProject, SkillUpdateCheck } from "@/ipc/bindings";
+import type { SkillClient, SkillExternalScanStatus, SkillInfo, SkillProject, SkillUpdateCheck } from "@/ipc/bindings";
 import type { TrustAnswer } from "@/app/components/TrustDialog";
 import { DeleteIcon, PowerToggleIcon, RefreshIcon } from "../mcp/icons";
 import { useSkillActions } from "./actions";
 import { OpenFolderIcon, SkillMonogram, ViewFileIcon } from "./icons";
 import { formatSize, LINK_METHOD_KEYS, ORIGIN_KEYS, monogram } from "./labels";
-import { SkillExternalScanButton, SkillExternalScanDialog } from "./SkillExternalScan";
+import { SkillExternalScanDialog, SkillExternalScanPanel, SkillScanBadge } from "./SkillExternalScan";
 import { SkillFileDialog, SkillUpdateDialog } from "./SkillFileDialog";
 import { ProjectSkillPanel, ToolSyncPanel } from "./ToolSyncPanel";
 
@@ -59,6 +59,8 @@ export type SkillCardProps = {
   onActiveChange?: (skillId: string, active: boolean) => void;
   /** Just revealed by a toast's View: highlighted for a moment. */
   revealed?: boolean;
+  /** SkillSpector's status for this skill (1.3.0); undefined while SkillSpector is off or not ready. */
+  externalScan?: SkillExternalScanStatus;
 };
 
 // Memoized: a refetch or a search keystroke re-renders only the cards whose props changed.
@@ -385,7 +387,7 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
             ))}
           </ul>
         ) : null}
-        <SkillExternalScanButton skill={skill} onOpen={() => setDialog("external")} />
+        <SkillExternalScanPanel skill={skill} status={props.externalScan} onOpen={() => setDialog("external")} />
       </section>
       {project ? (
         <ProjectSkillPanel skill={skill} project={project} clients={clients} />
@@ -455,6 +457,7 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
                               ))}
                             </div>
                           ) : null}
+                          {props.externalScan ? <SkillScanBadge status={props.externalScan} /> : null}
                         </>
                       ) : null}
                     </div>
@@ -475,6 +478,7 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
                             </span>
                           ) : null}
                         </div>
+                        {props.externalScan ? <SkillScanBadge status={props.externalScan} /> : null}
                       </div>
                     ) : null}
                   </div>
@@ -684,7 +688,13 @@ export const SkillCard = memo(function SkillCard(props: SkillCardProps) {
           onClose={() => setDialog(null)}
         />
       ) : null}
-      {dialog === "external" ? <SkillExternalScanDialog skill={skill} onClose={() => setDialog(null)} /> : null}
+      {dialog === "external" ? (
+        <SkillExternalScanDialog
+          skill={skill}
+          cached={props.externalScan?.state === "scanned" ? props.externalScan.result : null}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
     </>
   );
 });

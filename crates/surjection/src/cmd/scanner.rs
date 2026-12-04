@@ -46,8 +46,9 @@ enum ScannerCommand {
     /// `surject scanner remove` undoes it.
     Setup,
     /// Download the pinned SkillSpector into uv's cache once (runs `uvx
-    /// --python 3.13 --from skillspector==2.13.7 skillspector --version`).
-    /// Needs uv on PATH; scans never download anything.
+    /// --python 3.13 --exclude-newer 2026-11-25T00:00:00Z --from
+    /// skillspector==2.13.7 skillspector --version`). Needs uv on PATH;
+    /// scans never download anything.
     Prepare,
     /// Run SkillSpector on skill installs and updates on this machine
     /// (locally; see `surject scanner status`).

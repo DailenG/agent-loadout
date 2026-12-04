@@ -38,6 +38,9 @@ import type {
   McpUpdateCheck,
   TrustGrantArg,
   McpCheckoutReview,
+  BackgroundScanDangerous,
+  BackgroundScanEvent,
+  ExternalScanProgress,
   ExternalScanResult,
   ScannerPrepareProgress,
   ScanVerdict,
@@ -78,6 +81,12 @@ export type MockTransport = Transport & {
   focus(): void;
   /** Fires the drift watcher's listeners, as an outside file change would. */
   changeTargets(): void;
+  /** Fires a SkillSpector progress event, as a run's analyzer step would (1.3.0). */
+  scanProgress(progress: ExternalScanProgress): void;
+  /** Fires a background queue event (1.3.0). */
+  backgroundScan(event: BackgroundScanEvent): void;
+  /** Fires the dangerous background result event (1.3.0). */
+  backgroundScanDangerous(event: BackgroundScanDangerous): void;
 };
 
 export const MOCK_APP_INFO: AppInfo = { version: "0.0.0-mock", platform: "linux" };
@@ -439,6 +448,7 @@ export const MOCK_SKILL_INSTALLED: SkillInstalled = {
   warnings: [],
   scan: MOCK_SCAN_CLEAN,
   external: null,
+  backgroundScan: null,
 };
 
 /** What `review_git_skill` / `review_local_skill` answer by default. */
@@ -586,6 +596,7 @@ const RECORDED: Record<string, true> = {
   checkMcpSourceUpdate: true,
   reviewMcpCheckout: true,
   externalScanReview: true,
+  cachedExternalScanReview: true,
   externalScanUpdate: true,
   setScannerEnabled: true,
 };
@@ -630,6 +641,19 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
   const focusListeners = new Set<() => void>();
   const targetListeners = new Set<() => void>();
   const scannerListeners = new Set<(progress: ScannerPrepareProgress) => void>();
+  const progressListeners = new Set<(progress: ExternalScanProgress) => void>();
+  const backgroundListeners = new Set<(event: BackgroundScanEvent) => void>();
+  const dangerousListeners = new Set<(event: BackgroundScanDangerous) => void>();
+  /** `listen` for one payload type: resolves to the unsubscribe, as Tauri's does. */
+  const listen =
+    <T,>(listeners: Set<(payload: T) => void>) =>
+    async (handler: (payload: T) => void) => {
+      listeners.add(handler);
+      return () => {
+        listeners.delete(handler);
+      };
+    };
+  const fire = <T,>(listeners: Set<(payload: T) => void>, payload: T) => listeners.forEach((listener) => listener(payload));
   const subscribe = (listeners: Set<() => void>) => async (handler: () => void) => {
     listeners.add(handler);
     return () => {
@@ -642,12 +666,22 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
   // What the reviews and update checks this transport answered asked for (whoever answered them: a
   // default or an override), so the default installs, saves and updates refuse like the backend.
   const skillReviews = new Map<string, MockGate>();
+  // Like the backend, a review's external scan holds the review until it settles: its install waits for it.
+  const reviewLocks = new Map<string, Promise<unknown>>();
   const mcpReviews = new Map<string, McpSourceReview>();
   const skillChecks = new Map<string, MockGate>();
   const mcpChecks = new Map<string, MockGate>();
   const mcpCheckouts = new Map<string, MockGate>();
   const catalogState: CatalogMockState = { ...defaultCatalogState(), ...options.catalogs };
-  const scannerState: ScannerMockState = { ...defaultScannerState(), ...options.scanner };
+  // The cache is written as scans finish: a copy, so a seeded object stays as the test wrote it.
+  const scannerSeed = { ...defaultScannerState(), ...options.scanner };
+  const scannerState: ScannerMockState = { ...scannerSeed, cache: { ...scannerSeed.cache } };
+  const scanner = scannerCommands(scannerState, {
+    prepare: (progress) => fire(scannerListeners, progress),
+    progress: (progress) => fire(progressListeners, progress),
+    background: (event) => fire(backgroundListeners, event),
+    dangerous: (event) => fire(dangerousListeners, event),
+  });
   /** The clients `listServers` answers (an override's too), for the add-flow defaults. */
   const listedClients = async (): Promise<ClientInfo[]> => {
     const list = await merged.listServers();
@@ -656,7 +690,7 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
 
   const defaults: Commands = {
     ...catalogCommands(catalogState, { mcp: MOCK_MCP_REVIEW, skill: MOCK_SKILL_REVIEW }),
-    ...scannerCommands(scannerState, (progress) => scannerListeners.forEach((listener) => listener(progress))),
+    ...scanner.commands,
     appInfo: async () => options.appInfo ?? MOCK_APP_INFO,
     dataHome: async () => options.dataHome ?? ok(MOCK_DATA_HOME),
     dataFolderCheck: async () => ok(null),
@@ -799,8 +833,19 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     installGitSkill: async () => ok(MOCK_SKILL_INSTALLED),
     reviewGitSkill: async () => ok(MOCK_SKILL_REVIEW),
     reviewLocalSkill: async () => ok({ ...MOCK_SKILL_REVIEW, source: { kind: "local", url: null, path: null, gitRef: null, commit: null } }),
-    installReviewedSkill: async (token, _id, _renameIfTaken, allowDangerous, trust, movedTrust) =>
-      gateRefusal(skillReviews.get(token), trust, movedTrust, allowDangerous) ?? ok(MOCK_SKILL_INSTALLED),
+    // Install now (1.3.0): with SkillSpector on and no report on the review, the installed skill is queued.
+    installReviewedSkill: async (token, _id, _renameIfTaken, allowDangerous, trust, movedTrust, external) => {
+      await reviewLocks.get(token);
+      const gate = skillReviews.get(token);
+      const refused = gateRefusal(gate, trust, movedTrust, allowDangerous);
+      if (refused) {
+        return refused;
+      }
+      scannerState.installChoice = external;
+      const queue = external === "background" && scannerState.enabled && scannerState.availability === "ready" && !gate?.scans[1];
+      const installed = MOCK_SKILL_INSTALLED;
+      return ok({ ...installed, backgroundScan: queue ? scanner.queueBackground(installed.id, installed.name) : null });
+    },
     discardSkillReview: async () => ok(null),
     listSources: async () => ok([]),
     checkSourceTrust: async () => ok(MOCK_TRUST_ASK),
@@ -946,7 +991,17 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
         calls.push(name as keyof Commands);
         invocations.push({ command: name as keyof Commands, args });
         const answer = (handler as (...rest: unknown[]) => unknown)(...args);
-        return name in RECORDED ? Promise.resolve(answer).then((result) => record(name, args, result)) : answer;
+        const settled = name in RECORDED ? Promise.resolve(answer).then((result) => record(name, args, result)) : answer;
+        if (name === "externalScanReview") {
+          const token = args[0] as string;
+          const lock = Promise.resolve(settled).finally(() => {
+            if (reviewLocks.get(token) === lock) {
+              reviewLocks.delete(token);
+            }
+          });
+          reviewLocks.set(token, lock);
+        }
+        return settled;
       },
     ]),
   ) as Commands;
@@ -976,8 +1031,9 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     if (name === "reviewGitSkill" || name === "reviewLocalSkill" || name === "reviewCatalogSkill") {
       const review = answered.data as SkillInstallReview;
       skillReviews.set(review.token, { trust: review.trust, movedTrust: review.movedTrust, scans: [review.scan] });
-    } else if (name === "externalScanReview" || name === "externalScanUpdate") {
-      const gates = name === "externalScanReview" ? skillReviews : skillChecks;
+    } else if (name === "externalScanReview" || name === "externalScanUpdate" || (name === "cachedExternalScanReview" && answered.data)) {
+      // A cache hit is attached to the review like a run's result (1.3.0).
+      const gates = name === "externalScanUpdate" ? skillChecks : skillReviews;
       const gate = gates.get(args[0] as string);
       if (gate) {
         gates.set(args[0] as string, { ...gate, scans: [gate.scans[0], externalGateScan(answered.data as ExternalScanResult)] });
@@ -1013,6 +1069,9 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     changeTargets() {
       targetListeners.forEach((listener) => listener());
     },
+    scanProgress: (progress) => fire(progressListeners, progress),
+    backgroundScan: (event) => fire(backgroundListeners, event),
+    backgroundScanDangerous: (event) => fire(dangerousListeners, event),
     window: {
       minimize: async () => {
         windowCalls.push("minimize");
@@ -1030,12 +1089,10 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     },
     events: {
       onTargetsChanged: subscribe(targetListeners),
-      onScannerPrepareProgress: async (handler) => {
-        scannerListeners.add(handler);
-        return () => {
-          scannerListeners.delete(handler);
-        };
-      },
+      onScannerPrepareProgress: listen(scannerListeners),
+      onExternalScanProgress: listen(progressListeners),
+      onBackgroundScan: listen(backgroundListeners),
+      onBackgroundScanDangerous: listen(dangerousListeners),
     },
   };
 }

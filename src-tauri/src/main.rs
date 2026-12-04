@@ -7,7 +7,9 @@
 
 mod commands;
 
-use commands::scanner::ScannerPrepareProgress;
+use commands::scanner::{
+    BackgroundScanDangerous, BackgroundScanEvent, ExternalScanProgress, ScannerPrepareProgress,
+};
 use commands::watch::{DriftWatch, TargetsChanged};
 use surjection_core::{brand, diagnostics};
 use tauri::Manager;
@@ -137,8 +139,12 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::scanner::remove_private_uv,
             commands::scanner::set_scanner_enabled,
             commands::scanner::external_scan_review,
+            commands::scanner::cached_external_scan_review,
             commands::scanner::external_scan_update,
             commands::scanner::external_scan_skill,
+            commands::scanner::external_scan_statuses,
+            commands::scanner::queue_external_scan,
+            commands::scanner::set_scanner_install_choice,
             commands::scanner::cancel_external_scan,
             commands::skills::list_skills,
             commands::skills::list_skill_tool_dirs,
@@ -198,7 +204,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::welcome::first_run_state,
             commands::welcome::dismiss_welcome,
         ])
-        .events(collect_events![TargetsChanged, ScannerPrepareProgress])
+        .events(collect_events![
+            TargetsChanged,
+            ScannerPrepareProgress,
+            ExternalScanProgress,
+            BackgroundScanEvent,
+            BackgroundScanDangerous
+        ])
         .error_handling(ErrorHandlingMode::Result)
         // One TypeScript type per Rust type: the IPC types serialize and
         // deserialize alike, so the `_Serialize`/`_Deserialize` split adds

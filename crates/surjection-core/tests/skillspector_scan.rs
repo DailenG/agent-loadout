@@ -238,6 +238,8 @@ fn pinned(uv: bool, offline: bool) -> Vec<String> {
     out.extend(args(&[
         "--python",
         "3.13",
+        "--exclude-newer",
+        skillspector::EXCLUDE_NEWER,
         "--from",
         "skillspector==2.13.7",
         "skillspector",
@@ -483,9 +485,10 @@ fn detection_prefers_a_ready_uvx_then_skillspector_then_prepare() {
     assert_eq!(runtime.kind, RuntimeKind::Uvx);
     assert_eq!(runtime.program, uv);
     assert!(
-        runtime
-            .command_line()
-            .ends_with(" tool run --python 3.13 --from skillspector==2.13.7 skillspector"),
+        runtime.command_line().ends_with(
+            " tool run --python 3.13 --exclude-newer 2026-11-25T00:00:00Z --from \
+             skillspector==2.13.7 skillspector"
+        ),
         "{}",
         runtime.command_line()
     );
@@ -991,6 +994,7 @@ fn the_scan_timeout_is_capped() {
         skillspector::Settings {
             enabled: true,
             timeout_secs: secs,
+            ..skillspector::Settings::default()
         }
         .timeout()
     };
@@ -1082,7 +1086,7 @@ fn required_only_when_on_and_ready() {
     ] {
         let settings = skillspector::Settings {
             enabled,
-            timeout_secs: None,
+            ..skillspector::Settings::default()
         };
         assert_eq!(
             skillspector::wanted(&settings, choice),
@@ -1278,4 +1282,148 @@ fn a_dangerous_report_blocks_the_update_of_that_content() {
     );
     let content = store::read_content(&store, "tidy").unwrap();
     assert!(String::from_utf8_lossy(&content["SKILL.md"]).contains("Order"));
+}
+
+/// The hand-made INFO stderr of a 2.13.7 scan (`fixtures/skillspector/stderr`).
+fn info_lines() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/skillspector/stderr/info-2.13.7.txt");
+    std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
+}
+
+/// Probe, Prepare and scan resolve alike: each uvx call passes the same
+/// `--exclude-newer`, or uv would resolve (and download) again.
+#[test]
+fn every_uvx_call_pins_the_same_resolution() {
+    let fx = Fx::new();
+    let stub = stub(&fx, &["uvx"]);
+    let env = noisy_env(&fx, &stub);
+    prepare(&fx, &env, None).0.unwrap();
+    stub.answer(&output("safe.json"), 0);
+    let report = runner(&env, &fx).scan_files(&env, &fx.home, &files(), None);
+    assert_eq!(report.status, ExternalStatus::Scanned, "{report:?}");
+    let calls = stub.calls();
+    let kinds = (
+        calls
+            .iter()
+            .any(|call| !call.argv.contains(&"--offline".to_owned())),
+        calls
+            .iter()
+            .any(|call| call.argv.contains(&"--version".to_owned())),
+        calls.iter().any(StubCall::is_scan),
+    );
+    assert_eq!(
+        kinds,
+        (true, true, true),
+        "Prepare, probes, a scan: {calls:?}"
+    );
+    for call in &calls {
+        let at = call
+            .argv
+            .iter()
+            .position(|arg| arg == "--exclude-newer")
+            .unwrap_or_else(|| panic!("no --exclude-newer: {:?}", call.argv));
+        assert_eq!(
+            call.argv[at + 1],
+            skillspector::EXCLUDE_NEWER,
+            "{:?}",
+            call.argv
+        );
+        assert_eq!(
+            call.argv
+                .iter()
+                .filter(|arg| *arg == "--exclude-newer")
+                .count(),
+            1
+        );
+    }
+}
+
+/// With progress, the scan alone gets `SKILLSPECTOR_LOG_LEVEL=INFO` (and
+/// no other `SKILLSPECTOR_*`), and only allowlisted analyzers come out,
+/// each once, counted up to the allowlist's length.
+#[test]
+fn a_scan_with_progress_reports_allowlisted_steps_only() {
+    let fx = Fx::new();
+    let stub = stub(&fx, &["uvx"]);
+    stub.set_prepared(true);
+    stub.set(&StubConfig {
+        stdout: output("safe.json"),
+        stderr: Some(info_lines()),
+        ..StubConfig::default()
+    });
+    let env = noisy_env(&fx, &stub);
+    let mut steps = Vec::new();
+    let report = runner(&env, &fx).scan_files_with(
+        &env,
+        &fx.home,
+        &files(),
+        None,
+        Some(&mut |step| steps.push(step)),
+    );
+    assert_eq!(report.status, ExternalStatus::Scanned, "{report:?}");
+    let total = skillspector::progress::ANALYZERS.len();
+    assert_eq!(steps.len(), total, "{steps:?}");
+    for (index, step) in steps.iter().enumerate() {
+        assert_eq!(step.done as usize, index + 1);
+        assert_eq!(step.total as usize, total);
+        assert!(skillspector::progress::ANALYZERS.contains(&step.analyzer));
+    }
+    assert_eq!(steps[0].analyzer, "behavioral_ast");
+    assert_eq!(steps[total - 1].analyzer, "static_patterns_tool_misuse");
+
+    let calls = stub.calls();
+    for call in &calls {
+        let skillspector_vars: Vec<(&String, &String)> = call
+            .env
+            .iter()
+            .filter(|(key, _)| key.to_ascii_uppercase().starts_with("SKILLSPECTOR_"))
+            .collect();
+        if call.is_scan() {
+            assert_eq!(
+                skillspector_vars,
+                [(&"SKILLSPECTOR_LOG_LEVEL".to_owned(), &"INFO".to_owned())],
+                "{call:?}"
+            );
+        } else {
+            assert!(skillspector_vars.is_empty(), "the probe: {call:?}");
+        }
+    }
+
+    // Without progress (the CLI): nothing of SKILLSPECTOR_* at all.
+    runner(&env, &fx).scan_files(&env, &fx.home, &files(), None);
+    let plain = stub.scans().pop().unwrap();
+    assert_clean_call(&fx, &plain);
+}
+
+/// A failed scan with progress names its error, not an analyzer's line.
+#[test]
+fn a_failed_scan_with_progress_names_the_error() {
+    let fx = Fx::new();
+    let stub = stub(&fx, &["uvx"]);
+    stub.set_prepared(true);
+    stub.set(&StubConfig {
+        stderr: Some(format!(
+            "{}Error: the skill folder is empty\n",
+            info_lines()
+        )),
+        exit: 2,
+        ..StubConfig::default()
+    });
+    let env = noisy_env(&fx, &stub);
+    let report =
+        runner(&env, &fx).scan_files_with(&env, &fx.home, &files(), None, Some(&mut |_| {}));
+    assert_eq!(report.reason, Some(NotScanned::Failed), "{report:?}");
+    let detail = report.detail.unwrap_or_default();
+    assert!(detail.contains("the skill folder is empty"), "{detail}");
+
+    stub.set(&StubConfig {
+        stderr: Some(info_lines()),
+        exit: 2,
+        ..StubConfig::default()
+    });
+    let report =
+        runner(&env, &fx).scan_files_with(&env, &fx.home, &files(), None, Some(&mut |_| {}));
+    let detail = report.detail.unwrap_or_default();
+    assert!(!detail.contains("[skillspector."), "{detail}");
 }

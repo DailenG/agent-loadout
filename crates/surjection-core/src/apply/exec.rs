@@ -689,30 +689,32 @@ pub(crate) fn swap_file(
     loop {
         match fs.replace(&temp, file) {
             Ok(()) => return Ok(true),
-            Err(err) if is_sharing_violation(&err) && Instant::now() < deadline => {
+            Err(err) if is_sharing_violation(&err) => {
                 // Access denied here is also what a read-only file gives
                 // (the read-only attribute, an ACL without DELETE on the
                 // file and FILE_DELETE_CHILD on its folder) as well as a
                 // handle held without delete sharing: only a file the
                 // probe (which asks for write and delete) finds writable is
-                // waited for as a lock.
+                // waited for as a lock. Checked on every attempt, so a
+                // first attempt that lands after the deadline (a busy
+                // machine) still reports a read-only file as one.
                 if let Some(kind) = refused(fs, &err, file) {
                     discard();
                     return Err(access::read_only_target(kind, file));
                 }
+                if Instant::now() >= deadline {
+                    discard();
+                    return Err(CoreError::new(
+                        ErrorCode::FileLocked,
+                        format!(
+                            "another process kept the file open for {} s: {err}",
+                            LOCK_RETRY.as_secs()
+                        ),
+                    )
+                    .with_path(file));
+                }
                 thread::sleep(pause.min(deadline.saturating_duration_since(Instant::now())));
                 pause = (pause * 2).min(Duration::from_millis(200));
-            }
-            Err(err) if is_sharing_violation(&err) => {
-                discard();
-                return Err(CoreError::new(
-                    ErrorCode::FileLocked,
-                    format!(
-                        "another process kept the file open for {} s: {err}",
-                        LOCK_RETRY.as_secs()
-                    ),
-                )
-                .with_path(file));
             }
             Err(err) => {
                 discard();
