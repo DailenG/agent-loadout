@@ -89,10 +89,12 @@ a service account: [Get started with 1Password Service Accounts](https://www.1pa
 
 ## Check that it worked
 
-**Check all** in Settings still checks with your own sign-in, so it can
-show **Resolved** for an item the service account can't read. To test the
-service account itself, start any command through `surject exec` with one of
-your references:
+Once a token is set, **Check all** in Settings (and `surject secrets
+check`) read 1Password as the service account too, so they show what your
+servers will get. An item the service account can't read shows as
+**Missing**, for example one still in the Personal or Private vault. To
+test one reference directly, start any command through `surject exec`
+with it:
 
 ```powershell
 surject exec --ref 'TEST=op://MCP/GitHub PAT/credential' -- whoami

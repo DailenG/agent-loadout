@@ -331,9 +331,9 @@ the items must be in another vault: see
 
 `surject exec` now reads 1Password as the service account, which sees only
 the vaults and Environments chosen when it was created, and never Personal,
-Private or a Families account's default Shared vault. **Check all** still
-checks with your own sign-in, so it can show **Resolved** anyway. Test with
-`surject exec --ref 'TEST=op://VAULT/ITEM/FIELD' -- whoami`: a `surject-exec:`
+Private or a Families account's default Shared vault. **Check all** uses
+the service account too, and shows such an item as **Missing**. To test
+one reference: `surject exec --ref 'TEST=op://VAULT/ITEM/FIELD' -- whoami`: a `surject-exec:`
 error names what 1Password refused. Move the item to a vault the service
 account has and update the alias, or create a service account with that
 vault ([Stop 1Password prompts with a service account](how-to/op-service-account.md)).
