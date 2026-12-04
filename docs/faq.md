@@ -206,8 +206,8 @@ Not yet. The CLI builds on macOS with
 `cargo install --git https://github.com/DailenG/surjection surjection`.
 
 **How do I get 1Password to stop prompting?**
-Store a service account token (`surject secrets service-account set`); see
-[troubleshooting](troubleshooting.md#1password-asks-for-approval-every-time-a-client-starts-a-server).
+Use a 1Password service account; personal and Families accounts can create
+one too. See [Stop 1Password prompts with a service account](how-to/op-service-account.md).
 
 **Where do I report a bug or a security problem?**
 Bugs: [GitHub issues](https://github.com/DailenG/surjection/issues).

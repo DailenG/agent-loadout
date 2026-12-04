@@ -213,6 +213,12 @@ export function SecretsSection({ onOpenPending }: SecretsSectionProps) {
               <p>
                 {t(data.serviceAccountSet ? "settings.secrets.serviceAccount.set" : "settings.secrets.serviceAccount.unset")}
               </p>
+              <p>
+                {/* A fixed help topic: `open_help` opens only the URLs in its table. */}
+                <button className="ghost-button" type="button" onClick={() => void commands.openHelp("op_service_account")}>
+                  {t("settings.secrets.serviceAccount.howTo")}
+                </button>
+              </p>
             </div>
             <div className="settings-actions">
               <button

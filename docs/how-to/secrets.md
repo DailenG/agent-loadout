@@ -48,7 +48,7 @@ missing:
    that use them. **Used but not defined** names aliases a server needs
    that have no reference yet.
 
-   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/secrets-providers.dark.webp"><img src="../media/secrets-providers.light.webp" alt="Settings, Secrets: environment variables, the OS keyring and the 1Password CLI available, three aliases with their references, and LINEAR_API_KEY used but not defined." width="1062" height="734"></picture>
+   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/secrets-providers.dark.webp"><img src="../media/secrets-providers.light.webp" alt="Settings, Secrets: environment variables, the OS keyring and the 1Password CLI available, three aliases with their references, and LINEAR_API_KEY used but not defined." width="1062" height="772"></picture>
 
 2. Choose **Check all**. The **Secrets checklist** resolves every alias
    (it never shows a value) and marks each one **Resolved**, **Missing**,
@@ -116,6 +116,8 @@ refused with `leak_detected`.
 
 ## More detail
 
+- [Stop 1Password prompts with a service account](op-service-account.md):
+  servers that start without approval prompts, personal accounts included
 - [User guide, Secrets](../user-guide.md#secrets): providers, delivery
   modes, `surject exec`, 1Password service accounts and Environments
 - [Security](../security.md)

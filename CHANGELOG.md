@@ -36,6 +36,11 @@ command keeps working.
 - **SkillSpector progress.** While SkillSpector scans, the app shows how
   many of its checks are done ("7 of 22 checks done") under the elapsed
   time, after a short "Starting SkillSpector" while it loads.
+- **How-to: Stop 1Password prompts with a service account**
+  ([docs](https://surject.dev/docs/how-to/op-service-account)), linked
+  from Settings > Secrets next to the service account token. It covers
+  personal and Families accounts: the items must move out of the Personal
+  or Private vault, and those accounts have lower request limits.
 
 ### Changed
 

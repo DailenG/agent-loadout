@@ -330,6 +330,12 @@ const HELP_PAGES: &[(&str, &str)] = &[
         "uv_install",
         "https://docs.astral.sh/uv/getting-started/installation/",
     ),
+    // The How-to for a 1Password service account, linked from Settings >
+    // Secrets (personal accounts need their items outside Personal/Private).
+    (
+        "op_service_account",
+        "https://surject.dev/docs/how-to/op-service-account",
+    ),
 ];
 
 /// The URL `open_help` opens for `topic`; an error for any other topic, so

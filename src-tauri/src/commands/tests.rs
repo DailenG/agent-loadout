@@ -635,6 +635,10 @@ fn help_pages_come_from_the_fixed_table() {
         tools::help_page("uv_install").unwrap(),
         "https://docs.astral.sh/uv/getting-started/installation/"
     );
+    // Settings > Secrets links the How-to; the page must exist under that name.
+    let how_to = tools::help_page("op_service_account").unwrap();
+    assert_eq!(how_to, "https://surject.dev/docs/how-to/op-service-account");
+    assert!(include_str!("../../../docs/how-to/op-service-account.md").starts_with("# "));
     for refused in ["nope", "https://example.com", ""] {
         assert_eq!(
             tools::help_page(refused).unwrap_err().code(),

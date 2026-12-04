@@ -319,11 +319,24 @@ folder file(s)`): the store files in one commit `migrate: store schema ...`
 
 With `launch` delivery, `surject exec` calls `op` each time a client starts
 the server, and the 1Password app asks to approve the CLI. To avoid the
-prompts, store a 1Password service account token: pipe it to
-`surject secrets service-account set` (Settings, Secrets in the app). It is
-kept in the OS keyring and passed only to `op`. The tradeoff is a
-long-lived token at rest in the keyring, limited to the vaults you grant
-the service account.
+prompts, use a 1Password service account: set its token in Settings,
+Secrets (or pipe it to `surject secrets service-account set`). It is kept
+in the OS keyring and passed only to `op`. The tradeoff is a long-lived
+token at rest in the keyring, limited to the vaults you grant the service
+account. A service account can't read your Personal or Private vault, so
+the items must be in another vault: see
+[Stop 1Password prompts with a service account](how-to/op-service-account.md).
+
+### A server stops starting after you set a service account token
+
+`surject exec` now reads 1Password as the service account, which sees only
+the vaults and Environments chosen when it was created, and never Personal,
+Private or a Families account's default Shared vault. **Check all** still
+checks with your own sign-in, so it can show **Resolved** anyway. Test with
+`surject exec --ref 'TEST=op://VAULT/ITEM/FIELD' -- whoami`: a `surject-exec:`
+error names what 1Password refused. Move the item to a vault the service
+account has and update the alias, or create a service account with that
+vault ([Stop 1Password prompts with a service account](how-to/op-service-account.md)).
 
 ### `multiple accounts found` from 1Password
 

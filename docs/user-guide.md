@@ -1188,7 +1188,7 @@ In the app: Settings, **Secrets** (providers, aliases, **Check all**, the
 Secrets checklist, **Map a 1Password Environment...**, and the 1Password
 service account token).
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="media/secrets-providers.dark.webp"><img src="media/secrets-providers.light.webp" alt="Settings, Secrets: the three providers marked Available, the 1Password service account and account, and the aliases with their references." width="1062" height="734"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="media/secrets-providers.dark.webp"><img src="media/secrets-providers.light.webp" alt="Settings, Secrets: the three providers marked Available, the 1Password service account and account, and the aliases with their references." width="1062" height="772"></picture>
 
 **How a secret reaches the server** (the server's delivery mode, `auto` by
 default, SPEC 11.4):
@@ -1228,7 +1228,10 @@ integration (1Password, Settings, Developer). Then:
 - To avoid approval prompts when clients start servers, store a service
   account token: pipe it to `surject secrets service-account set`. It is
   kept in the OS keyring and passed only to `op`, never to the server. The
-  tradeoff is a long-lived token at rest in the keyring.
+  tradeoff is a long-lived token at rest in the keyring. The service
+  account reads only the vaults it was given, never Personal or Private;
+  [Stop 1Password prompts with a service account](how-to/op-service-account.md)
+  walks through it, personal accounts included.
 
 On a machine without the 1Password CLI, 1Password aliases are "provider
 unavailable" and their servers are blocked on that machine only; map those

@@ -1292,6 +1292,7 @@ const messages = {
   "settings.secrets.serviceAccount.unset": "No token stored; 1Password asks for approval.",
   "settings.secrets.serviceAccount.setAction": "Set token…",
   "settings.secrets.serviceAccount.clearAction": "Clear token",
+  "settings.secrets.serviceAccount.howTo": "How to create a service account (also for personal 1Password accounts)",
   "settings.secrets.serviceAccount.input": "Service account token",
   "settings.secrets.serviceAccount.saved": "Saved the service account token.",
   "settings.secrets.serviceAccount.cleared": "Cleared the service account token.",
