@@ -45,6 +45,15 @@ command keeps working.
   prepares it once more: Settings > Security shows **Prepare** (or **Set
   up**) again, and `surject scanner prepare` does the same.
 
+### Fixed
+
+- Notifications wrap instead of cutting their text off with "…", so a
+  warning or the list of clients a server went to is readable in a narrow
+  window.
+- A read-only client config is reported as read only (not as a file another
+  program keeps open) even when the machine is so busy that the first write
+  attempt comes after the 2-second lock wait.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added

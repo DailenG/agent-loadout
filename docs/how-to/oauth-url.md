@@ -78,7 +78,7 @@ in once in each client.
    notification says, for example, "Added Linear. Enabled in omp, Claude
    Code, Codex." Choose **View** to go to the server's card.
 
-   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/add-server-toast.dark.webp"><img src="../media/add-server-toast.light.webp" alt="The notification Added, with the clients the server is enabled in and a View button." width="488" height="78"></picture>
+   <picture><source media="(prefers-color-scheme: dark)" srcset="../media/add-server-toast.dark.webp"><img src="../media/add-server-toast.light.webp" alt="The notification Added, with the clients the server is enabled in and a View button." width="488" height="87"></picture>
 
 6. **Sign in from each client.** Expand the server's card (**View** does
    this for you). Its **Sign-in** section lists each client the server is
