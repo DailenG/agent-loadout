@@ -639,6 +639,22 @@ fn help_pages_come_from_the_fixed_table() {
     let how_to = tools::help_page("op_service_account").unwrap();
     assert_eq!(how_to, "https://surject.dev/docs/how-to/op-service-account");
     assert!(include_str!("../../../docs/how-to/op-service-account.md").starts_with("# "));
+    // The MCP card links the blocked-delivery entry; its anchor must match the heading.
+    let delivery = tools::help_page("secret_delivery").unwrap();
+    let anchor = delivery.rsplit_once('#').unwrap().1;
+    let heading = docs
+        .lines()
+        .find(|line| line.starts_with("### A client is blocked:"))
+        .expect("the blocked-delivery entry");
+    let slug: String = heading
+        .trim_start_matches('#')
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
+        .map(|c| if c == ' ' { '-' } else { c })
+        .collect();
+    assert_eq!(anchor, slug);
     for refused in ["nope", "https://example.com", ""] {
         assert_eq!(
             tools::help_page(refused).unwrap_err().code(),

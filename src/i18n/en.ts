@@ -492,6 +492,8 @@ const messages = {
   "mcp.card.disableAllApps": "Disable {name} in all tools",
   "mcp.card.bulkToggle.partial": "{enabled}/{total} enabled. Click to enable all",
   "mcp.card.noClients": "No detected client can run this server.",
+  "mcp.card.noSecretFreeDelivery": "{clients}: can't get this server's secret without Surjection writing the value into its config, so it is not set up there.",
+  "mcp.card.noSecretFreeDelivery.help": "What you can do",
   "mcp.empty.title": "No MCP servers yet",
   "mcp.empty.description": "Paste a server URL, a config snippet from any client, or a command, and Surjection fills in the rest. Or bring in the servers your clients already have.",
   "mcp.empty.noMatchTitle": "No matching MCP",

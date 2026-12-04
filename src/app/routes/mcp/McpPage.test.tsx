@@ -292,4 +292,41 @@ describe("McpPage", () => {
     await waitFor(() => expect(drawer).not.toBeInTheDocument());
     expect(expand).toHaveFocus();
   });
+
+  it("names the clients blocked for want of a secret-free delivery and links what to do", async () => {
+    const remote = makeRow({
+      id: "remote",
+      transport: "http",
+      launch: "https://mcp.example.test/mcp",
+      clients: { allDetected: false, clients: ["claude-code", "codex"] },
+      pills: [
+        {
+          client: "claude-code",
+          selected: true,
+          state: "blocked",
+          reason: { code: "no_secret_free_delivery", message: "detail" },
+          readOnly: null,
+        },
+        {
+          client: "codex",
+          selected: true,
+          state: "blocked",
+          reason: { code: "missing_secret", message: "detail" },
+          readOnly: null,
+        },
+      ],
+    });
+    const { user, transport } = renderWithProviders(
+      <McpPage onOpenPending={vi.fn()} onOpenInstall={vi.fn()} onOpenImport={vi.fn()} />,
+      { commands: { listServers: async () => ok({ ...LIST, servers: [remote] }) } },
+    );
+    await screen.findByRole("article", { name: "remote" });
+    await user.click(screen.getByRole("button", { name: t("mcp.card.expandAria", { name: "remote" }) }));
+    // Only the client blocked for delivery is named; a missing secret is another problem.
+    const note = await screen.findByText(t("mcp.card.noSecretFreeDelivery", { clients: "Claude Code" }), {
+      exact: false,
+    });
+    await user.click(within(note).getByRole("button", { name: t("mcp.card.noSecretFreeDelivery.help") }));
+    expect(transport.invocations.find((call) => call.command === "openHelp")?.args).toEqual(["secret_delivery"]);
+  });
 });

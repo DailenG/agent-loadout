@@ -205,6 +205,12 @@ const McpServerCard = memo(function McpServerCard({
   // all / Disable all still send the same choice and the plan reports it blocked.
   const readOnlyPills = enabledPills.filter((entry) => entry.pill.readOnly);
   const allReadyEnabled = readyPills.length > 0 && readyPills.every((entry) => entry.pill.selected);
+  // Clients blocked because they can only take this server's secret as a literal value: say who,
+  // and link the docs on what to do (a fixed help topic, see `open_help`).
+  const noSecretFreeDelivery = pills.filter(
+    (entry) => entry.pill.state === "blocked" && entry.pill.reason?.code === "no_secret_free_delivery",
+  );
+  const { commands } = useTransport();
   const partial = enabledPills.length > 0 && !allReadyEnabled;
   const powerTooltip = allReadyEnabled
     ? t("mcp.card.disableAllApps", { name })
@@ -449,6 +455,16 @@ const McpServerCard = memo(function McpServerCard({
             ) : (
               <p className="mcp-server-card__tool-empty">{t("mcp.card.noClients")}</p>
             )}
+            {noSecretFreeDelivery.length > 0 ? (
+              <p className="mcp-form-hint" role="note">
+                {t("mcp.card.noSecretFreeDelivery", {
+                  clients: noSecretFreeDelivery.map((entry) => entry.client.name).join(", "),
+                })}{" "}
+                <button className="ghost-button" type="button" onClick={() => void commands.openHelp("secret_delivery")}>
+                  {t("mcp.card.noSecretFreeDelivery.help")}
+                </button>
+              </p>
+            ) : null}
           </section>
         </McpServerDetailContainer>
       ) : null}

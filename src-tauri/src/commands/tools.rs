@@ -336,6 +336,12 @@ const HELP_PAGES: &[(&str, &str)] = &[
         "op_service_account",
         "https://surject.dev/docs/how-to/op-service-account",
     ),
+    // Why a client is blocked for a server's secret and what to do, linked
+    // from the MCP card next to the blocked clients.
+    (
+        "secret_delivery",
+        "https://surject.dev/docs/troubleshooting#a-client-is-blocked-this-client-cannot-receive-the-secret-without-writing-it-to-its-config",
+    ),
 ];
 
 /// The URL `open_help` opens for `topic`; an error for any other topic, so
