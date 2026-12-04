@@ -102,6 +102,13 @@ pub struct Resolver<'a> {
     memory: Arc<SecretMemory>,
 }
 
+impl Resolver<'_> {
+    /// Who `op` signs in as for this resolver's calls.
+    pub fn op_identity(&self) -> crate::secrets::delivery::OpIdentity {
+        crate::secrets::delivery::OpIdentity::of(self.env)
+    }
+}
+
 impl<'a> Resolver<'a> {
     /// `memory` is the process's [`SecretMemory`] (`Store::secret_memory`).
     pub fn new(

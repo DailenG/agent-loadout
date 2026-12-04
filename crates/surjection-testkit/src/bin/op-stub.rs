@@ -83,7 +83,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["read", rest @ ..] => match signed_in() {
-            Ok(()) => read(&config, rest),
+            Ok(()) => read(&config, rest, token.is_some()),
             Err(code) => code,
         },
         ["environment", "read", ..] => {
@@ -129,12 +129,13 @@ fn main() -> ExitCode {
     }
 }
 
-fn read(config: &OpStubConfig, rest: &[&str]) -> ExitCode {
+fn read(config: &OpStubConfig, rest: &[&str], as_service_account: bool) -> ExitCode {
     let no_newline = rest.contains(&"--no-newline");
     let Some(reference) = rest.iter().rev().find(|word| !word.starts_with("--")) else {
         return fail("[ERROR] expected a secret reference", 1);
     };
-    match config.items.get(*reference) {
+    let hidden = as_service_account && config.private_items.iter().any(|item| item == reference);
+    match config.items.get(*reference).filter(|_| !hidden) {
         Some(value) => {
             let mut out = std::io::stdout().lock();
             let _ = out.write_all(value.as_bytes());

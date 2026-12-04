@@ -14,6 +14,20 @@ command keeps working.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Secrets checklist says who checked.** With a 1Password service
+  account token set, **Check all** and `surject secrets check` (which
+  already read 1Password as the service account) now say "Checked as the
+  1Password service account", and an item the service account can't read
+  (for example in the Personal or Private vault) shows **Missing** with
+  what to do. With a token, `op` no longer also gets the saved 1Password
+  account (the token names its own).
+- **A client blocked for a secret says why.** When a server's secret can't
+  reach a client without being written into its config, the server's
+  details name those clients and link **What you can do** (the
+  troubleshooting entry on secret delivery).
+
 ## [1.3.0] - 2026-12-04
 
 ### Added

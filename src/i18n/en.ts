@@ -1322,6 +1322,7 @@ const messages = {
   "settings.secrets.checklist.checking": "Checking secrets…",
   "settings.secrets.checklist.empty": "No secrets are needed.",
   "settings.secrets.checklist.blocking": "Blocks apply",
+  "settings.secrets.checklist.checkedAsServiceAccount": "Checked as the 1Password service account",
   "settings.secrets.status.resolved": "Resolved",
   "settings.secrets.status.missing": "Missing",
   "settings.secrets.status.locked": "Locked: sign in or approve",

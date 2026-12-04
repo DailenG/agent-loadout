@@ -11,6 +11,7 @@ const NO_OP_CLI: AliasCheck = {
   source: "store",
   status: "provider_unavailable",
   message: null,
+  checkedAs: null,
   neededBy: [
     { server: "github", clients: ["claude-code", "codex"] },
     { server: "fetch", clients: [] },
@@ -24,6 +25,7 @@ const MISSING: AliasCheck = {
   source: "store",
   status: "missing",
   message: null,
+  checkedAs: null,
   neededBy: [{ server: "slack", clients: ["all-detected"] }],
   blocking: true,
 };
@@ -122,5 +124,14 @@ describe("SecretsChecklist", () => {
     expect(within(slack).getByText(t("settings.secrets.fix.skipped"))).toBeInTheDocument();
     expect(transport.calls.filter((command) => SET_COMMANDS.includes(command))).toEqual([]);
     expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("says when 1Password was checked as the service account", () => {
+    const asUser = renderWithProviders(<SecretsChecklist checks={[NO_OP_CLI, MISSING, RESOLVED]} onChanged={vi.fn()} />);
+    expect(screen.queryByText(t("settings.secrets.checklist.checkedAsServiceAccount"))).toBeNull();
+    asUser.unmount();
+    const item: AliasCheck = { ...NO_OP_CLI, status: "resolved", checkedAs: "service_account", blocking: false };
+    renderWithProviders(<SecretsChecklist checks={[item, MISSING]} onChanged={vi.fn()} />);
+    expect(screen.getByText(t("settings.secrets.checklist.checkedAsServiceAccount"))).toBeInTheDocument();
   });
 });

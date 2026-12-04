@@ -13,6 +13,7 @@ use crate::model::ids::{self, IdKind};
 use crate::model::machine::MachineOverlay;
 use crate::model::secrets::{SecretCatalog, SecretEntry};
 use crate::model::{StoreModel, TomlDocument};
+use crate::secrets::delivery::{OpIdentity, SERVICE_ACCOUNT_NO_ACCESS};
 use crate::secrets::grammar::{SecretRef, TemplatePart, parse_template};
 use crate::secrets::providers::Resolver;
 use crate::secrets::status::{Resolution, SecretStatus};
@@ -349,6 +350,9 @@ pub struct AliasStatus {
     pub resolution: Resolution,
     /// Servers using the alias.
     pub servers: BTreeSet<String>,
+    /// Who `op` signed in as, for a 1Password reference (`op://` or
+    /// `op-env://`); `None` for other references.
+    pub checked_as: Option<OpIdentity>,
 }
 
 /// Checks every alias of the catalog and every alias a server uses (or
@@ -381,18 +385,35 @@ pub fn check(
                         "{name} is not defined in {CATALOG_FILE}"
                     )),
                     servers,
+                    checked_as: None,
                 };
             };
-            let resolution = match alias.parsed() {
+            let parsed = alias.parsed();
+            let (one_password, item) = match &parsed {
+                Ok(SecretRef::OnePassword { .. }) => (true, true),
+                Ok(SecretRef::OnePasswordEnvironment { .. }) => (true, false),
+                _ => (false, false),
+            };
+            let checked_as = one_password.then(|| resolver.op_identity());
+            let mut resolution = match parsed {
                 Ok(reference) => resolver.check(&reference),
                 Err(err) => Resolution::new(SecretStatus::Error, err.message()),
             };
+            // A service account sees an item in a vault it has no access
+            // to as not found.
+            if item
+                && checked_as == Some(OpIdentity::ServiceAccount)
+                && resolution.status == SecretStatus::Missing
+            {
+                resolution = Resolution::missing(SERVICE_ACCOUNT_NO_ACCESS);
+            }
             AliasStatus {
                 alias: name.to_owned(),
                 reference: Some(alias.reference.clone()),
                 source: Some(alias.source),
                 resolution,
                 servers,
+                checked_as,
             }
         })
         .collect()

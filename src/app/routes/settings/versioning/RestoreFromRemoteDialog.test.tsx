@@ -45,6 +45,7 @@ const MISSING: AliasCheck = {
   source: "store",
   status: "missing",
   message: null,
+  checkedAs: null,
   neededBy: [{ server: "github", clients: ["claude-code", "codex"] }],
   blocking: true,
 };

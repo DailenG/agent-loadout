@@ -23,7 +23,7 @@ use surjection_core::secrets::SecretValue;
 use surjection_core::secrets::catalog::{
     self, AliasStatus, AliasUpdate, Catalog, SetScope, keyring_parts,
 };
-use surjection_core::secrets::delivery::{SERVICE_ACCOUNT_KEYRING_ACCOUNT, op_env};
+use surjection_core::secrets::delivery::{OpIdentity, SERVICE_ACCOUNT_KEYRING_ACCOUNT, op_env};
 use surjection_core::secrets::grammar::{SecretRef, is_op_account, is_op_environment_id};
 use surjection_core::secrets::providers::onepassword::OpFeature;
 use surjection_core::secrets::providers::{self, ProviderInfo, Resolver};
@@ -255,6 +255,12 @@ fn check(ctx: &Context, only: &[String]) -> Result<u8, CoreError> {
     } else if statuses.is_empty() {
         println!("No secret aliases.");
     } else {
+        if statuses
+            .iter()
+            .any(|status| status.checked_as == Some(OpIdentity::ServiceAccount))
+        {
+            println!("1Password references checked as the 1Password service account.");
+        }
         for status in &statuses {
             let detail = status
                 .resolution
@@ -321,6 +327,7 @@ fn status_json(status: &AliasStatus, desired: &DesiredState) -> Value {
         "source": status.source.map(|source| source.as_str()),
         "status": status.resolution.status.as_str(),
         "message": status.resolution.message,
+        "checked_as": status.checked_as.map(OpIdentity::as_str),
         "servers": status.servers,
         "clients": clients,
         "fixes": fixes(status),

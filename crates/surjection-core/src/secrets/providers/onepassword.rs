@@ -376,6 +376,16 @@ fn failure(output: &Output) -> Resolution {
     if MISSING.iter().any(|needle| lower.contains(needle)) {
         return Resolution::missing("1Password item, field or Environment variable not found");
     }
+    const NO_ACCESS: [&str; 5] = [
+        "do not have permission",
+        "don't have permission",
+        "not authorized",
+        "access denied",
+        "no access",
+    ];
+    if NO_ACCESS.iter().any(|needle| lower.contains(needle)) {
+        return Resolution::missing("no access to this 1Password item");
+    }
     let first = stderr
         .lines()
         .map(str::trim)

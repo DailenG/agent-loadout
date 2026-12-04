@@ -403,23 +403,64 @@ impl std::fmt::Debug for DeliveryEnv {
 pub const ACCOUNT_VAR: &str = "OP_ACCOUNT";
 
 /// `env` for an `op` child: with the service account token from the OS
-/// keyring (SPEC 11.5) unless `env` already has one, and with `account`
-/// as `OP_ACCOUNT` unless `env` already names one (gate V1 FB-7: with
-/// several accounts signed in to the desktop app, `op` refuses to guess).
-/// An unreadable keyring means no token.
+/// keyring (SPEC 11.5) unless `env` already has one. With a token, `op`
+/// gets no `OP_ACCOUNT` (a token names its own account); without one, it
+/// gets `account` as `OP_ACCOUNT` unless `env` already names one (gate V1
+/// FB-7: with several accounts signed in to the desktop app, `op` refuses
+/// to guess). An unreadable keyring means no token. Every `op` call that
+/// resolves or checks a reference uses this, so `secrets check` sees what
+/// `exec` will.
 pub fn op_env(env: &Env, keyring: &dyn KeyringBackend, account: Option<&str>) -> Env {
-    let env = match account {
-        Some(account) if env.var(ACCOUNT_VAR).is_none() => env.with_var(ACCOUNT_VAR, account),
-        _ => env.clone(),
+    let env = if env.var(SERVICE_ACCOUNT_VAR).is_some() {
+        env.clone()
+    } else {
+        match keyring.get_own(SERVICE_ACCOUNT_KEYRING_ACCOUNT) {
+            Ok(Some(token)) => env.with_var(SERVICE_ACCOUNT_VAR, token.expose()),
+            _ => env.clone(),
+        }
     };
     if env.var(SERVICE_ACCOUNT_VAR).is_some() {
-        return env;
+        return env.without_var(ACCOUNT_VAR);
     }
-    match keyring.get_own(SERVICE_ACCOUNT_KEYRING_ACCOUNT) {
-        Ok(Some(token)) => env.with_var(SERVICE_ACCOUNT_VAR, token.expose()),
+    match account {
+        Some(account) if env.var(ACCOUNT_VAR).is_none() => env.with_var(ACCOUNT_VAR, account),
         _ => env,
     }
 }
+
+/// Who an `op` call signs in as, so a check can say whose access it
+/// tested.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpIdentity {
+    /// `OP_SERVICE_ACCOUNT_TOKEN` (SPEC 11.5).
+    ServiceAccount,
+    /// The user's own sign-in (the desktop app integration).
+    SignedInUser,
+}
+
+impl OpIdentity {
+    /// The identity of an `op` child started with `env` (from [`op_env`]).
+    pub fn of(env: &Env) -> Self {
+        if env.var(SERVICE_ACCOUNT_VAR).is_some() {
+            Self::ServiceAccount
+        } else {
+            Self::SignedInUser
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ServiceAccount => "service_account",
+            Self::SignedInUser => "signed_in_user",
+        }
+    }
+}
+
+/// The check message for a 1Password item the service account cannot
+/// read: `op` reports an item in a vault it has no access to as not found.
+pub const SERVICE_ACCOUNT_NO_ACCESS: &str = "The service account can't read this item. Service \
+     accounts can't use the Personal or Private vault; move the item to a vault the service \
+     account has.";
 
 /// Whether `source` can be delivered when the server starts (`launch`,
 /// `command`): the provider is installed and new enough, and a keyring

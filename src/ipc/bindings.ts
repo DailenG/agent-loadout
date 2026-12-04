@@ -554,6 +554,8 @@ export type AliasCheck = {
 	status: SecretStatusKind,
 	/**  English detail; never a value. */
 	message: string | null,
+	/**  For a 1Password reference: whose access the check tested. */
+	checkedAs: CheckedAs | null,
 	neededBy: NeededBy[],
 	/**
 	 *  Used by a server enabled for at least one client: apply blocks those
@@ -909,6 +911,9 @@ export type ChangeResult = {
 	commit: string | null,
 	apply: ApplyRun | null,
 };
+
+/**  Who `op` signed in as for a 1Password check. */
+export type CheckedAs = "service_account" | "signed_in_user";
 
 /**  The clients a server is enabled for at system scope. */
 export type ClientChoice = {

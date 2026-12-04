@@ -520,3 +520,34 @@ fn setting_an_alias_keeps_comments_and_validates() {
     assert_eq!(err.code(), surjection_core::ErrorCode::InvalidId);
     assert!(!Path::new(&fx.home.store_dir().join("machines")).exists());
 }
+
+#[test]
+fn op_env_uses_the_service_account_token_without_an_account() {
+    use surjection_core::secrets::delivery::{OpIdentity, op_env};
+    const TOKEN: &str = "ops_fake-service-account-token-0002";
+    let fx = Fx::new();
+    let account = |env: &Env| {
+        env.var("OP_ACCOUNT")
+            .map(|v| v.to_string_lossy().into_owned())
+    };
+
+    // No token: the user's sign-in, with the saved account.
+    let env = op_env(&fx.env, &fx.keyring, Some("family.example.com"));
+    assert_eq!(OpIdentity::of(&env), OpIdentity::SignedInUser);
+    assert!(env.var("OP_SERVICE_ACCOUNT_TOKEN").is_none());
+    assert_eq!(account(&env).as_deref(), Some("family.example.com"));
+
+    // A token in the keyring: passed, and no OP_ACCOUNT, even one the
+    // environment set.
+    fx.keyring
+        .insert("surjection", "OP_SERVICE_ACCOUNT_TOKEN", TOKEN);
+    let with_account = fx.env.with_var("OP_ACCOUNT", "work.example.com");
+    let env = op_env(&with_account, &fx.keyring, Some("family.example.com"));
+    assert_eq!(OpIdentity::of(&env), OpIdentity::ServiceAccount);
+    assert_eq!(
+        env.var("OP_SERVICE_ACCOUNT_TOKEN")
+            .map(|v| v.to_string_lossy().into_owned()),
+        Some(TOKEN.to_owned())
+    );
+    assert_eq!(account(&env), None);
+}

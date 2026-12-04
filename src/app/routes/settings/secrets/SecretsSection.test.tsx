@@ -39,6 +39,7 @@ const CHECK: AliasCheck = {
   source: "machine",
   status: "missing",
   message: null,
+  checkedAs: null,
   neededBy: [{ server: "github", clients: ["claude-code"] }],
   blocking: true,
 };

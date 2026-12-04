@@ -136,6 +136,13 @@ impl Env {
         env
     }
 
+    /// A copy without `name`, for the environment of one child process.
+    pub fn without_var(&self, name: &str) -> Env {
+        let mut env = self.clone();
+        env.vars.remove(&var_key(env.os, name));
+        env
+    }
+
     /// The current time from the injected clock.
     pub fn now(&self) -> SystemTime {
         self.clock.now()

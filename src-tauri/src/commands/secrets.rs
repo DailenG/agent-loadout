@@ -22,7 +22,7 @@ use surjection_core::secrets::SecretValue;
 use surjection_core::secrets::catalog::{
     self, AliasUpdate, Catalog, RefSource, SetScope, keyring_parts,
 };
-use surjection_core::secrets::delivery::{SERVICE_ACCOUNT_KEYRING_ACCOUNT, op_env};
+use surjection_core::secrets::delivery::{OpIdentity, SERVICE_ACCOUNT_KEYRING_ACCOUNT, op_env};
 use surjection_core::secrets::grammar::{SecretRef, is_op_account, is_op_environment_id};
 use surjection_core::secrets::providers::onepassword::OpFeature;
 use surjection_core::secrets::providers::{self, ProviderKind, ProviderState, Resolver};
@@ -150,6 +150,23 @@ impl From<SecretStatus> for SecretStatusKind {
     }
 }
 
+/// Who `op` signed in as for a 1Password check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckedAs {
+    ServiceAccount,
+    SignedInUser,
+}
+
+impl From<OpIdentity> for CheckedAs {
+    fn from(identity: OpIdentity) -> Self {
+        match identity {
+            OpIdentity::ServiceAccount => Self::ServiceAccount,
+            OpIdentity::SignedInUser => Self::SignedInUser,
+        }
+    }
+}
+
 /// A server that needs an alias, with the clients it is enabled for.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -170,6 +187,8 @@ pub struct AliasCheck {
     pub status: SecretStatusKind,
     /// English detail; never a value.
     pub message: Option<String>,
+    /// For a 1Password reference: whose access the check tested.
+    pub checked_as: Option<CheckedAs>,
     pub needed_by: Vec<NeededBy>,
     /// Used by a server enabled for at least one client: apply blocks those
     /// entries while the alias is missing.
@@ -346,6 +365,7 @@ pub fn check(core: &Core, only: &[String]) -> CmdResult<Vec<AliasCheck>> {
                 reference: status.reference.clone(),
                 source: status.source.map(Into::into),
                 status: status.resolution.status.into(),
+                checked_as: status.checked_as.map(Into::into),
                 message: status
                     .resolution
                     .message

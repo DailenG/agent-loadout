@@ -24,8 +24,12 @@ export function SecretsChecklist({ checks, onChanged }: SecretsChecklistProps) {
   if (checks.length === 0) {
     return <p className="project-dialog__hint">{t("settings.secrets.checklist.empty")}</p>;
   }
+  const asServiceAccount = checks.some((check) => check.checkedAs === "service_account");
   return (
     <div className="secrets-checklist">
+      {asServiceAccount ? (
+        <p className="project-dialog__hint">{t("settings.secrets.checklist.checkedAsServiceAccount")}</p>
+      ) : null}
       {checks.map((check) => (
         <CheckRow key={check.alias} check={check} onChanged={onChanged} />
       ))}

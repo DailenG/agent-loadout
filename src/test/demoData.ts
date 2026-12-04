@@ -1392,7 +1392,10 @@ const DEMO_PROVIDERS: ProviderEntry[] = [
   },
 ];
 
-/** Check all: Linear's key is missing (it blocks the apply) until a fix in the checklist saves it. */
+/**
+ * Check all: Linear's key is missing (it blocks the apply) until a fix in the checklist saves it. A service
+ * account token is set, so the 1Password item is checked as the service account.
+ */
 function aliasChecks(fixed: ReadonlySet<string>): AliasCheck[] {
   const resolved = (alias: string, reference: string, server: string, clients: string[]): AliasCheck => ({
     alias,
@@ -1400,6 +1403,7 @@ function aliasChecks(fixed: ReadonlySet<string>): AliasCheck[] {
     source: "store",
     status: "resolved",
     message: null,
+    checkedAs: reference.startsWith("op://") ? "service_account" : null,
     neededBy: [{ server, clients }],
     blocking: false,
   });
@@ -1414,6 +1418,7 @@ function aliasChecks(fixed: ReadonlySet<string>): AliasCheck[] {
           source: null,
           status: "missing",
           message: "no reference is defined for this alias",
+          checkedAs: null,
           neededBy: [{ server: "linear", clients: ["omp", "claude-code"] }],
           blocking: true,
         },
@@ -2146,7 +2151,7 @@ export function buildDemoDataset(): MockTransportOptions {
       restoreClientFiles: async (run, file) => ok(restoredFiles(run, file)),
       remotesOverview: async () => ok(REMOTES),
       secretsOverview: async () =>
-        ok({ aliases: ALIASES, undefined: ["LINEAR_API_KEY"], environment: null, opAccount: "work.1password.com", serviceAccountSet: false }),
+        ok({ aliases: ALIASES, undefined: ["LINEAR_API_KEY"], environment: null, opAccount: "work.1password.com", serviceAccountSet: true }),
       secretProviders: async () => ok(DEMO_PROVIDERS),
       checkSecrets: async () => ok(aliasChecks(fixedAliases)),
       setSecretKeyringValue: async (alias) => {

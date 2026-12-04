@@ -1182,7 +1182,9 @@ Check them:
 - `surject secrets check`: resolves every alias and reports its status
   (resolved, missing, locked, provider unavailable, too old, unverifiable),
   never the value; exits 5 when one cannot be resolved. It may prompt for
-  1Password approval.
+  1Password approval. With a service account token set, 1Password
+  references are checked as the service account (the output says so), as
+  `surject exec` will read them.
 
 In the app: Settings, **Secrets** (providers, aliases, **Check all**, the
 Secrets checklist, **Map a 1Password Environment...**, and the 1Password

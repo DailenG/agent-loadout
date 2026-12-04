@@ -89,11 +89,14 @@ a service account: [Get started with 1Password Service Accounts](https://www.1pa
 
 ## Check that it worked
 
-Once a token is set, **Check all** in Settings (and `surject secrets
-check`) read 1Password as the service account too, so they show what your
-servers will get. An item the service account can't read shows as
-**Missing**, for example one still in the Personal or Private vault. To
-test one reference directly, start any command through `surject exec`
+In Settings > Secrets, select **Check all** (or run `surject secrets
+check`). With a token set, 1Password references are checked as the service
+account, so the result is what your servers will get; the checklist says
+"Checked as the 1Password service account". An item the service account
+can't read shows **Missing** with "The service account can't read this
+item": move it to a vault the service account has.
+
+To test one reference end to end, start any command through `surject exec`
 with it:
 
 ```powershell

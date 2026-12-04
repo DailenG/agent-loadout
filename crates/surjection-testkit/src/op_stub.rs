@@ -62,6 +62,10 @@ pub struct OpStubConfig {
     /// `op` does; with any, an `OP_ACCOUNT` not among them fails.
     #[serde(default)]
     pub accounts: Vec<String>,
+    /// Items in a vault the service account cannot read (Personal or
+    /// Private): with a token, `op read` reports them not found.
+    #[serde(default)]
+    pub private_items: Vec<String>,
 }
 
 impl Default for OpStubConfig {
@@ -73,6 +77,7 @@ impl Default for OpStubConfig {
             environments: BTreeMap::new(),
             service_account_token: None,
             accounts: Vec::new(),
+            private_items: Vec::new(),
         }
     }
 }
@@ -133,6 +138,12 @@ impl OpStub {
     /// even when the desktop app is locked; another token fails.
     pub fn set_service_account_token(&mut self, token: &str) -> &mut Self {
         self.config.service_account_token = Some(token.to_owned());
+        self.save()
+    }
+
+    /// Marks `reference` as in a vault the service account cannot read.
+    pub fn set_private_item(&mut self, reference: &str) -> &mut Self {
+        self.config.private_items.push(reference.to_owned());
         self.save()
     }
 
