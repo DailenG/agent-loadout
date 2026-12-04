@@ -353,6 +353,49 @@ the alias at something available there:
 a Git repository or folder can also be blocked on one machine only; see
 [Sources and the scan](#sources-and-the-scan).
 
+### A client is blocked: "This client cannot receive the secret without writing it to its config"
+
+The server needs a secret in a place where this client can only take a
+literal value, and Surjection won't write the value into the client's file
+unless you allow it. So it blocks that client instead. Nothing was written,
+and the other clients are not affected.
+
+Surjection has three ways to hand a secret over without writing it:
+
+- **At server start** (`surject exec`): only for servers the client starts
+  itself (stdio), in their environment variables.
+- **A command the client runs when it connects** (`surject secret get`):
+  oh-my-pi and Pi (`!command` values), and Claude Code (`headersHelper`,
+  for the headers of remote servers). It works for keyring and 1Password
+  item (`op://`) references, **not for 1Password Environment variables**
+  (`op-env://`).
+- **An environment variable the client expands itself**: only in the
+  fields where that client supports it, and only after you export the
+  value (below).
+
+What to do, in this order:
+
+1. **A remote (HTTP) server whose secret comes from a 1Password
+   Environment** (for example after **Map a 1Password Environment**): point
+   that alias at a 1Password item instead. Put the value in an item, use
+   **Copy Secret Reference**, and in **Settings > Secrets > Check all**
+   choose **Choose a 1Password item** on that alias (or `surject secrets
+   set ALIAS --ref 'op://Vault/Item/field'`). Other aliases can stay on the
+   Environment. Whether Environments can be supported here is being looked
+   into in [#53](https://github.com/DailenG/surjection/issues/53).
+2. **The client has no way to run a command or expand a variable in that
+   field**: use the server in a client that can (see the list above), or
+   export the secret to your environment: run `surject env --export` from
+   your shell profile, then set `[delivery] export_provider_secrets = true`
+   in this machine's overlay. The value then sits in your user
+   environment, where any program you start can read it.
+3. **Last resort, allow inline for this server** (`[delivery] mode =
+   "inline"`): the value is written in plain text into that client's
+   config file (never into a shared project file). Prefer 1 or 2.
+
+[Use 1Password for your MCP secrets](how-to/onepassword.md) covers items
+and Environments.
+
 ### Secrets on Linux
 
 The OS keyring on Linux is the Secret Service, provided by gnome-keyring,

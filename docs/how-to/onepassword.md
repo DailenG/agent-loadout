@@ -21,7 +21,7 @@ A server never holds a value. It names an **alias**, such as
 | Reference | Points at | Good for |
 |---|---|---|
 | `op://Vault/Item/field` | One field of one item | Secrets you already keep as items; the most common choice |
-| `op-env://<environment-id>/NAME` | One variable of a 1Password Environment | A set of variables you manage together for a project or a set of servers |
+| `op-env://<environment-id>/NAME` | One variable of a 1Password Environment | A set of variables you manage together, for servers the client starts itself (stdio); not yet for remote servers' headers |
 
 When a client starts the server, `surject exec` asks the 1Password CLI
 (`op`) for the value, hands it to the server in memory, and writes nothing
@@ -80,6 +80,14 @@ surject secrets set GITHUB_TOKEN --ref 'op://Developer/GitHub PAT/credential'
 Use this when you'd rather keep a server's variables together. Each
 Environment variable whose name matches an alias becomes that alias's
 source.
+
+**Environments are for servers the client starts itself (stdio).** A
+remote (HTTP) server's secret, usually a header, can't come from an
+Environment yet: clients that would fetch it with a command when they
+connect (oh-my-pi, Pi, Claude Code) can't get Environment variables that
+way, so Surjection blocks them for that server. Use a 1Password item for
+those aliases instead ([details](../troubleshooting.md#a-client-is-blocked-this-client-cannot-receive-the-secret-without-writing-it-to-its-config);
+support is being looked into in [#53](https://github.com/DailenG/surjection/issues/53)).
 
 1. **Create the Environment** in the 1Password app: **Developer > View
    Environments > New environment**. Add one variable per secret, named
@@ -141,6 +149,7 @@ personal and a work account), `op` refuses to guess and reports
 | **1Password CLI too old** | Update it: `winget upgrade AgileBits.1Password.CLI`, `brew upgrade 1password-cli`. |
 | **Locked: sign in or approve** | Unlock the 1Password app and approve the prompt; check that **Integrate with 1Password CLI** is on. |
 | `multiple accounts found` | Set **1Password account** (above). |
+| A client **BLOCKED**: "cannot receive the secret without writing it to its config" | Usually a remote server whose alias points at an Environment: use a 1Password item for that alias. [All causes and fixes](../troubleshooting.md#a-client-is-blocked-this-client-cannot-receive-the-secret-without-writing-it-to-its-config). |
 | **Provider not available** on one computer only | That computer has no 1Password CLI. Point the alias at the keyring or a variable there with **This machine only**. |
 | No **Copy Secret Reference** in the app | Turn on **Integrate with 1Password CLI** first. |
 
