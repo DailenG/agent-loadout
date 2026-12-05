@@ -23,7 +23,9 @@ function answerText(answer: SecretAnswer): string {
     case "onepassword":
       return t("import.destination.onepasswordRef", { reference: answer.text.trim() });
     case "env":
-      return t("import.destination.envName", { name: answer.text.trim() });
+      return t(answer.userVariable ? "import.destination.envUserVariable" : "import.destination.envName", {
+        name: answer.text.trim(),
+      });
     case "skip":
       return t("import.secret.skip");
   }

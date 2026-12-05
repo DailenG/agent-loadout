@@ -1370,9 +1370,10 @@ const REMOTES: RemotesOverview = {
 };
 
 const ALIASES: AliasEntry[] = [
-  { alias: "GITHUB_TOKEN", reference: "keyring://surjection/GITHUB_TOKEN", source: "store", storeReference: null, description: "Fine-grained token, repo read", envName: "GITHUB_TOKEN", servers: ["github"] },
-  { alias: "SENTRY_TOKEN", reference: "op://Work/Sentry/token", source: "store", storeReference: null, description: null, envName: "SENTRY_TOKEN", servers: ["sentry"] },
-  { alias: "GATEWAY_KEY", reference: "env:GATEWAY_KEY", source: "machine", storeReference: "op://Work/Gateway/key", description: null, envName: "GATEWAY_KEY", servers: [] },
+  { alias: "GITHUB_TOKEN", reference: "keyring://surjection/GITHUB_TOKEN", source: "store", storeReference: null, description: "Fine-grained token, repo read", envName: "GITHUB_TOKEN", servers: ["github"], userVariable: null },
+  { alias: "SENTRY_TOKEN", reference: "op://Work/Sentry/token", source: "store", storeReference: null, description: null, envName: "SENTRY_TOKEN", servers: ["sentry"], userVariable: null },
+  // Set as a Windows user variable from Settings > Secrets (#58): the row shows the badge.
+  { alias: "GATEWAY_KEY", reference: "env:GATEWAY_KEY", source: "machine", storeReference: "op://Work/Gateway/key", description: null, envName: "GATEWAY_KEY", servers: [], userVariable: "GATEWAY_KEY" },
 ];
 
 // Settings > Secrets: the providers a Windows machine with the 1Password CLI reports.
@@ -1427,6 +1428,22 @@ function aliasChecks(fixed: ReadonlySet<string>): AliasCheck[] {
 
 /** Aliases a fix in the secrets checklist saved during this session. */
 const fixedAliases = new Set<string>();
+
+/** Windows user variables by alias (#58), changed by "Set as user variable…" and "Remove user variable". */
+const userVariables = new Map<string, string>([["GATEWAY_KEY", "GATEWAY_KEY"]]);
+
+/** The demo's aliases as Settings > Secrets lists them: a user variable makes the alias read env:NAME here. */
+function demoAliases(): AliasEntry[] {
+  return ALIASES.map((alias) => {
+    const name = userVariables.get(alias.alias) ?? null;
+    if (name === alias.userVariable) {
+      return alias;
+    }
+    return name
+      ? { ...alias, reference: `env:${name}`, source: "machine", storeReference: alias.reference, userVariable: name }
+      : { ...alias, userVariable: null };
+  });
+}
 
 // What the Migrate from SkillDock wizard finds: migrated, review and skipped
 // items, plus secrets to extract.
@@ -2151,7 +2168,25 @@ export function buildDemoDataset(): MockTransportOptions {
       restoreClientFiles: async (run, file) => ok(restoredFiles(run, file)),
       remotesOverview: async () => ok(REMOTES),
       secretsOverview: async () =>
-        ok({ aliases: ALIASES, undefined: ["LINEAR_API_KEY"], environment: null, opAccount: "work.1password.com", serviceAccountSet: true }),
+        ok({
+          aliases: demoAliases(),
+          undefined: ["LINEAR_API_KEY"],
+          environment: null,
+          opAccount: "work.1password.com",
+          serviceAccountSet: true,
+          userEnvSupported: true,
+        }),
+      setSecretUserVariable: async (alias, name) => {
+        const variable = name?.trim() || alias;
+        userVariables.set(alias, variable);
+        return ok({ name: variable, replaced: false, broadcastFailed: false, change: MOCK_CHANGE });
+      },
+      removeSecretUserVariable: async (alias, toKeyring) => {
+        const variable = userVariables.get(alias) ?? alias;
+        userVariables.delete(alias);
+        const servers = ALIASES.find((entry) => entry.alias === alias)?.servers ?? [];
+        return ok({ name: variable, deleted: true, movedToKeyring: toKeyring, servers, broadcastFailed: false, change: toKeyring ? MOCK_CHANGE : null });
+      },
       secretProviders: async () => ok(DEMO_PROVIDERS),
       checkSecrets: async () => ok(aliasChecks(fixedAliases)),
       setSecretKeyringValue: async (alias) => {
@@ -2257,6 +2292,7 @@ export function buildDemoDataset(): MockTransportOptions {
           skills: args.keepAgentSkill
             ? MOCK_EJECT_PLAN.skills.map((skill) => (skill.skillId === "surjection" ? { ...skill, action: "copy" } : skill))
             : MOCK_EJECT_PLAN.skills,
+          userVariables: [...userVariables].map(([alias, name]) => ({ name, alias })),
           conflicts: [
             { name: "API_KEY", secrets: ["openai", "anthropic"], entries: ["Codex: openai-tools", "Codex: claude-tools"] },
           ],

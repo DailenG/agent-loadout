@@ -335,6 +335,18 @@ fn print_needs(report: &EjectReport) {
             conflict.entries.join(", ")
         );
     }
+    if !report.user_variables.is_empty() {
+        println!(
+            "Windows user variables {} set (left in place). Remove the ones no client needs \
+             before deleting the data folder (`{} secrets user-env remove ALIAS`), or later by \
+             hand under \"Edit environment variables for your account\":",
+            brand::PRODUCT_NAME,
+            brand::BIN_NAME
+        );
+        for variable in &report.user_variables {
+            println!("  {} (secret {})", variable.name, variable.alias);
+        }
+    }
 }
 
 fn print_result(ctx: &Context, report: &EjectReport) {
@@ -440,6 +452,10 @@ fn report_json(ctx: &Context, report: &EjectReport) -> Value {
             "name": need.name,
             "secret": need.secret,
             "entries": need.entries,
+        })).collect::<Vec<_>>(),
+        "user_variables": report.user_variables.iter().map(|variable| json!({
+            "name": variable.name,
+            "alias": variable.alias,
         })).collect::<Vec<_>>(),
         "manual": report.manual().iter().map(|item| json!({
             "client": item.client,

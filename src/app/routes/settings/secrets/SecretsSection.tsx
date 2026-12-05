@@ -2,7 +2,8 @@
 // machine ("1Password CLI not found" with install steps when `op` is
 // missing), the service account token, the 1Password account, the alias
 // list, "Check all" (an explicit action: resolving may prompt 1Password)
-// with the checklist and its fixes, and "Map a 1Password Environment".
+// with the checklist and its fixes, "Map a 1Password Environment", and on
+// Windows each alias's "Set as user variable…" / "Remove user variable" (#58).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -13,6 +14,7 @@ import { failureText } from "@/app/routes/projects/labels";
 import { PasswordDialog } from "@/app/routes/settings/SettingsDialog";
 import { MapEnvironmentDialog } from "@/app/routes/settings/secrets/MapEnvironmentDialog";
 import { SecretsChecklist } from "@/app/routes/settings/secrets/SecretsChecklist";
+import { RemoveUserVariableDialog, SetUserVariableDialog } from "@/app/routes/settings/secrets/UserVariableDialogs";
 import {
   FEATURE_KEYS,
   PROVIDER_KEYS,
@@ -20,7 +22,7 @@ import {
   PROVIDER_STATE_TONES,
 } from "@/app/routes/settings/secrets/labels";
 import { t } from "@/i18n/en";
-import type { ProviderEntry } from "@/ipc/bindings";
+import type { AliasEntry, ProviderEntry } from "@/ipc/bindings";
 import { unwrap, useTransport } from "@/ipc/transport";
 
 export type SecretsSectionProps = {
@@ -134,6 +136,8 @@ export function SecretsSection({ onOpenPending }: SecretsSectionProps) {
   });
   const [settingToken, setSettingToken] = useState(false);
   const [mapping, setMapping] = useState(false);
+  const [settingVariable, setSettingVariable] = useState<AliasEntry | null>(null);
+  const [removingVariable, setRemovingVariable] = useState<AliasEntry | null>(null);
   const onError = (error: unknown) => notify({ tone: "error", message: failureText(error) });
   const refreshSecrets = () => queryClient.invalidateQueries({ queryKey: storeQueryKeys.secrets });
 
@@ -277,6 +281,7 @@ export function SecretsSection({ onOpenPending }: SecretsSectionProps) {
                     <th scope="col">{t("settings.secrets.aliases.column.alias")}</th>
                     <th scope="col">{t("settings.secrets.aliases.column.reference")}</th>
                     <th scope="col">{t("settings.secrets.aliases.column.servers")}</th>
+                    {data.userEnvSupported ? <th scope="col">{t("settings.secrets.aliases.column.actions")}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -296,11 +301,42 @@ export function SecretsSection({ onOpenPending }: SecretsSectionProps) {
                             {t("settings.secrets.thisMachine")}
                           </span>
                         ) : null}
+                        {alias.userVariable ? (
+                          <span
+                            className="status-badge tone-warning"
+                            title={t("settings.secrets.userVar.badgeTitle", { name: alias.userVariable })}
+                          >
+                            {t("settings.secrets.userVar.badge")}
+                          </span>
+                        ) : null}
                       </th>
                       <td>
                         <code>{alias.reference}</code>
                       </td>
                       <td>{alias.servers.length > 0 ? alias.servers.join(", ") : t("settings.secrets.aliases.unused")}</td>
+                      {data.userEnvSupported ? (
+                        <td>
+                          {alias.userVariable ? (
+                            <button
+                              className="secondary-button secondary-button--compact"
+                              type="button"
+                              aria-label={t("settings.secrets.userVar.removeAria", { alias: alias.alias })}
+                              onClick={() => setRemovingVariable(alias)}
+                            >
+                              {t("settings.secrets.userVar.remove")}
+                            </button>
+                          ) : (
+                            <button
+                              className="secondary-button secondary-button--compact"
+                              type="button"
+                              aria-label={t("settings.secrets.userVar.setAria", { alias: alias.alias })}
+                              onClick={() => setSettingVariable(alias)}
+                            >
+                              {t("settings.secrets.userVar.set")}
+                            </button>
+                          )}
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
@@ -351,6 +387,14 @@ export function SecretsSection({ onOpenPending }: SecretsSectionProps) {
         />
       ) : null}
       <MapEnvironmentDialog open={mapping} account={data?.opAccount ?? null} onClose={() => setMapping(false)} />
+      {settingVariable ? <SetUserVariableDialog alias={settingVariable} onClose={() => setSettingVariable(null)} /> : null}
+      {removingVariable?.userVariable ? (
+        <RemoveUserVariableDialog
+          alias={removingVariable}
+          name={removingVariable.userVariable}
+          onClose={() => setRemovingVariable(null)}
+        />
+      ) : null}
     </SettingsGroup>
   );
 }

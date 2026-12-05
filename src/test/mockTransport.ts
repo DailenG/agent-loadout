@@ -425,6 +425,7 @@ export const MOCK_EJECT_PLAN: EjectPlanView = {
   ],
   conflicts: [],
   stillNeedSurjection: [],
+  userVariables: [],
   dataFolder: "%LOCALAPPDATA%/Surjection",
 };
 
@@ -816,7 +817,7 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     restoreFromRemote: async () => mockIpcError({ code: "not_found", message: "not mocked" }),
     secretProviders: async () => ok(MOCK_PROVIDERS),
     secretsOverview: async () =>
-      ok({ aliases: [], undefined: [], environment: null, opAccount: null, serviceAccountSet: false }),
+      ok({ aliases: [], undefined: [], environment: null, opAccount: null, serviceAccountSet: false, userEnvSupported: false }),
     checkSecrets: async () => ok([]),
     setSecretReference: async () => ok(MOCK_CHANGE),
     setSecretKeyringValue: async () => ok(MOCK_CHANGE),
@@ -826,6 +827,10 @@ export function createMockTransport(options: MockTransportOptions = {}): MockTra
     listOpEnvironment: async () => ok({ names: null }),
     mapOpEnvironment: async () => ok({ mapped: [], kept: [], replaced: null, change: MOCK_CHANGE }),
     setOpAccount: async () => ok(MOCK_CHANGE),
+    setSecretUserVariable: async (alias, name) =>
+      ok({ name: name ?? alias, replaced: false, broadcastFailed: false, change: MOCK_CHANGE }),
+    removeSecretUserVariable: async (alias, toKeyring) =>
+      ok({ name: alias, deleted: true, movedToKeyring: toKeyring, servers: [], broadcastFailed: false, change: toKeyring ? MOCK_CHANGE : null }),
     listSkills: async () => ok(MOCK_SKILL_LIST),
     listSkillToolDirs: async () => ok([]),
     pickSkillSource: async () => ok(null),

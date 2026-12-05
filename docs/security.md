@@ -55,9 +55,24 @@ works offline.
   is plain text at rest (the registry hive or a dotfile, and backups of
   them), and every program you start afterwards can read it: every MCP
   server, agent shell tools, package install scripts. Running programs keep
-  the old value until restarted. Surjection never sets one for you. For a
-  local server the keyring with `surject exec` exposes the value to that
-  one server only; see [Where your MCP secrets live](how-to/secrets.md).
+  the old value until restarted. For a local server the keyring with
+  `surject exec` exposes the value to that one server only; see
+  [Where your MCP secrets live](how-to/secrets.md).
+- **Windows user variables, on request only.** `surject secrets user-env
+  set` (or **Set as user variable…**) writes one value to
+  `HKCU\Environment` as `REG_SZ` through the registry API (never `setx`,
+  never `HKLM`, `PATH` or shell profiles), broadcasts `WM_SETTINGCHANGE`,
+  and records the name, alias, a keyed hash of the value and the time in
+  `state/user-env.json` (machine-local, never in the store, never the
+  value). The value comes from stdin, a masked field, an import or paste,
+  or the keyring, never from 1Password, and never crosses IPC back to the
+  app. Nothing is set on apply, pull or restore, and a variable Surjection
+  didn't set is replaced only when you confirm. Removing deletes the
+  variable only while it still holds that value. Crash dumps, backups and
+  images taken while it was set keep it. Surjection's core library (shared
+  by the app and the CLI) has its only `unsafe` code there (the registry
+  calls and the broadcast, in `secrets/user_env/windows.rs`); a test fails
+  on `unsafe` anywhere else.
 - **Missing secrets block, never blank.** A server whose secret does not
   resolve on this machine is reported as blocked for the clients that need
   it instead of being written with an empty value.

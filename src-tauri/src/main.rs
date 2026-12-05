@@ -116,6 +116,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::secrets::list_op_environment,
             commands::secrets::map_op_environment,
             commands::secrets::set_op_account,
+            commands::secrets::set_secret_user_variable,
+            commands::secrets::remove_secret_user_variable,
             commands::sources::list_sources,
             commands::sources::check_source_trust,
             commands::sources::revoke_source,

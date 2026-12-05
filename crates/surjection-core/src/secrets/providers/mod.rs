@@ -7,6 +7,7 @@ pub mod env;
 pub mod keyring;
 pub mod onepassword;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::env::Env;
@@ -16,6 +17,7 @@ use crate::secrets::providers::keyring::KeyringBackend;
 use crate::secrets::providers::onepassword::{OpCli, OpFeature};
 use crate::secrets::scanner::SecretMemory;
 use crate::secrets::status::{Resolution, SecretStatus};
+use crate::secrets::user_env::UserEnvBackend;
 
 /// Which provider resolves a reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -100,6 +102,9 @@ pub struct Resolver<'a> {
     keyring: &'a dyn KeyringBackend,
     op: &'a OpCli,
     memory: Arc<SecretMemory>,
+    /// Variables Surjection set in the user environment, read there instead
+    /// of in this process's environment (which predates them).
+    user_env: Option<(&'a dyn UserEnvBackend, BTreeSet<String>)>,
 }
 
 impl Resolver<'_> {
@@ -122,7 +127,34 @@ impl<'a> Resolver<'a> {
             keyring,
             op,
             memory,
+            user_env: None,
         }
+    }
+
+    /// Reads `env:NAME` for each of `names` (case-insensitive, as Windows
+    /// compares them) from `backend` instead of the process environment:
+    /// the variables `secrets user-env set` wrote ([`crate::secrets::user_env`]),
+    /// so a check right after setting one sees it.
+    pub fn with_user_env(
+        mut self,
+        backend: &'a dyn UserEnvBackend,
+        names: BTreeSet<String>,
+    ) -> Self {
+        if !names.is_empty() {
+            self.user_env = Some((backend, names));
+        }
+        self
+    }
+
+    /// The user environment backend when `name` is one of its recorded
+    /// variables.
+    fn user_variable(&self, name: &str) -> Option<&'a dyn UserEnvBackend> {
+        self.user_env.as_ref().and_then(|(backend, names)| {
+            names
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(name))
+                .then_some(*backend)
+        })
     }
 
     /// The value of `reference`. 1Password Environment variables have no
@@ -130,7 +162,16 @@ impl<'a> Resolver<'a> {
     /// at start (SPEC 11.5); Surjection never calls `op environment read`.
     pub fn resolve(&self, reference: &SecretRef) -> Result<SecretValue, Resolution> {
         let value = match reference {
-            SecretRef::Env { name } => env::resolve(self.env, name),
+            SecretRef::Env { name } => match self.user_variable(name) {
+                Some(backend) => match backend.get(name) {
+                    Ok(Some(value)) => Ok(value),
+                    Ok(None) => Err(Resolution::missing(format!(
+                        "the user variable {name} Surjection set is no longer there"
+                    ))),
+                    Err(err) => Err(Resolution::error(err.message())),
+                },
+                None => env::resolve(self.env, name),
+            },
             SecretRef::Keyring { service, account } => {
                 keyring::resolve(self.keyring, service, account)
             }
@@ -155,6 +196,15 @@ impl<'a> Resolver<'a> {
             SecretRef::OnePasswordEnvironment { environment, name } => self
                 .op
                 .check_environment_variable(self.env, environment, name),
+            SecretRef::Env { name } if self.user_variable(name).is_some() => {
+                match self.resolve(reference) {
+                    Ok(_) => Resolution::new(
+                        SecretStatus::Resolved,
+                        format!("user variable {name}: {}", crate::secrets::user_env::LIMITS),
+                    ),
+                    Err(resolution) => resolution,
+                }
+            }
             _ => match self.resolve(reference) {
                 Ok(_) => Resolution::resolved(),
                 Err(resolution) => resolution,

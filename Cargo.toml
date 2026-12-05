@@ -85,7 +85,7 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip", 
 url = "2"
 windows-permissions = "0.2"
 # Job Objects for `surject exec` on Windows (SPEC 11.5): a safe wrapper, so
-# the workspace keeps `unsafe_code = "forbid"`.
+# no `unsafe` is needed for it.
 win32job = "2"
 # The external scanners' process tree on Windows (#30): the child starts
 # suspended, joins a kill-on-close Job Object, then resumes, so nothing it
@@ -101,9 +101,17 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 # Linux and macOS. Only the entries Surjection reads itself (no unpacking,
 # no xattr); MIT/Apache.
 tar = { version = "0.4", default-features = false }
+# Windows user variables (#58): `HKCU\Environment` and the
+# `WM_SETTINGCHANGE` broadcast, which no safe crate in the tree wraps. The
+# version both lockfiles already hold, with only these features.
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
 
+# `deny`, not `forbid`, so exactly one module may allow it:
+# crates/surjection-core/src/secrets/user_env/windows.rs (#58).
+# crates/surjection-core/tests/unsafe_code.rs fails on `unsafe` or
+# `allow(unsafe_code)` anywhere else.
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 # `surject` (the CLI): smaller and faster than the default profile (#10).
 # The app is its own workspace (`src-tauri/Cargo.toml`), with the same profile.

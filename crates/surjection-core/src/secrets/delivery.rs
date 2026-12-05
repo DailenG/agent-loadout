@@ -33,6 +33,7 @@ use crate::secrets::providers::keyring::KeyringBackend;
 use crate::secrets::providers::onepassword::{OpCli, OpFeature};
 use crate::secrets::scanner::SecretMemory;
 use crate::secrets::status::SecretStatus;
+use crate::secrets::user_env::{Unsupported, UserEnvBackend};
 
 /// The variable `op` reads a service account token from.
 pub const SERVICE_ACCOUNT_VAR: &str = "OP_SERVICE_ACCOUNT_TOKEN";
@@ -398,11 +399,16 @@ pub fn field_name(field: FieldSet) -> &'static str {
     }
 }
 
-/// What delivery needs from this machine: the launcher path, the keyring
-/// and the 1Password CLI (detected once, on first use).
+/// What delivery needs from this machine: the launcher path, the keyring,
+/// the user environment and the 1Password CLI (detected once, on first
+/// use).
 pub struct DeliveryEnv {
     launcher: Option<PathBuf>,
     keyring: Arc<dyn KeyringBackend>,
+    /// Where `secrets user-env` writes ([`crate::secrets::user_env`]);
+    /// [`Unsupported`] until [`DeliveryEnv::with_user_env`] gives one, so
+    /// nothing reaches the registry without asking for it.
+    user_env: Arc<dyn UserEnvBackend>,
     op: OnceLock<OpCli>,
     /// Times the keyring was handed out: a read of secret state that no
     /// file shows (the plan cache, [`crate::apply::cache`]).
@@ -417,9 +423,28 @@ impl DeliveryEnv {
         Self {
             launcher,
             keyring,
+            user_env: Arc::new(Unsupported),
             op: OnceLock::new(),
             keyring_uses: AtomicU64::new(0),
         }
+    }
+
+    /// Uses `backend` for user environment variables
+    /// ([`crate::secrets::user_env::os_backend`] in the CLI and the app).
+    pub fn with_user_env(mut self, backend: Arc<dyn UserEnvBackend>) -> Self {
+        self.user_env = backend;
+        self
+    }
+
+    /// The user environment (`HKCU\Environment` on Windows).
+    pub fn user_env(&self) -> &dyn UserEnvBackend {
+        self.user_env.as_ref()
+    }
+
+    /// [`DeliveryEnv::user_env`], shared, for work that outlives the call
+    /// (undoing a write when a transaction does not commit).
+    pub fn user_env_shared(&self) -> Arc<dyn UserEnvBackend> {
+        self.user_env.clone()
     }
 
     /// Uses `op` instead of detecting the CLI.
@@ -475,6 +500,7 @@ impl std::fmt::Debug for DeliveryEnv {
         f.debug_struct("DeliveryEnv")
             .field("launcher", &self.launcher)
             .field("keyring", &self.keyring.name())
+            .field("user_env", &self.user_env.name())
             .field("op", &self.op.get())
             .finish()
     }

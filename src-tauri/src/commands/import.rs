@@ -249,8 +249,14 @@ pub enum ImportSecretTarget {
     /// `op://vault/item/section/field`) or Environment variable
     /// (`op-env://<environment-id>/<NAME>`).
     Onepassword { reference: String },
-    /// An environment variable name (`env:NAME`).
-    Env { name: String },
+    /// An environment variable name (`env:NAME`). With `userVariable`
+    /// (Windows), the value read from the client file or the paste is also
+    /// set as that user variable (#58); it never comes back to the UI.
+    Env {
+        name: String,
+        #[serde(default, rename = "userVariable")]
+        user_variable: bool,
+    },
 }
 
 /// The destination of one candidate's secrets: one `field`, or with
@@ -361,7 +367,18 @@ pub(super) fn destination_of(target: ImportSecretTarget) -> Result<SecretDestina
             }
             SecretDestination::parse(reference)?
         }
-        ImportSecretTarget::Env { name } => SecretDestination::Reference(env_reference(&name)?),
+        ImportSecretTarget::Env {
+            name,
+            user_variable: false,
+        } => SecretDestination::Reference(env_reference(&name)?),
+        ImportSecretTarget::Env {
+            name,
+            user_variable: true,
+        } => {
+            let name = name.trim().to_owned();
+            env_reference(&name)?;
+            SecretDestination::UserEnv { name }
+        }
     })
 }
 
@@ -487,7 +504,8 @@ pub fn apply_choices(core: &Core, choices: ImportChoices) -> CmdResult<ImportApp
                 field: alias.field,
             })
             .collect(),
-        change: ChangeResult::new(&core.env, committed.commit.as_ref(), report),
+        change: ChangeResult::new(&core.env, committed.commit.as_ref(), report)
+            .with_warnings(&core.env, &committed.warnings),
         backups_with_old_values,
         old_values_in_files: result
             .old_values_in_files

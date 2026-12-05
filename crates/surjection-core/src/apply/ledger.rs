@@ -376,9 +376,17 @@ impl LedgerKey {
 
     /// `hmac-sha256:<hex>` of a canonical form.
     pub fn hash(&self, canonical: &Canonical) -> String {
+        self.hash_parts(&[canonical.as_str().as_bytes()])
+    }
+
+    /// `hmac-sha256:<hex>` of `parts` fed in order, without joining them
+    /// first (a part may be a secret value: no copy of it is made).
+    pub fn hash_parts(&self, parts: &[&[u8]]) -> String {
         let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&self.0)
             .expect("HMAC accepts any key length");
-        mac.update(canonical.as_str().as_bytes());
+        for part in parts {
+            mac.update(part);
+        }
         let digest = mac.finalize().into_bytes();
         let mut text = String::with_capacity(HASH_PREFIX.len() + digest.len() * 2);
         text.push_str(HASH_PREFIX);

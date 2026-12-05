@@ -10,6 +10,8 @@
 //!   sensitive literals by aliases on import and migration.
 //! - [`delivery`] and [`render`]: how references reach a server for one
 //!   client (SPEC 11.4: `env`, `launch`, `command`, `inline`).
+//! - [`user_env`]: an alias set as a Windows user variable on request
+//!   (SPEC 11.6, #58).
 //!
 //! Values exist only in memory, inside a [`SecretValue`]: it has no
 //! `Display`, no `Serialize`, and its `Debug` is redacted, so a value
@@ -27,6 +29,7 @@ pub mod providers;
 pub mod render;
 pub mod scanner;
 pub mod status;
+pub mod user_env;
 
 use std::fmt;
 

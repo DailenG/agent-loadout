@@ -63,6 +63,8 @@ mod tests_skills;
 #[cfg(test)]
 mod tests_sources;
 #[cfg(test)]
+mod tests_user_env;
+#[cfg(test)]
 mod tests_versioning;
 #[cfg(test)]
 mod tests_versions;
@@ -114,13 +116,15 @@ pub struct Core {
 }
 
 impl Core {
-    /// The running process: real file system, OS keyring, and the
-    /// `surject` binary next to the app as the `launch` launcher.
+    /// The running process: real file system, OS keyring, the user
+    /// environment (`HKCU\Environment` on Windows), and the `surject`
+    /// binary next to the app as the `launch` launcher.
     pub fn from_process() -> Result<Self, CoreError> {
         let env = Env::from_process()?;
         let home = paths::surjection_home(&env, &RealFs, None)?;
         let keyring: Arc<dyn KeyringBackend> = Arc::new(OsKeyring);
-        let delivery = DeliveryEnv::new(sibling_launcher(), keyring);
+        let delivery = DeliveryEnv::new(sibling_launcher(), keyring)
+            .with_user_env(surjection_core::secrets::user_env::os_backend());
         Ok(Self {
             env,
             fs: Box::new(RealFs),
@@ -852,6 +856,11 @@ impl ApplyRun {
 pub struct ChangeResult {
     pub commit: Option<String>,
     pub apply: Option<ApplyRun>,
+    /// What did not follow the commit (a Windows user variable set, but the
+    /// broadcast failed, #58); empty, and left out, almost always.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[specta(optional)]
+    pub warnings: Vec<IpcError>,
 }
 
 impl ChangeResult {
@@ -859,7 +868,17 @@ impl ChangeResult {
         Self {
             commit: commit.map(CommitId::to_string),
             apply: report.map(|report| ApplyRun::new(env, report)),
+            warnings: Vec::new(),
         }
+    }
+
+    /// With the transaction's [`surjection_core::store::Committed::warnings`].
+    fn with_warnings(mut self, env: &Env, warnings: &[CoreError]) -> Self {
+        self.warnings = warnings
+            .iter()
+            .map(|err| scrubbed(env, err, None))
+            .collect();
+        self
     }
 }
 

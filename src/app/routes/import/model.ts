@@ -33,10 +33,14 @@ export type CandidateChoice = {
   variant: string;
 };
 
-/** A secret's destination as typed: `text` is the 1Password reference or the variable name. */
+/**
+ * A secret's destination as typed: `text` is the 1Password reference or the variable name;
+ * `userVariable` (Windows, `env` only) also sets the variable in the user environment (#58).
+ */
 export type SecretAnswer = {
   choice: "keyring" | "onepassword" | "env" | "skip";
   text: string;
+  userVariable?: boolean;
 };
 
 export const DEFAULT_SECRET_ANSWER: SecretAnswer = { choice: "keyring", text: "" };
@@ -157,7 +161,9 @@ export function secretTarget(answer: SecretAnswer): ImportSecretTarget | null {
     case "onepassword":
       return { kind: "onepassword", reference: answer.text.trim() };
     case "env":
-      return { kind: "env", name: answer.text.trim() };
+      return answer.userVariable
+        ? { kind: "env", name: answer.text.trim(), userVariable: true }
+        : { kind: "env", name: answer.text.trim() };
     case "skip":
       return null;
   }

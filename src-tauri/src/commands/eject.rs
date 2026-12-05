@@ -172,6 +172,14 @@ pub struct EjectConflictView {
     pub entries: Vec<String>,
 }
 
+/// A Windows user variable Surjection set (#58): left in place by the eject.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EjectUserVariableView {
+    pub name: String,
+    pub alias: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum EjectStillReason {
@@ -234,6 +242,8 @@ pub struct EjectPlanView {
     /// What still needs Surjection afterward; empty when deleting the data
     /// folder breaks nothing.
     pub still_need_surjection: Vec<EjectStillNeededView>,
+    /// Windows user variables Surjection set (#58); the eject leaves them.
+    pub user_variables: Vec<EjectUserVariableView>,
     /// Surjection's data folder, under its placeholder root.
     pub data_folder: String,
 }
@@ -438,6 +448,14 @@ fn view_of(core: &Core, report: &EjectReport) -> EjectPlanView {
             })
             .collect(),
         data_folder: placeholder_path(env, &core.home.path, None),
+        user_variables: report
+            .user_variables
+            .iter()
+            .map(|variable| EjectUserVariableView {
+                name: variable.name.clone(),
+                alias: variable.alias.clone(),
+            })
+            .collect(),
     }
 }
 

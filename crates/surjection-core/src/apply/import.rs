@@ -1007,6 +1007,9 @@ pub enum SecretDestination {
     /// (`op-env://...`), or an environment variable (`env:NAME`). Nothing
     /// is uploaded anywhere.
     Reference(SecretRef),
+    /// `env:NAME`, with the value read from the client file also set as the
+    /// Windows user variable NAME (#58).
+    UserEnv { name: String },
 }
 
 impl SecretDestination {
@@ -1044,7 +1047,7 @@ impl SecretDestination {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Keyring => "keyring",
-            Self::Reference(SecretRef::Env { .. }) => "env",
+            Self::Reference(SecretRef::Env { .. }) | Self::UserEnv { .. } => "env",
             Self::Reference(_) => "onepassword",
         }
     }
@@ -1396,6 +1399,10 @@ pub fn stage_import(
                     SecretDestination::Reference(reference) => {
                         ExtractionTarget::Reference(reference.clone())
                     }
+                    SecretDestination::UserEnv { name } => ExtractionTarget::UserEnv {
+                        name: name.clone(),
+                        value: extracted.value,
+                    },
                 },
             });
         }

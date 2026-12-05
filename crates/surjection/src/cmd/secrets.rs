@@ -1,4 +1,4 @@
-//! `surject secrets ls|check|providers|set|clear|map-op-env|op-account|service-account`
+//! `surject secrets ls|check|providers|set|clear|map-op-env|op-account|service-account|user-env`
 //! (SPEC 11, 14).
 //!
 //! Values never pass through arguments or output: `set --keyring` and
@@ -29,6 +29,7 @@ use surjection_core::secrets::providers::onepassword::OpFeature;
 use surjection_core::secrets::providers::{self, ProviderInfo, Resolver};
 use surjection_core::secrets::scanner::SecretMemory;
 use surjection_core::secrets::status::SecretStatus;
+use surjection_core::secrets::user_env::Records;
 use surjection_core::store::{Machine, Operation, Store};
 use surjection_core::{CoreError, ErrorCode};
 
@@ -85,6 +86,12 @@ enum SecretsCommand {
     ServiceAccount {
         #[command(subcommand)]
         command: ServiceAccountCommand,
+    },
+    /// An alias as a Windows user environment variable (HKCU\Environment):
+    /// set, remove or list. Windows only.
+    UserEnv {
+        #[command(subcommand)]
+        command: super::user_env::UserEnvCommand,
     },
 }
 
@@ -152,6 +159,7 @@ pub fn run(ctx: &Context, args: &SecretsArgs) -> Result<u8, CoreError> {
         SecretsCommand::MapOpEnv(args) => map_op_env(ctx, args),
         SecretsCommand::OpAccount { account, clear } => op_account(ctx, account.as_deref(), *clear),
         SecretsCommand::ServiceAccount { command } => service_account(ctx, command).map(|()| 0),
+        SecretsCommand::UserEnv { command } => super::user_env::run(ctx, command),
     }
 }
 
@@ -236,7 +244,9 @@ fn check(ctx: &Context, only: &[String]) -> Result<u8, CoreError> {
         None => DesiredState::empty(),
     };
     let env = op_env(&ctx.env, ctx.keyring(), catalog.op_account.as_deref());
-    let resolver = Resolver::new(&env, ctx.keyring(), ctx.op(), memory(store.as_ref())?);
+    let recorded = Records::load_or_warn(ctx.fs(), &ctx.home.state_dir()).names();
+    let resolver = Resolver::new(&env, ctx.keyring(), ctx.op(), memory(store.as_ref())?)
+        .with_user_env(ctx.delivery.user_env(), recorded);
     let statuses = catalog::check(&catalog, &usage, &resolver, only);
     let blocked = statuses.iter().any(|status| {
         !matches!(

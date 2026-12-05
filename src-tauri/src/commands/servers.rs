@@ -825,7 +825,8 @@ fn change_server(
         &core.env,
         committed.commit.as_ref(),
         committed.value.as_ref(),
-    ))
+    )
+    .with_warnings(&core.env, &committed.warnings))
 }
 
 /// Saves the Form: a new server (`create`) or the fields of an existing
@@ -983,6 +984,21 @@ fn save_pasted_values(
                 }
             },
             SecretDestination::Reference(reference) => ExtractionTarget::Reference(reference),
+            SecretDestination::UserEnv { name } => match value {
+                Some(value) => ExtractionTarget::UserEnv {
+                    name,
+                    value: value.clone(),
+                },
+                None => {
+                    return Err(CoreError::new(
+                        ErrorCode::InvalidValue,
+                        format!(
+                            "{alias} holds a placeholder: there is no value for the user variable"
+                        ),
+                    )
+                    .into());
+                }
+            },
         };
         staged.push(ExtractionChoice { alias, target });
     }

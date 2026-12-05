@@ -120,11 +120,20 @@ impl TempHome {
         self.root().join("keyring.json")
     }
 
+    /// The user environment file a debug `surject` binary uses instead of
+    /// `HKCU\Environment` when [`TempHome::command`] starts it:
+    /// `{"vars": {"<NAME>": "<value>"}, "broadcasts": N}`.
+    pub fn user_env_file(&self) -> PathBuf {
+        self.root().join("user-env.json")
+    }
+
     /// A command with a cleared environment that sees only this temp root:
     /// `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_*`, a `PATH`
-    /// holding only `bin/`, and `SURJECTION_TEST_KEYRING` (debug builds of
-    /// `surject` use [`TempHome::keyring_file`] instead of the OS keyring).
-    /// The working directory is the temp root.
+    /// holding only `bin/`, `SURJECTION_TEST_KEYRING` and
+    /// `SURJECTION_TEST_USER_ENV` (debug builds of `surject` use
+    /// [`TempHome::keyring_file`] and [`TempHome::user_env_file`] instead
+    /// of the OS keyring and the registry). The working directory is the
+    /// temp root.
     pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
         let mut command = Command::new(program);
         command
@@ -135,7 +144,8 @@ impl TempHome {
             .env("APPDATA", self.appdata())
             .env("LOCALAPPDATA", self.local_appdata())
             .env("PATH", self.bin())
-            .env("SURJECTION_TEST_KEYRING", self.keyring_file());
+            .env("SURJECTION_TEST_KEYRING", self.keyring_file())
+            .env("SURJECTION_TEST_USER_ENV", self.user_env_file());
         for (var, sub) in XDG_DIRS {
             command.env(var, self.xdg().join(sub));
         }

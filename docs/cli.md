@@ -109,6 +109,10 @@ and task-oriented examples are in the [user guide](user-guide.md#the-command-lin
   - [`surject secrets service-account`](#surject-secrets-service-account)
     - [`surject secrets service-account set`](#surject-secrets-service-account-set)
     - [`surject secrets service-account clear`](#surject-secrets-service-account-clear)
+  - [`surject secrets user-env`](#surject-secrets-user-env)
+    - [`surject secrets user-env set`](#surject-secrets-user-env-set)
+    - [`surject secrets user-env remove`](#surject-secrets-user-env-remove)
+    - [`surject secrets user-env ls`](#surject-secrets-user-env-ls)
 - [`surject env`](#surject-env)
 - [`surject secret`](#surject-secret)
   - [`surject secret get`](#surject-secret-get)
@@ -1984,6 +1988,7 @@ Commands:
   map-op-env       Map the variables of a 1Password Environment to aliases (`op-env://<ENV-ID>/<NAME>`) and save the Environment id
   op-account       The 1Password account Surjection's `op` calls use, for machines whose desktop app is signed in to several accounts: show it, set it, or clear it
   service-account  The 1Password service account token in the OS keyring, passed by `surject exec` to `op` only
+  user-env         An alias as a Windows user environment variable (HKCU\Environment): set, remove or list. Windows only
   help             Print this message or the help of the given subcommand(s)
 
 Options:
@@ -2154,6 +2159,79 @@ Options:
 Delete the token from the OS keyring
 
 Usage: surject secrets service-account clear [OPTIONS]
+
+Options:
+      --home <PATH>  Data directory to use instead of SURJECTION_HOME or the per-OS default
+      --json         Print machine-readable JSON to stdout
+      --yes          Answer yes to confirmations (rolling back an older apply run)
+  -h, --help         Print help
+```
+
+## `surject secrets user-env`
+
+```text
+An alias as a Windows user environment variable (HKCU\Environment): set, remove or list. Windows only
+
+Usage: surject secrets user-env [OPTIONS] <COMMAND>
+
+Commands:
+  set     Write the alias's value to your user environment (HKCU\Environment, REG_SZ) and point the alias at env:NAME on this machine. The value is read from piped stdin, or from the alias's keyring entry with --from-keyring
+  remove  Delete the alias's user variable, if it still holds the value Surjection wrote (or with --force)
+  ls      List the user variables Surjection set, and whether each is still there unchanged
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --home <PATH>  Data directory to use instead of SURJECTION_HOME or the per-OS default
+      --json         Print machine-readable JSON to stdout
+      --yes          Answer yes to confirmations (rolling back an older apply run)
+  -h, --help         Print help
+```
+
+## `surject secrets user-env set`
+
+```text
+Write the alias's value to your user environment (HKCU\Environment, REG_SZ) and point the alias at env:NAME on this machine. The value is read from piped stdin, or from the alias's keyring entry with --from-keyring
+
+Usage: surject secrets user-env set [OPTIONS] <ALIAS>
+
+Arguments:
+  <ALIAS>  Secret alias
+
+Options:
+      --home <PATH>   Data directory to use instead of SURJECTION_HOME or the per-OS default
+      --name <NAME>   Variable name [default: the alias]
+      --from-keyring  Take the value from the alias's keyring entry instead of stdin
+      --json          Print machine-readable JSON to stdout
+      --overwrite     Replace a variable of that name Surjection did not set
+      --yes           Answer yes to confirmations (rolling back an older apply run)
+  -h, --help          Print help
+```
+
+## `surject secrets user-env remove`
+
+```text
+Delete the alias's user variable, if it still holds the value Surjection wrote (or with --force)
+
+Usage: surject secrets user-env remove [OPTIONS] <ALIAS>
+
+Arguments:
+  <ALIAS>  Secret alias
+
+Options:
+      --home <PATH>  Data directory to use instead of SURJECTION_HOME or the per-OS default
+      --to-keyring   Write the value to the keyring (keyring://surjection/<ALIAS>) and point the alias there before deleting the variable
+      --force        Delete the variable even if its value changed since Surjection set it
+      --json         Print machine-readable JSON to stdout
+      --yes          Answer yes to confirmations (rolling back an older apply run)
+  -h, --help         Print help
+```
+
+## `surject secrets user-env ls`
+
+```text
+List the user variables Surjection set, and whether each is still there unchanged
+
+Usage: surject secrets user-env ls [OPTIONS]
 
 Options:
       --home <PATH>  Data directory to use instead of SURJECTION_HOME or the per-OS default

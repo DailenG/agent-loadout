@@ -1,6 +1,6 @@
 //! Command tests against a temp home (SPEC 19 item 1): `RootedFs` panics on
-//! any path outside the temp root, the keyring is in memory, and no `op`
-//! or registry is reachable.
+//! any path outside the temp root, the keyring and the user environment are
+//! in memory, and no `op` or registry is reachable.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use surjection_core::Os;
 use surjection_core::paths::surjection_home;
 use surjection_core::secrets::delivery::DeliveryEnv;
 use surjection_core::store::{LogFilter, Operation, Store};
-use surjection_testkit::{MemKeyring, TempHome};
+use surjection_testkit::{MemKeyring, MemUserEnv, TempHome};
 
 use super::apply::FileRef;
 use super::effective::LayerKind;
@@ -25,6 +25,7 @@ pub(super) struct Fx {
     pub(super) th: TempHome,
     pub(super) core: Core,
     pub(super) keyring: Arc<MemKeyring>,
+    pub(super) user_env: Arc<MemUserEnv>,
 }
 
 fn host_os() -> Os {
@@ -67,7 +68,9 @@ impl Fx {
         let launcher = th
             .bin()
             .join(format!("surject{}", std::env::consts::EXE_SUFFIX));
-        let delivery = DeliveryEnv::new(Some(launcher), keyring.clone());
+        let user_env = Arc::new(MemUserEnv::new());
+        let delivery =
+            DeliveryEnv::new(Some(launcher), keyring.clone()).with_user_env(user_env.clone());
         let core = Core {
             env,
             fs: Box::new(fs),
@@ -75,7 +78,12 @@ impl Fx {
             delivery,
             plan_cache: surjection_core::apply::cache::PlanCache::new(),
         };
-        Self { th, core, keyring }
+        Self {
+            th,
+            core,
+            keyring,
+            user_env,
+        }
     }
 
     /// `git` reached through a link inside the temp root (a junction on

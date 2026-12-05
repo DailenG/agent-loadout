@@ -94,15 +94,39 @@ entry keeps its value until you turn the server off for that client
 
 ## Set a user environment variable
 
-Surjection doesn't set variables for you yet
-([#58](https://github.com/DailenG/surjection/issues/58) plans it for
-Windows). A user variable is plain text at rest, and every program you
-start afterwards can read it, every MCP server and agent shell included.
-For a local server, the keyring is safer.
+A user variable is plain text at rest, and every program you start
+afterwards can read it, every MCP server and agent shell included. For a
+local server, the keyring is safer.
 
-**Windows.** Open **Edit environment variables for your account** from the
-Start menu and add the variable under **User variables**. Or in PowerShell 7
-(the value is typed at a prompt, not on the command line):
+**Windows, with Surjection.** In **Settings > Secrets**, choose **Set as
+user variable…** on the alias's row: type the value once (it is masked),
+or tick **Use the keyring value** for a keyring alias. When you import or
+paste a server, the **Environment variable** destination offers **Also set
+it as a Windows user variable**. From a terminal, pipe the value in (it is
+never taken from arguments):
+
+```powershell
+Get-Clipboard | surject secrets user-env set GITHUB_PAT --name GITHUB_TOKEN
+surject secrets user-env set GITHUB_PAT --from-keyring   # the alias's keyring entry
+surject secrets user-env ls
+surject secrets user-env remove GITHUB_PAT --to-keyring  # back to the keyring
+```
+
+Surjection writes `HKCU\Environment\NAME` as a plain string (`REG_SZ`),
+tells running programs about it, and points the alias at `env:NAME` on
+this machine only. It never replaces a variable it didn't set unless you
+confirm (`--overwrite`), and **Remove user variable** deletes it only while
+it still holds the value Surjection wrote (`--force` otherwise). **Check
+all** reads these variables from the registry, so they show as resolved
+right away. **Stop managing** lists them; they stay until you remove them.
+Only the check reads the registry: where **Inline** delivery writes a
+variable's value into a client file, Surjection uses the value it started
+with, so restart Surjection after setting or changing a variable such a
+server needs.
+
+**Windows, by hand.** Open **Edit environment variables for your account**
+from the Start menu and add the variable under **User variables**. Or in
+PowerShell 7 (the value is typed at a prompt, not on the command line):
 
 ```powershell
 [Environment]::SetEnvironmentVariable('GITHUB_TOKEN', (Read-Host -MaskInput 'Value'), 'User')

@@ -41,6 +41,7 @@ use crate::model::applied::Scope;
 use crate::model::ids;
 use crate::paths::SurjectionHome;
 use crate::secrets::catalog::Catalog;
+use crate::secrets::user_env::Records;
 use crate::skills::link::{
     self, LinkMethod, SkillLedger, SkillLink, SyncReport, marker_text, remove_copy, remove_link,
     unchanged_copy,
@@ -318,6 +319,17 @@ pub struct EjectReport {
     pub all: bool,
     /// An earlier eject that did not finish (roll it back first).
     pub unfinished: Option<String>,
+    /// The Windows user variables Surjection set (`secrets user-env set`,
+    /// #58): eject leaves them in place; remove each with `secrets user-env
+    /// remove` if the clients no longer need it.
+    pub user_variables: Vec<UserVariable>,
+}
+
+/// A user variable Surjection set (no value).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserVariable {
+    pub name: String,
+    pub alias: String,
 }
 
 impl EjectReport {
@@ -556,6 +568,14 @@ pub fn eject(
         .map(|link| plan_skill(fs, link, options.keep_agent_skill))
         .collect();
     let all = options.clients.is_none() && project_id.is_none();
+    let user_variables: Vec<UserVariable> = Records::load_or_warn(fs, &state)
+        .variables
+        .into_iter()
+        .map(|record| UserVariable {
+            name: record.name,
+            alias: record.alias,
+        })
+        .collect();
     let mut record = EjectFile::load(fs, &state)?;
     let unfinished = record
         .runs
@@ -570,6 +590,7 @@ pub fn eject(
             skills,
             all,
             unfinished,
+            user_variables,
         });
     }
     if let Some(open) = &unfinished {
@@ -670,6 +691,7 @@ pub fn eject(
         skills,
         all,
         unfinished: None,
+        user_variables,
     })
 }
 
