@@ -1,0 +1,131 @@
+# macOS app: builds the unsigned (ad-hoc signed) Surjection.app on Apple
+# Silicon, with the bundled surject CLI and loadout shim, and smoke tests it
+# (scripts/macos-smoke.sh): both CLIs run, `surject doctor` is clean, the app
+# starts against a throwaway HOME and SURJECTION_HOME and stays up for 30 s,
+# a screenshot is taken, and its log has no errors and no absolute home paths.
+#
+# Not on every push (a release build takes a while): run it from Actions >
+# macOS app > Run workflow (optionally a branch, tag or commit, and the Intel
+# build too), and it runs weekly on the default branch. No secrets are used:
+# the bundle is ad-hoc signed, not notarized, and has no updater config.
+#
+# Artifacts per architecture: surjection-macos-<arch>-app (the zipped .app;
+# after download, `xattr -dr com.apple.quarantine Surjection.app` before the
+# first start) and surjection-macos-<arch>-smoke (screenshot, app stdout and
+# stderr, the data folder's log, doctor output).
+
+name: macOS app
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build (empty for the selected branch)
+        type: string
+        default: ""
+      intel:
+        description: Also build and test on Intel (macos-15-intel)
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-app-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  app:
+    name: app (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.intel && '[{"os":"macos-15","arch":"arm64","target":"aarch64-apple-darwin"},{"os":"macos-15-intel","arch":"x64","target":"x86_64-apple-darwin"}]' || '[{"os":"macos-15","arch":"arm64","target":"aarch64-apple-darwin"}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          # npm and cargo build scripts run below; no token stays in .git/config.
+          persist-credentials: false
+
+      - name: Toolchain from rust-toolchain.toml
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install
+          rustup target add "$TARGET"
+          host="$(rustc -vV | sed -n 's/^host: //p')"
+          if [ "$host" != "$TARGET" ]; then
+            echo "::error::runner host is $host, expected $TARGET"
+            exit 1
+          fi
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+          # stage-cli.mjs builds the CLI in the root workspace; Tauri builds
+          # the app in src-tauri's own workspace.
+          workspaces: |
+            . -> target
+            src-tauri -> src-tauri/target
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      # The release config stages surject and the loadout shim into the
+      # bundle (externalBin). No updater config, so no updater artifacts and
+      # no TAURI_SIGNING_* keys; signingIdentity "-" is an ad-hoc signature
+      # (no Apple certificate), which keeps the bundle's seal valid.
+      - name: Build Surjection.app
+        run: |
+          npx tauri build \
+            --config src-tauri/tauri.release.conf.json \
+            --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}' \
+            --bundles app
+
+      - name: Version
+        id: version
+        run: echo "version=$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test
+        id: smoke
+        env:
+          SMOKE_OUT: ${{ runner.temp }}/smoke
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash scripts/macos-smoke.sh src-tauri/target/release/bundle/macos/Surjection.app "$SMOKE_OUT" "$VERSION"
+
+      - name: Zip the app
+        if: always() && steps.smoke.outcome != 'skipped'
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          # ditto keeps the bundle's symlinks, modes and signature.
+          ditto -c -k --keepParent src-tauri/target/release/bundle/macos/Surjection.app \
+            "out/Surjection_${VERSION}_macos_${ARCH}.app.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.smoke.outcome != 'skipped'
+        with:
+          name: surjection-macos-${{ matrix.arch }}-app
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.smoke.outcome != 'skipped'
+        with:
+          name: surjection-macos-${{ matrix.arch }}-smoke
+          path: ${{ runner.temp }}/smoke/
+          if-no-files-found: warn
+          retention-days: 14
