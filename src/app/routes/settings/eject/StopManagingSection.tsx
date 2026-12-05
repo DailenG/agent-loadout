@@ -339,6 +339,19 @@ function PlanDetails({ plan }: { plan: EjectPlanView }) {
           </ul>
         </section>
       ) : null}
+      {plan.userVariables.length > 0 ? (
+        <section aria-label={t("settings.eject.userVariables.title")}>
+          <h4>{t("settings.eject.userVariables.title")}</h4>
+          <p>{t("settings.eject.userVariables.description")}</p>
+          <ul>
+            {plan.userVariables.map((variable) => (
+              <li key={variable.name}>
+                {t("settings.eject.userVariables.item", { name: variable.name, alias: variable.alias })}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {plan.conflicts.length > 0 ? (
         <section aria-label={t("settings.eject.conflicts.title")}>
           <h4>{t("settings.eject.conflicts.title")}</h4>

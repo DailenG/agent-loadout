@@ -183,6 +183,10 @@ export function useChangeNotice() {
   return useCallback(
     (result: ChangeResult, message: string, added?: AddedEntry) => {
       void invalidate();
+      // What did not follow the commit (a user variable's broadcast, #58): its own notice.
+      for (const warning of result.warnings ?? []) {
+        notify({ tone: "error", message: warning.message });
+      }
       const run = result.apply;
       const pending = (label: MessageKey) =>
         added && navigation ? { actionLabel: t(label), onAction: navigation.openPending } : {};

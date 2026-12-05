@@ -208,6 +208,7 @@ fn pasted_secrets_can_point_at_an_env_var_or_1password_or_stay_empty() {
                     "CHATTY_CHATTY_API_TOKEN",
                     Some(ImportSecretTarget::Env {
                         name: "CHATTY_TOKEN".to_owned(),
+                        user_variable: false,
                     }),
                 ),
                 choice(

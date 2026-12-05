@@ -26,6 +26,10 @@ pub const HOME_ENV_VAR: &str = "SURJECTION_HOME";
 /// instead of the OS keyring; release builds refuse keyring calls while it
 /// is set.
 pub const TEST_KEYRING_ENV_VAR: &str = "SURJECTION_TEST_KEYRING";
+/// Debug builds of the CLI read a test user environment file from this
+/// variable instead of `HKCU\Environment` (#58); release builds refuse
+/// user variable calls while it is set.
+pub const TEST_USER_ENV_ENV_VAR: &str = "SURJECTION_TEST_USER_ENV";
 /// Debug builds of core use the archive at this absolute path as
 /// SkillSpector's private uv (its pin read from `<archive>.pin.json`
 /// beside it, the archive served by `skillspector::uv_download` instead

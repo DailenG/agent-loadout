@@ -6,6 +6,7 @@ mod exec;
 mod interrupt;
 mod keyring;
 mod logging;
+mod user_env;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

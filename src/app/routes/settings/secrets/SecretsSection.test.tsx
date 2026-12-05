@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SecretsSection } from "@/app/routes/settings/secrets/SecretsSection";
 import { t } from "@/i18n/en";
 import type { AliasCheck, ProviderEntry, SecretsOverview } from "@/ipc/bindings";
-import { MOCK_PROVIDERS, ok, type MockTransportOptions } from "@/test/mockTransport";
+import { MOCK_CHANGE, MOCK_PROVIDERS, mockIpcError, ok, type MockTransportOptions } from "@/test/mockTransport";
 import { renderWithProviders } from "@/test/renderWithProviders";
 
 const OVERVIEW: SecretsOverview = {
@@ -16,6 +16,7 @@ const OVERVIEW: SecretsOverview = {
       description: null,
       envName: "GITHUB_PAT",
       servers: ["github"],
+      userVariable: null,
     },
     {
       alias: "SLACK_TOKEN",
@@ -25,12 +26,14 @@ const OVERVIEW: SecretsOverview = {
       description: null,
       envName: "SLACK_TOKEN",
       servers: [],
+      userVariable: null,
     },
   ],
   undefined: ["LINEAR_KEY"],
   environment: null,
   opAccount: null,
   serviceAccountSet: false,
+  userEnvSupported: false,
 };
 
 const CHECK: AliasCheck = {
@@ -181,6 +184,159 @@ describe("SecretsSection", () => {
         "env-2",
         ["A_KEY", "B_KEY", "C_KEY"],
         null,
+      ]),
+    );
+  });
+});
+
+describe("SecretsSection: Windows user variables (#58)", () => {
+  const VALUE = "typed-secret-value-0815";
+  const WINDOWS: SecretsOverview = {
+    ...OVERVIEW,
+    userEnvSupported: true,
+    aliases: [
+      OVERVIEW.aliases[0],
+      {
+        alias: "SLACK_TOKEN",
+        reference: "env:SLACK_TOKEN",
+        source: "machine",
+        storeReference: "op://Dev/Slack/token",
+        description: null,
+        envName: "SLACK_TOKEN",
+        servers: ["slack", "notify"],
+        userVariable: "SLACK_TOKEN",
+      },
+      {
+        alias: "OPENAI_KEY",
+        reference: "op://Dev/OpenAI/key",
+        source: "store",
+        storeReference: null,
+        description: null,
+        envName: "OPENAI_API_KEY",
+        servers: [],
+        userVariable: null,
+      },
+    ],
+  };
+
+  function renderWindows(commands: MockTransportOptions["commands"] = {}) {
+    return renderWithProviders(<SecretsSection />, {
+      commands: { secretsOverview: async () => ok(WINDOWS), ...commands },
+    });
+  }
+
+  function userVariableCalls(transport: { invocations: { command: string; args: unknown[] }[] }) {
+    return transport.invocations.filter((call) => call.command === "setSecretUserVariable").map((call) => call.args);
+  }
+
+  it("offers no row actions where the machine has no user variables", async () => {
+    renderSection();
+    const table = await screen.findByRole("table", { name: t("settings.secrets.aliases.label") });
+    expect(within(table).queryByRole("button", { name: /user variable/ })).toBeNull();
+    expect(within(table).queryByRole("columnheader", { name: t("settings.secrets.aliases.column.actions") })).toBeNull();
+  });
+
+  it("marks rows set as user variables and offers the matching action", async () => {
+    renderWindows();
+    const table = await screen.findByRole("table", { name: t("settings.secrets.aliases.label") });
+    const slack = within(table).getByRole("row", { name: /SLACK_TOKEN/ });
+    expect(within(slack).getByText(t("settings.secrets.userVar.badge"))).toHaveAttribute(
+      "title",
+      t("settings.secrets.userVar.badgeTitle", { name: "SLACK_TOKEN" }),
+    );
+    expect(within(slack).getByRole("button", { name: t("settings.secrets.userVar.removeAria", { alias: "SLACK_TOKEN" }) })).toBeInTheDocument();
+    const github = within(table).getByRole("row", { name: /GITHUB_PAT/ });
+    expect(within(github).queryByText(t("settings.secrets.userVar.badge"))).toBeNull();
+    expect(within(github).getByRole("button", { name: t("settings.secrets.userVar.setAria", { alias: "GITHUB_PAT" }) })).toBeInTheDocument();
+  });
+
+  it("sets a keyring alias from its keyring entry by default, with the limits shown", async () => {
+    const { user, transport } = renderWindows();
+    await user.click(await screen.findByRole("button", { name: t("settings.secrets.userVar.setAria", { alias: "GITHUB_PAT" }) }));
+    const dialog = await screen.findByRole("dialog", { name: t("settings.secrets.userVar.dialogTitle", { alias: "GITHUB_PAT" }) });
+    expect(within(dialog).getByText(t("settings.secrets.userVar.limits"))).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox", { name: t("settings.secrets.userVar.useKeyring") })).toBeChecked();
+    expect(within(dialog).queryByLabelText(t("settings.secrets.userVar.value"))).toBeNull();
+    const name = within(dialog).getByLabelText(t("settings.secrets.userVar.name"));
+    expect(name).toHaveValue("GITHUB_PAT");
+    await user.clear(name);
+    await user.type(name, "GITHUB_TOKEN");
+    await user.click(within(dialog).getByRole("button", { name: t("settings.secrets.userVar.submit") }));
+    await waitFor(() => expect(userVariableCalls(transport)).toEqual([["GITHUB_PAT", "GITHUB_TOKEN", null, true, false]]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("sends a typed value once through a masked field, and asks before replacing a foreign variable", async () => {
+    let calls = 0;
+    const { user, transport } = renderWindows({
+      setSecretUserVariable: async (alias, name) => {
+        calls += 1;
+        return calls === 1
+          ? mockIpcError({ code: "confirmation_required", message: "OPENAI_API_KEY already exists" })
+          : ok({ name: name ?? alias, replaced: true, broadcastFailed: false, change: MOCK_CHANGE });
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: t("settings.secrets.userVar.setAria", { alias: "OPENAI_KEY" }) }));
+    const dialog = await screen.findByRole("dialog", { name: t("settings.secrets.userVar.dialogTitle", { alias: "OPENAI_KEY" }) });
+    // Not a keyring alias: no keyring choice, the value is typed.
+    expect(within(dialog).queryByRole("checkbox", { name: t("settings.secrets.userVar.useKeyring") })).toBeNull();
+    expect(within(dialog).getByLabelText(t("settings.secrets.userVar.name"))).toHaveValue("OPENAI_API_KEY");
+    const value = within(dialog).getByLabelText(t("settings.secrets.userVar.value"));
+    expect(value).toHaveAttribute("type", "password");
+    await user.type(value, VALUE);
+    await user.click(within(dialog).getByRole("button", { name: t("settings.secrets.userVar.submit") }));
+
+    const confirm = await screen.findByRole("alertdialog", { name: t("settings.secrets.userVar.replaceTitle", { name: "OPENAI_API_KEY" }) });
+    // The field was cleared before the value was sent; it is nowhere on the page.
+    expect(value).toHaveValue("");
+    expect(document.body.textContent).not.toContain(VALUE);
+    await user.click(within(confirm).getByRole("button", { name: t("settings.secrets.userVar.replace") }));
+    await waitFor(() =>
+      expect(userVariableCalls(transport)).toEqual([
+        ["OPENAI_KEY", "OPENAI_API_KEY", VALUE, false, false],
+        ["OPENAI_KEY", "OPENAI_API_KEY", VALUE, false, true],
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.body.textContent).not.toContain(VALUE);
+  });
+
+  it("warns how many servers need the variable and can move it back to the keyring", async () => {
+    const { user, transport } = renderWindows();
+    await user.click(await screen.findByRole("button", { name: t("settings.secrets.userVar.removeAria", { alias: "SLACK_TOKEN" }) }));
+    const dialog = await screen.findByRole("alertdialog", { name: t("settings.secrets.userVar.removeTitle", { name: "SLACK_TOKEN" }) });
+    const warning = t("settings.secrets.userVar.removeServers", { count: 2, alias: "SLACK_TOKEN", name: "SLACK_TOKEN" });
+    expect(within(dialog).getByText(warning)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("checkbox", { name: t("settings.secrets.userVar.toKeyring") }));
+    // Moving back to the keyring keeps the servers working.
+    expect(within(dialog).queryByText(warning)).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: t("settings.secrets.userVar.removeAction") }));
+    await waitFor(() =>
+      expect(transport.invocations.filter((call) => call.command === "removeSecretUserVariable").map((call) => call.args)).toEqual([
+        ["SLACK_TOKEN", true, false],
+      ]),
+    );
+  });
+
+  it("asks before deleting a variable that changed since it was set", async () => {
+    let calls = 0;
+    const { user, transport } = renderWindows({
+      removeSecretUserVariable: async (alias, toKeyring) => {
+        calls += 1;
+        return calls === 1
+          ? mockIpcError({ code: "confirmation_required", message: "SLACK_TOKEN changed" })
+          : ok({ name: alias, deleted: true, movedToKeyring: toKeyring, servers: [], broadcastFailed: false, change: null });
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: t("settings.secrets.userVar.removeAria", { alias: "SLACK_TOKEN" }) }));
+    const dialog = await screen.findByRole("alertdialog", { name: t("settings.secrets.userVar.removeTitle", { name: "SLACK_TOKEN" }) });
+    await user.click(within(dialog).getByRole("button", { name: t("settings.secrets.userVar.removeAction") }));
+    const force = await screen.findByRole("alertdialog", { name: t("settings.secrets.userVar.forceTitle", { name: "SLACK_TOKEN" }) });
+    await user.click(within(force).getByRole("button", { name: t("settings.secrets.userVar.forceAction") }));
+    await waitFor(() =>
+      expect(transport.invocations.filter((call) => call.command === "removeSecretUserVariable").map((call) => call.args)).toEqual([
+        ["SLACK_TOKEN", false, false],
+        ["SLACK_TOKEN", false, true],
       ]),
     );
   });

@@ -1,12 +1,16 @@
 // Where one literal secret goes (SPEC 11.7): the OS keyring, a 1Password
 // reference or an environment variable, or the caller's fourth choice (Import
 // skips the server, the server dialog's paste leaves the alias empty, #45).
-// Shared by Import's candidate cards and the paste box; no value is ever
-// shown, only a masked mark.
+// On Windows, the environment variable can also be set as a user variable
+// with the value the backend holds (#58). Shared by Import's candidate cards
+// and the paste box; no value is ever shown, only a masked mark.
 
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { storeQueryKeys } from "@/app/apply/changeNotice";
 import { AppSelect, type AppSelectOption } from "@/app/components/AppSelect";
 import { t, type MessageKey } from "@/i18n/en";
+import { unwrap, useTransport } from "@/ipc/transport";
 import { secretProblem, type SecretAnswer } from "./model";
 
 /** The destinations every chooser offers; callers add their own `skip` option. */
@@ -37,6 +41,13 @@ export type SecretChooserProps = {
 /** One literal secret: its field, alias, a masked mark and where its value goes. */
 export function SecretChooser({ field, label, alias, answer, options, hint, problem, onChange, children }: SecretChooserProps) {
   const shown = problem ?? secretProblem(answer);
+  const { commands } = useTransport();
+  // Settings > Secrets' overview says whether this machine has user variables (Windows).
+  const userEnvSupported =
+    useQuery({
+      queryKey: storeQueryKeys.secrets,
+      queryFn: async () => unwrap(await commands.secretsOverview()),
+    }).data?.userEnvSupported ?? false;
   return (
     <li className="migrate-secret">
       <div className="migrate-secret__copy">
@@ -70,11 +81,25 @@ export function SecretChooser({ field, label, alias, answer, options, hint, prob
             aria-label={t("import.secret.envAria", { field: label })}
             placeholder="NAME"
             value={answer.text}
-            onChange={(event) => onChange({ choice: "env", text: event.target.value })}
+            onChange={(event) => onChange({ choice: "env", text: event.target.value, userVariable: answer.userVariable })}
           />
           <span className="migrate-secret__later">
             {t("import.secret.envHint", { name: answer.text.trim() || "NAME" })}
           </span>
+          {userEnvSupported ? (
+            <label className="project-dialog__choice migrate-secret__user-variable">
+              <input
+                type="checkbox"
+                aria-label={t("import.secret.userVariableAria", { field: label })}
+                checked={answer.userVariable === true}
+                onChange={(event) => onChange({ choice: "env", text: answer.text, userVariable: event.target.checked })}
+              />
+              <span>{t("import.secret.userVariable")}</span>
+            </label>
+          ) : null}
+          {userEnvSupported && answer.userVariable ? (
+            <span className="migrate-secret__later">{t("settings.secrets.userVar.limits")}</span>
+          ) : null}
         </>
       ) : (
         <span className="migrate-secret__later">{hint}</span>

@@ -3,12 +3,12 @@
 //! (which resolves and may make 1Password ask for approval, so it runs on
 //! request only), the quick fixes (a reference, a value into the keyring,
 //! an environment variable; on this machine only when asked), the
-//! 1Password service account token, the 1Password account, and "Map a
-//! 1Password Environment".
+//! 1Password service account token, the 1Password account, "Map a
+//! 1Password Environment", and an alias as a Windows user variable (#58).
 //!
 //! No value ever comes back: statuses only. Values go one way, into the
-//! keyring. Every store change is one commit applied at once (instant
-//! mode), like the CLI's `secrets set`.
+//! keyring or the user environment. Every store change is one commit
+//! applied at once (instant mode), like the CLI's `secrets set`.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -28,8 +28,9 @@ use surjection_core::secrets::providers::onepassword::OpFeature;
 use surjection_core::secrets::providers::{self, ProviderKind, ProviderState, Resolver};
 use surjection_core::secrets::scanner::SecretMemory;
 use surjection_core::secrets::status::SecretStatus;
+use surjection_core::secrets::user_env::{self, Records, RemoveRequest, SetRequest, ValueSource};
 use surjection_core::store::{Machine, Operation, Store};
-use surjection_core::{CoreError, ErrorCode, brand};
+use surjection_core::{CoreError, ErrorCode, Os, brand};
 
 use super::{AppState, ChangeResult, CmdResult, Core, blocking, scrub};
 
@@ -109,6 +110,8 @@ pub struct AliasEntry {
     pub description: Option<String>,
     pub env_name: String,
     pub servers: Vec<String>,
+    /// The Windows user variable Surjection set for this alias (#58).
+    pub user_variable: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -122,6 +125,8 @@ pub struct SecretsOverview {
     /// `[onepassword] account`.
     pub op_account: Option<String>,
     pub service_account_set: bool,
+    /// Windows: aliases can be set as user variables (#58).
+    pub user_env_supported: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -232,6 +237,34 @@ pub struct MapResult {
     pub change: ChangeResult,
 }
 
+/// What "Set as user variable" did. Never the value.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UserVariableSet {
+    pub name: String,
+    /// A variable Surjection had not set was replaced (`overwrite`).
+    pub replaced: bool,
+    /// The broadcast failed: programs started from Explorer may not see the
+    /// variable until the next sign-in.
+    pub broadcast_failed: bool,
+    pub change: ChangeResult,
+}
+
+/// What "Remove user variable" did.
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UserVariableRemoved {
+    pub name: String,
+    /// The variable was there and is deleted.
+    pub deleted: bool,
+    pub moved_to_keyring: bool,
+    /// Servers using the alias.
+    pub servers: Vec<String>,
+    pub broadcast_failed: bool,
+    /// The commit pointing the alias at the keyring (`moved_to_keyring`).
+    pub change: Option<ChangeResult>,
+}
+
 fn machine_id(core: &Core) -> Result<Option<String>, CoreError> {
     Ok(Machine::load(core.fs.as_ref(), &core.home.state_dir())?.map(|machine| machine.id))
 }
@@ -288,6 +321,7 @@ pub fn overview(core: &Core) -> CmdResult<SecretsOverview> {
         .keyring()
         .get_own(SERVICE_ACCOUNT_KEYRING_ACCOUNT)
         .is_ok_and(|value| value.is_some());
+    let user_env_supported = core.os() == Os::Windows;
     let Some(store) = core.open_store()? else {
         return Ok(SecretsOverview {
             aliases: Vec::new(),
@@ -295,11 +329,13 @@ pub fn overview(core: &Core) -> CmdResult<SecretsOverview> {
             environment: None,
             op_account: None,
             service_account_set,
+            user_env_supported,
         });
     };
     let machine = machine_id(core)?;
     let catalog = Catalog::load(&store, machine.as_deref())?;
     let usage = catalog::usage(&store, machine.as_deref())?;
+    let records = Records::load_or_warn(core.fs.as_ref(), &core.home.state_dir());
     Ok(SecretsOverview {
         aliases: catalog
             .iter()
@@ -314,6 +350,9 @@ pub fn overview(core: &Core) -> CmdResult<SecretsOverview> {
                     .get(&alias.alias)
                     .map(|ids| ids.iter().cloned().collect())
                     .unwrap_or_default(),
+                user_variable: records
+                    .by_alias(&alias.alias)
+                    .map(|record| record.name.clone()),
             })
             .collect(),
         undefined: usage
@@ -324,6 +363,7 @@ pub fn overview(core: &Core) -> CmdResult<SecretsOverview> {
         environment: catalog.environment.clone(),
         op_account: catalog.op_account.clone(),
         service_account_set,
+        user_env_supported,
     })
 }
 
@@ -347,12 +387,14 @@ pub fn check(core: &Core, only: &[String]) -> CmdResult<Vec<AliasCheck>> {
     };
     let keyring = core.delivery.keyring();
     let env = op_env(&core.env, keyring, catalog.op_account.as_deref());
+    let records = Records::load_or_warn(core.fs.as_ref(), &core.home.state_dir());
     let resolver = Resolver::new(
         &env,
         keyring,
         core.delivery.op(&core.env, core.fs.as_ref()),
         memory(store.as_ref())?,
-    );
+    )
+    .with_user_env(core.delivery.user_env(), records.names());
     Ok(catalog::check(&catalog, &usage, &resolver, only)
         .iter()
         .map(|status| {
@@ -516,6 +558,80 @@ pub fn clear_service_account(core: &Core) -> CmdResult<bool> {
         .keyring()
         .delete_own(SERVICE_ACCOUNT_KEYRING_ACCOUNT)
         .map_err(|resolution| resolution.into_error("cannot clear the token"))?)
+}
+
+/// "Set as user variable…" (#58): writes the value (typed once, or the
+/// alias's keyring entry with `from_keyring`) as the Windows user variable
+/// `name` (the alias when empty), broadcasts, points the alias at
+/// `env:NAME` on this machine and records it. A variable Surjection did not
+/// set is `confirmation_required` until `overwrite`. The value goes one way.
+pub fn set_user_variable(
+    core: &Core,
+    alias: &str,
+    name: Option<&str>,
+    value: Option<&str>,
+    from_keyring: bool,
+    overwrite: bool,
+) -> CmdResult<UserVariableSet> {
+    if core.os() != Os::Windows {
+        return Err(user_env::not_supported().into());
+    }
+    let source = match (value, from_keyring) {
+        (_, true) => ValueSource::Keyring,
+        (Some(value), false) if !value.is_empty() => ValueSource::Given(SecretValue::new(value)),
+        _ => return Err(CoreError::new(ErrorCode::InvalidValue, "the value is empty").into()),
+    };
+    let store = core.open_store_for_change()?;
+    let outcome = user_env::set(
+        &store,
+        &core.apply_env(),
+        &SetRequest {
+            alias: alias.to_owned(),
+            name: name.map(str::to_owned),
+            source,
+            overwrite,
+        },
+    )?;
+    Ok(UserVariableSet {
+        name: outcome.name,
+        replaced: outcome.replaced,
+        broadcast_failed: outcome.broadcast_error.is_some(),
+        change: ChangeResult::new(&core.env, outcome.commit.as_ref(), outcome.report.as_ref()),
+    })
+}
+
+/// "Remove user variable" (#58): deletes the variable while it still holds
+/// the value Surjection wrote (otherwise `confirmation_required` until
+/// `force`), optionally moving the value back to the keyring first.
+pub fn remove_user_variable(
+    core: &Core,
+    alias: &str,
+    to_keyring: bool,
+    force: bool,
+) -> CmdResult<UserVariableRemoved> {
+    if core.os() != Os::Windows {
+        return Err(user_env::not_supported().into());
+    }
+    let store = core.open_store_for_change()?;
+    let outcome = user_env::remove(
+        &store,
+        &core.apply_env(),
+        &RemoveRequest {
+            alias: alias.to_owned(),
+            to_keyring,
+            force,
+        },
+    )?;
+    Ok(UserVariableRemoved {
+        name: outcome.name,
+        deleted: outcome.deleted,
+        moved_to_keyring: outcome.moved_to_keyring,
+        servers: outcome.servers,
+        broadcast_failed: outcome.broadcast_error.is_some(),
+        change: outcome.commit.is_some().then(|| {
+            ChangeResult::new(&core.env, outcome.commit.as_ref(), outcome.report.as_ref())
+        }),
+    })
 }
 
 fn check_environment(id: &str) -> Result<(), CoreError> {
@@ -773,6 +889,45 @@ pub async fn set_op_account(
 ) -> CmdResult<ChangeResult> {
     blocking(&state, "set_op_account", move |core| {
         op_account(core, account.as_deref())
+    })
+    .await
+}
+
+/// "Set as user variable…" (#58). The value, when given, goes one way.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_secret_user_variable(
+    state: tauri::State<'_, AppState>,
+    alias: String,
+    name: Option<String>,
+    value: Option<String>,
+    from_keyring: bool,
+    overwrite: bool,
+) -> CmdResult<UserVariableSet> {
+    blocking(&state, "set_secret_user_variable", move |core| {
+        set_user_variable(
+            core,
+            &alias,
+            name.as_deref(),
+            value.as_deref(),
+            from_keyring,
+            overwrite,
+        )
+    })
+    .await
+}
+
+/// "Remove user variable" (#58).
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_secret_user_variable(
+    state: tauri::State<'_, AppState>,
+    alias: String,
+    to_keyring: bool,
+    force: bool,
+) -> CmdResult<UserVariableRemoved> {
+    blocking(&state, "remove_secret_user_variable", move |core| {
+        remove_user_variable(core, &alias, to_keyring, force)
     })
     .await
 }

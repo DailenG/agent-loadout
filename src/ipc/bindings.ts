@@ -179,6 +179,10 @@ export const commands = {
 	listOpEnvironment: (id: string, options?: InvokeOptions) => typedError<OpEnvironmentNames, IpcError>(__TAURI_INVOKE("list_op_environment", { id }, options)),
 	mapOpEnvironment: (id: string, names: string[], account: string | null, options?: InvokeOptions) => typedError<MapResult, IpcError>(__TAURI_INVOKE("map_op_environment", { id, names, account }, options)),
 	setOpAccount: (account: string | null, options?: InvokeOptions) => typedError<ChangeResult, IpcError>(__TAURI_INVOKE("set_op_account", { account }, options)),
+	/**  "Set as user variable…" (#58). The value, when given, goes one way. */
+	setSecretUserVariable: (alias: string, name: string | null, value: string | null, fromKeyring: boolean, overwrite: boolean, options?: InvokeOptions) => typedError<UserVariableSet, IpcError>(__TAURI_INVOKE("set_secret_user_variable", { alias, name, value, fromKeyring, overwrite }, options)),
+	/**  "Remove user variable" (#58). */
+	removeSecretUserVariable: (alias: string, toKeyring: boolean, force: boolean, options?: InvokeOptions) => typedError<UserVariableRemoved, IpcError>(__TAURI_INVOKE("remove_secret_user_variable", { alias, toKeyring, force }, options)),
 	listSources: (options?: InvokeOptions) => typedError<SourceRecordInfo[], IpcError>(__TAURI_INVOKE("list_sources", undefined, options)),
 	checkSourceTrust: (url: string, options?: InvokeOptions) => typedError<SourceTrustInfo, IpcError>(__TAURI_INVOKE("check_source_trust", { url }, options)),
 	revokeSource: (id: string, options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("revoke_source", { id }, options)),
@@ -575,6 +579,8 @@ export type AliasEntry = {
 	description: string | null,
 	envName: string,
 	servers: string[],
+	/**  The Windows user variable Surjection set for this alias (#58). */
+	userVariable: string | null,
 };
 
 /**  The Add dialog's detection result. */
@@ -910,6 +916,11 @@ export type CatalogsOverview = {
 export type ChangeResult = {
 	commit: string | null,
 	apply: ApplyRun | null,
+	/**
+	 *  What did not follow the commit (a Windows user variable set, but the
+	 *  broadcast failed, #58); empty, and left out, almost always.
+	 */
+	warnings?: IpcError[],
 };
 
 /**  Who `op` signed in as for a 1Password check. */
@@ -1218,6 +1229,8 @@ export type EjectPlanView = {
 	 *  folder breaks nothing.
 	 */
 	stillNeedSurjection: EjectStillNeededView[],
+	/**  Windows user variables Surjection set (#58); the eject leaves them. */
+	userVariables: EjectUserVariableView[],
 	/**  Surjection's data folder, under its placeholder root. */
 	dataFolder: string,
 };
@@ -1293,6 +1306,12 @@ export type EjectStillReason =
 "failed" | 
 /**  A skill folder still linked into the store. */
 "skill_link";
+
+/**  A Windows user variable Surjection set (#58): left in place by the eject. */
+export type EjectUserVariableView = {
+	name: string,
+	alias: string,
+};
 
 export type EntityChangeKind = "added" | "removed" | "changed";
 
@@ -2091,8 +2110,12 @@ export type ImportSecretTarget =
  *  (`op-env://<environment-id>/<NAME>`).
  */
 { kind: "onepassword"; reference: string } | 
-/**  An environment variable name (`env:NAME`). */
-{ kind: "env"; name: string };
+/**
+ *  An environment variable name (`env:NAME`). With `userVariable`
+ *  (Windows), the value read from the client file or the paste is also
+ *  set as that user variable (#58); it never comes back to the UI.
+ */
+{ kind: "env"; name: string; userVariable?: boolean };
 
 export type ImportSkipped = {
 	name: string,
@@ -3406,6 +3429,8 @@ export type SecretsOverview = {
 	/**  `[onepassword] account`. */
 	opAccount: string | null,
 	serviceAccountSet: boolean,
+	/**  Windows: aliases can be set as user variables (#58). */
+	userEnvSupported: boolean,
 };
 
 export type ServerDetail = {
@@ -4149,6 +4174,32 @@ export type UpdaterStatus = {
 	available: boolean,
 	/**  The Settings switch; on unless turned off. */
 	enabled: boolean,
+};
+
+/**  What "Remove user variable" did. */
+export type UserVariableRemoved = {
+	name: string,
+	/**  The variable was there and is deleted. */
+	deleted: boolean,
+	movedToKeyring: boolean,
+	/**  Servers using the alias. */
+	servers: string[],
+	broadcastFailed: boolean,
+	/**  The commit pointing the alias at the keyring (`moved_to_keyring`). */
+	change: ChangeResult | null,
+};
+
+/**  What "Set as user variable" did. Never the value. */
+export type UserVariableSet = {
+	name: string,
+	/**  A variable Surjection had not set was replaced (`overwrite`). */
+	replaced: boolean,
+	/**
+	 *  The broadcast failed: programs started from Explorer may not see the
+	 *  variable until the next sign-in.
+	 */
+	broadcastFailed: boolean,
+	change: ChangeResult,
 };
 
 /* Tauri Specta runtime */

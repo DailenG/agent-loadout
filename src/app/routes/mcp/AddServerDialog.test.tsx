@@ -384,6 +384,33 @@ describe("AddServerDialog: a pasted snippet", () => {
     expect(laterSecrets.choices).toEqual([{ index: 0, alias: "N8N_MCP_AUTHORIZATION", target: null }]);
   });
 
+  it("on Windows, can also set the pasted value as a user variable without it reaching the form", async () => {
+    const env = await pasteN8n({
+      secretsOverview: async () =>
+        ok({ aliases: [], undefined: [], environment: null, opAccount: null, serviceAccountSet: false, userEnvSupported: true }),
+    });
+    await env.choose("Environment variable");
+    await env.user.type(within(env.group).getByLabelText(`Environment variable for ${FIELD}`), "N8N_TOKEN");
+    const also = await within(env.group).findByRole("checkbox", { name: t("import.secret.userVariableAria", { field: FIELD }) });
+    expect(also).not.toBeChecked();
+    await env.user.click(also);
+    expect(within(env.group).getByText(t("settings.secrets.userVar.limits"))).toBeInTheDocument();
+    // The value stays in the backend under the paste's token: only the name and the choice are sent.
+    const [, , secrets] = await env.save();
+    expect(secrets).toEqual({
+      token: "paste-1",
+      server: 0,
+      choices: [{ index: 0, alias: "N8N_MCP_AUTHORIZATION", target: { kind: "env", name: "N8N_TOKEN", userVariable: true } }],
+    });
+  });
+
+  it("offers no user variable where the machine has none", async () => {
+    const env = await pasteN8n();
+    await env.choose("Environment variable");
+    await waitFor(() => expect(env.transport.calls).toContain("secretsOverview"));
+    expect(within(env.group).queryByRole("checkbox", { name: t("import.secret.userVariableAria", { field: FIELD }) })).toBeNull();
+  });
+
   it("keeps the save waiting while an alias is unusable", async () => {
     const { user, group, transport } = await pasteN8n();
     await user.clear(within(group).getByLabelText(`Alias for ${FIELD}`));

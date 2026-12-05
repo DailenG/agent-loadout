@@ -7,7 +7,8 @@
 //! reference and keeps the value in memory only ([`Extracted::value`]).
 //! [`stage_choices`] turns the destinations the user chose into
 //! `secrets.toml` aliases: the OS keyring (the value is written there, never
-//! to the store), a 1Password reference or an environment variable.
+//! to the store), a 1Password reference or an environment variable (on
+//! Windows also set as a user variable when asked, #58).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +25,7 @@ use crate::secrets::classify::{
 use crate::secrets::grammar::SecretRef;
 use crate::secrets::providers::Resolver;
 use crate::secrets::providers::onepassword::OpCli;
+use crate::secrets::user_env;
 use crate::store::Transaction;
 
 /// Secret aliases in use; [`Aliases::new_alias`] picks free ones.
@@ -270,6 +272,10 @@ pub enum ExtractionTarget {
     /// A 1Password or environment reference (`op://...`, `op-env://...`,
     /// `env:NAME`).
     Reference(SecretRef),
+    /// `env:NAME`, with the value also written as the Windows user variable
+    /// NAME ([`crate::secrets::user_env`]); a variable Surjection did not set
+    /// is never replaced here.
+    UserEnv { name: String, value: SecretValue },
 }
 
 /// The destination of one extraction, by alias.
@@ -321,6 +327,21 @@ pub fn stage_choices(
                 }
             }
             ExtractionTarget::Reference(reference) => reference.clone(),
+            ExtractionTarget::UserEnv { name, value } => {
+                let reference = env_reference(name)?;
+                tx.store().secret_memory().record(value.expose());
+                // Taken back out should the import or paste not commit.
+                user_env::write_variable(
+                    tx,
+                    ax,
+                    &choice.alias,
+                    name,
+                    value,
+                    false,
+                    user_env::APP_REPLACE_HINT,
+                )?;
+                reference
+            }
         };
         let update = AliasUpdate {
             reference,

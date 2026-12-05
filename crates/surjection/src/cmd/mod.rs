@@ -27,6 +27,7 @@ pub mod skills;
 pub mod source;
 pub mod status;
 pub mod tag;
+pub mod user_env;
 
 use std::path::Path;
 
@@ -85,10 +86,11 @@ pub struct Context {
 }
 
 /// This machine's delivery environment: the running binary as the
-/// `surject exec` launcher, and the CLI's keyring.
+/// `surject exec` launcher, the CLI's keyring and user environment.
 pub fn delivery_env(env: &Env) -> DeliveryEnv {
     let launcher = std::env::current_exe().ok();
     DeliveryEnv::new(launcher, crate::keyring::keyring(env))
+        .with_user_env(crate::user_env::backend(env))
 }
 
 impl Context {

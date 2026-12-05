@@ -383,6 +383,32 @@ describe("MCP import", () => {
     ]);
   });
 
+  it("on Windows, can also set an imported value as a user variable", async () => {
+    const { user, transport } = renderSection([GITHUB], {
+      secretsOverview: async () =>
+        ok({ aliases: [], undefined: [], environment: null, opAccount: null, serviceAccountSet: false, userEnvSupported: true }),
+    });
+    const card = await screen.findByRole("article", { name: "github" });
+    await user.click(within(card).getByRole("combobox", { name: "Destination of github env.GITHUB_TOKEN" }));
+    await user.click(await screen.findByRole("option", { name: t("import.secret.env") }));
+    await enter(user, within(card).getByLabelText("Environment variable for github env.GITHUB_TOKEN"), "GITHUB_TOKEN");
+    await user.click(
+      await within(card).findByRole("checkbox", {
+        name: t("import.secret.userVariableAria", { field: "github env.GITHUB_TOKEN" }),
+      }),
+    );
+    // Typing the name again keeps the choice.
+    await enter(user, within(card).getByLabelText("Environment variable for github env.GITHUB_TOKEN"), "GH_TOKEN");
+
+    const dialog = await review(user);
+    expect(within(dialog).getByText(/environment variable GH_TOKEN, also set as a Windows user variable/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Import (1)" }));
+    await screen.findByRole("dialog", { name: t("import.result.title") });
+    expect(sentChoices(transport).secrets).toEqual([
+      { name: "github", field: "env.GITHUB_TOKEN", target: { kind: "env", name: "GH_TOKEN", userVariable: true } },
+    ]);
+  });
+
   it("leaves a server out when its secret is set to Skip this server", async () => {
     const { user } = renderSection([GITHUB]);
     const card = await screen.findByRole("article", { name: "github" });

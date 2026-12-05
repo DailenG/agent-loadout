@@ -96,10 +96,19 @@ pub struct Committed<T> {
     pub value: T,
     /// The new commit; `None` when the staged changes left the tree as it was.
     pub commit: Option<CommitId>,
+    /// What failed after the commit ([`Transaction::after_commit`]): the
+    /// change is made, these only report what did not follow it.
+    pub warnings: Vec<CoreError>,
 }
 
 /// Staged changes, keyed by store-relative path; `None` removes the file.
 pub(crate) type Changes = BTreeMap<String, Option<Vec<u8>>>;
+
+/// An effect outside the store a transaction made, undone when it does not
+/// commit; `Err` says what is left behind.
+type Undo<'a> = Box<dyn FnOnce() -> Result<(), CoreError> + 'a>;
+/// Work for once the commit is made; an `Err` is reported as a warning.
+type AfterCommit<'a> = Box<dyn FnOnce() -> Result<(), CoreError> + 'a>;
 
 /// Changes staged inside [`Store::transaction`]. Reads see staged changes.
 pub struct Transaction<'a> {
@@ -107,12 +116,20 @@ pub struct Transaction<'a> {
     machine: Machine,
     operation: Operation,
     changes: Changes,
+    undo: Vec<Undo<'a>>,
+    after_commit: Vec<(&'static str, AfterCommit<'a>)>,
 }
 
-impl Transaction<'_> {
+impl<'a> Transaction<'a> {
     /// The store this transaction commits to.
     pub fn store(&self) -> &Store<'_> {
         self.store
+    }
+
+    /// The file system and state folder of the store, for effects outside
+    /// it that [`Transaction::on_abort`] undoes.
+    pub(crate) fn outside(&self) -> (&'a dyn crate::fs::Fs, std::path::PathBuf) {
+        (self.store.fs, self.store.state_dir.clone())
     }
 
     /// The machine making the change (the commit author).
@@ -142,6 +159,26 @@ impl Transaction<'_> {
     /// Whether anything is staged.
     pub fn has_changes(&self) -> bool {
         !self.changes.is_empty()
+    }
+
+    /// Registers how to undo an effect outside the store (a Windows user
+    /// variable, #58) should the transaction not commit; undos run last
+    /// first.
+    pub fn on_abort(&mut self, undo: impl FnOnce() -> Result<(), CoreError> + 'a) {
+        self.undo.push(Box::new(undo));
+    }
+
+    /// Registers work to run once the commit is made, once per `key` (the
+    /// first registration wins); its error becomes a warning in
+    /// [`Committed::warnings`].
+    pub fn after_commit(
+        &mut self,
+        key: &'static str,
+        work: impl FnOnce() -> Result<(), CoreError> + 'a,
+    ) {
+        if !self.after_commit.iter().any(|(known, _)| *known == key) {
+            self.after_commit.push((key, Box::new(work)));
+        }
     }
 
     /// Validates and leak-scans what is staged so far, as the commit will
@@ -266,13 +303,56 @@ impl Store<'_> {
             machine,
             operation,
             changes: Changes::new(),
+            undo: Vec::new(),
+            after_commit: Vec::new(),
         };
-        let value = f(&mut tx)?;
-        tx.operation.check()?;
-        let commit = self.commit_changes(&tx.machine, &tx.operation, tx.changes)?;
-        Ok(Committed { value, commit })
+        let value = match f(&mut tx).and_then(|value| tx.operation.check().map(|()| value)) {
+            Ok(value) => value,
+            Err(err) => return Err(abort(tx.undo, err)),
+        };
+        let Transaction {
+            machine,
+            operation,
+            changes,
+            undo,
+            after_commit,
+            ..
+        } = tx;
+        let commit = match self.commit_changes(&machine, &operation, changes) {
+            Ok(commit) => commit,
+            Err(err) => return Err(abort(undo, err)),
+        };
+        let warnings = after_commit
+            .into_iter()
+            .filter_map(|(_, work)| work().err())
+            .collect();
+        Ok(Committed {
+            value,
+            commit,
+            warnings,
+        })
     }
+}
 
+/// `err`, after undoing the transaction's outside effects; what an undo
+/// could not do is added to the message.
+fn abort(undo: Vec<Undo<'_>>, err: CoreError) -> CoreError {
+    let left: Vec<String> = undo
+        .into_iter()
+        .rev()
+        .filter_map(|undo| undo().err().map(|failed| failed.message().to_owned()))
+        .collect();
+    if left.is_empty() {
+        return err;
+    }
+    let mut message = format!("{}; also: {}", err.message(), left.join("; "));
+    if let Some(path) = err.path() {
+        message.push_str(&format!(" ({})", path.display()));
+    }
+    CoreError::new(err.code(), message)
+}
+
+impl Store<'_> {
     /// Store files edited, added or removed in the working tree since HEAD
     /// (hand edits), store-relative and sorted. A nested repository (shown
     /// by git as a directory) is not a store file and is left out.

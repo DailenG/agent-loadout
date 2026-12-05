@@ -1221,6 +1221,21 @@ op-account ACCOUNT` picks the account when several are signed in, and
 `surject secrets service-account set` (token on stdin) stops approval
 prompts ([Stop 1Password prompts with a service account](how-to/op-service-account.md)).
 
+**Windows user variables.** `surject secrets user-env set ALIAS
+[--name NAME] [--from-keyring] [--overwrite]` writes the alias's value
+(piped on stdin, or its keyring entry with `--from-keyring`) to your user
+environment (`HKCU\Environment`), tells running programs, and points the
+alias at `env:NAME` on this machine. A variable Surjection didn't set is
+replaced only with `--overwrite`. `surject secrets user-env remove ALIAS
+[--to-keyring] [--force]` deletes it again (only while it still holds the
+value Surjection wrote, unless `--force`); `--to-keyring` stores the value
+in the keyring first and points the alias there. `surject secrets user-env
+ls [--json]` lists the variables Surjection set and whether each is still
+there unchanged. In the app: **Set as user variable…** and **Remove user
+variable** on each alias row in **Settings > Secrets**. Windows only; see
+[Set a user environment variable](how-to/secrets.md#set-a-user-environment-variable)
+for what it exposes and for the macOS and Linux commands.
+
 **`surject env --export`** prints shell statements that set each alias's
 variable (`--shell pwsh|bash|zsh|fish`, `--aliases A,B`); it sets nothing
 itself. Evaluate it in your shell profile

@@ -511,6 +511,7 @@ fn literal_secrets_map_to_references() {
                     field: None,
                     target: ImportSecretTarget::Env {
                         name: "REMOTE_API_KEY".to_owned(),
+                        user_variable: false,
                     },
                 },
             ],
