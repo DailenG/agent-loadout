@@ -33,7 +33,7 @@ FB-6); the AUR 1Password CLI 2.41 case (SE-4) was not set up.
 | OMP-3 | Pass | Named profile ignores `PI_CODING_AGENT_DIR`. |
 | OMP-4 | Pass | Project `{ "enabled": false }` makes the user entry inactive. |
 | OMP-7 | Pass | `!echo verified` in `env` runs; server saw `verified`. |
-| AP-4 | Pass | Claude Code, omp: `${VERIFY_VALUE}` in `env` and `args`, both expanded. Codex: `env_vars` and the inline argument fallback. |
+| AP-4 | Pass | Claude Code, omp: `${VERIFY_VALUE}` in `env` and `args`, both expanded. Codex: `env_vars` and the inline argument fallback. **Note:** this recorded the old plaintext fallback, now blocked unless the server is Inline; run AP-4 again. |
 | AP-5 | Pass | `native_disable`: entries kept with `enabled = false`, shown disabled by `codex mcp list` and inactive by omp. |
 | SE-5 | Pass | Without `op`: `secrets providers` says "1Password CLI not found"; `secrets check` exits 5 with `provider_unavailable` and the per-machine fix; after `secrets set VERIFY_OP --this-machine --keyring` (Secret Service) it is `resolved`. |
 | SE-6 | Pass (after FB-6) | With the Secret Service running: set, `resolved`, clear, `missing`. Without a Secret Service: `provider_unavailable`. With the collection locked: first `secrets check` hung (FB-6); after the fix it exits 5 with `locked`. |

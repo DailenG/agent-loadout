@@ -340,7 +340,7 @@ const HELP_PAGES: &[(&str, &str)] = &[
     // from the MCP card next to the blocked clients.
     (
         "secret_delivery",
-        "https://surject.dev/docs/troubleshooting#a-client-is-blocked-this-client-cannot-receive-the-secret-without-writing-it-to-its-config",
+        "https://surject.dev/docs/troubleshooting#a-client-is-blocked-cant-get-this-servers-secret-without-surjection-writing-the-value-into-its-config",
     ),
 ];
 

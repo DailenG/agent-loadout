@@ -323,6 +323,40 @@ fn launcher_and_hooks_become_the_clients_own_references() {
 }
 
 #[test]
+fn codex_drops_the_forward_only_surject_exec_needed() {
+    let fx = fixture();
+    // `API_KEY` from the variable `HASS_TOKEN`: Codex cannot rename a
+    // forwarded variable, so the entry launches and forwards `HASS_TOKEN`
+    // for `surject exec` to read (#57).
+    fx.edit("secrets and servers", |tx| {
+        tx.write(
+            "secrets.toml",
+            "schema = 1\n\n[secrets.HASS_TOKEN]\nref = \"env:HASS_TOKEN\"\n",
+        )?;
+        tx.write(
+            "servers/renamed.toml",
+            "schema = 1\nid = \"renamed\"\ntransport = \"stdio\"\ncommand = \"hass-mcp\"\n\
+             [env]\nAPI_KEY = \"${secret:HASS_TOKEN}\"\n[enable]\nclients = [\"codex\"]\n",
+        )
+    });
+    let (report, _) = fx.apply();
+    assert!(report.writes() > 0, "{report:#?}");
+    let codex = file_of(&fx, "codex");
+    let text = fx.read(&codex);
+    assert!(text.contains("env_vars = [\"HASS_TOKEN\"]"), "{text}");
+
+    // Without `surject exec`, Codex forwards the key the server reads, and
+    // the variable only exec needed goes.
+    let report = run(&fx, execute());
+    assert!(report.executed && !report.failed(), "{report:#?}");
+    let text = fx.read(&codex);
+    assert!(text.contains("env_vars = [\"API_KEY\"]"), "{text}");
+    assert!(!text.contains("HASS_TOKEN"), "{text}");
+    let env: Vec<String> = report.env().into_iter().map(|e| e.name).collect();
+    assert_eq!(env, ["API_KEY"]);
+}
+
+#[test]
 fn rollback_and_restore_bring_the_files_and_ownership_back() {
     let fx = fixture();
     setup(

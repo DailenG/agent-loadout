@@ -16,17 +16,56 @@ command keeps working.
 
 ### Changed
 
-- **The Secrets checklist says who checked.** With a 1Password service
-  account token set, **Check all** and `surject secrets check` (which
-  already read 1Password as the service account) now say "Checked as the
-  1Password service account", and an item the service account can't read
-  (for example in the Personal or Private vault) shows **Missing** with
-  what to do. With a token, `op` no longer also gets the saved 1Password
-  account (the token names its own).
+- **Auto delivery never writes a variable's value into a client file.**
+  Before, an `${env:NAME}` reference in a field the client can't expand
+  (for example an argument or URL in Codex or Pi) got the value
+  Surjection saw, written in plain text, with only a warning. Now that
+  client is blocked for the server (`no_secret_free_delivery`), and the
+  message names the client, the field and the fixes: use the variable in
+  a field that client takes, turn the server off for that client, or set
+  the server's delivery to **Inline**, which writes the values of all its
+  references into every client file it is enabled for. The
+  `inline_env_fallback` warning is gone. **After upgrading:** an entry an
+  earlier version wrote with the value keeps it until you turn the server
+  off for that client or choose Inline.
+- **The Secrets checklist says who checked, and why a check failed.** With
+  a 1Password service account token set, **Check all** and `surject
+  secrets check` (which already read 1Password as the service account)
+  now say "Checked as the 1Password service account", and an item the
+  service account can't read (Personal, Private, Employee or a Families
+  account's default Shared vault) shows **Missing** with what to do. The
+  checklist shows the reason under a failed check. With a token, `op` no
+  longer also gets the saved 1Password account (the token names its own).
 - **A client blocked for a secret says why.** When a server's secret can't
   reach a client without being written into its config, the server's
   details name those clients and link **What you can do** (the
   troubleshooting entry on secret delivery).
+- **Clearer secret hints:** environment variables are read from the
+  client's own environment (Check all sees only Surjection's, so restart
+  Surjection after setting one); Import and paste say an
+  environment-variable destination's value is not stored; a 1Password
+  Environment reaches only local (STDIO) servers; the server dialog no
+  longer says new secrets are added in Settings > Secrets.
+- **Secrets docs rewritten.** [Where your MCP secrets live](https://surject.dev/docs/how-to/secrets)
+  is the one page with what works for each client and field: the OS
+  keyring (the default, and the recommended place for local servers),
+  environment variables (the path that works for remote servers in every
+  client), and 1Password (optional, on its own page). `surject env
+  --export` is documented as printing statements only.
+
+### Fixed
+
+- Codex: a server launched through `surject exec` with an environment
+  variable under a different name (`--ref API_KEY=env:HASS_TOKEN`) now
+  lists that variable in `env_vars`, so Codex passes it to the server
+  ([#57](https://github.com/DailenG/surjection/issues/57)); Eject drops
+  that extra forward again.
+
+### Internal
+
+- A "macOS app" workflow (run by hand or weekly) builds the Apple Silicon
+  app, starts it against a throwaway data folder, and uploads the app, a
+  screenshot and logs. First run: the app starts and loads its pages.
 
 ## [1.3.0] - 2026-12-04
 

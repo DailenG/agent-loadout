@@ -629,7 +629,7 @@ surject server add -- npx -y @modelcontextprotocol/server-github
 Name the ID yourself and pick the clients:
 
 ```
-surject server add github --client claude-code --client codex --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_PAT}' -- npx -y @modelcontextprotocol/server-github
+surject server add github --client claude-code --client codex --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_TOKEN}' -- npx -y @modelcontextprotocol/server-github
 surject server add linear --url https://mcp.linear.app/mcp --header 'Authorization=Bearer ${secret:LINEAR_TOKEN}' --all-detected
 ```
 
@@ -1138,114 +1138,106 @@ these as hints; it cannot change them for you.
 
 ## Secrets
 
-Servers refer to secrets by alias (`${secret:GITHUB_PAT}`); the alias lives
-in `store/secrets.toml` and points at a provider reference:
+Servers refer to secrets by alias (`${secret:GITHUB_TOKEN}`); the alias
+lives in `store/secrets.toml` and points at a provider reference. Which
+one to choose, and which clients can use it in which field:
+[Where your MCP secrets live](how-to/secrets.md).
 
 | Reference | Provider |
 |---|---|
 | `env:NAME` | An environment variable |
 | `keyring://<service>/<account>` | The OS keyring: Windows Credential Manager, macOS Keychain, Secret Service on Linux |
 | `op://vault/item/field` | A 1Password item (through the 1Password CLI, `op`) |
-| `op-env://<environment-id>/<NAME>` | A variable of a 1Password Environment (needs `op` 2.41.0 or newer) |
+| `op-env://<environment-id>/<NAME>` | A variable of a 1Password Environment (`op` 2.41.0 or newer; local servers only) |
 
-Set an alias:
+A field can also hold `${env:NAME}` directly; Surjection writes each
+client's own spelling of it.
 
 ```
-surject secrets set GITHUB_PAT --ref 'op://Developer/GitHub PAT/credential'
+surject secrets set GITHUB_TOKEN --ref 'op://MCP/GitHub PAT/credential'
 surject secrets set HASS_TOKEN --ref env:HASS_TOKEN
-```
-
-Store a value in the OS keyring by piping it on stdin (it becomes
-`keyring://surjection/<ALIAS>`). Do not put the value on the command line,
-where shell history keeps it:
-
-```
-# bash or zsh
-read -rs VALUE && printf %s "$VALUE" | surject secrets set OPENAI_API_KEY --keyring; unset VALUE
-```
-
-```
+# bash or zsh: a value into the OS keyring (keyring://surjection/<ALIAS>), read from stdin
+read -rs VALUE && printf %s "$VALUE" | surject secrets set GITHUB_TOKEN --keyring; unset VALUE
 # PowerShell 7
-Read-Host -MaskInput | surject secrets set OPENAI_API_KEY --keyring
+Read-Host -MaskInput | surject secrets set GITHUB_TOKEN --keyring
 ```
 
-`--this-machine` writes the reference to this machine only, so one alias
-can come from 1Password on one machine and from the keyring on another.
+`--this-machine` writes the reference to this machine only.
 `surject secrets clear ALIAS` deletes the keyring entry on this machine
 (the reference stays).
-
-Check them:
 
 - `surject secrets ls`: aliases, this machine's reference and the servers
   using them.
 - `surject secrets providers`: which providers this machine has.
 - `surject secrets check`: resolves every alias and reports its status
-  (resolved, missing, locked, provider unavailable, too old, unverifiable),
-  never the value; exits 5 when one cannot be resolved. It may prompt for
-  1Password approval. With a service account token set, 1Password
-  references are checked as the service account (the output says so), as
-  `surject exec` will read them.
+  (resolved, missing, locked, provider unavailable, too old, unverifiable)
+  and why, never the value; exits 5 when one cannot be resolved. It may
+  prompt for 1Password approval. An `env:` alias is checked against
+  Surjection's own environment only.
 
-In the app: Settings, **Secrets** (providers, aliases, **Check all**, the
-Secrets checklist, **Map a 1Password Environment...**, and the 1Password
-service account token).
+In the app: **Settings > Secrets** (providers, aliases with **Used by**,
+**Check all**, the Secrets checklist, **Map a 1Password Environment…**, the
+1Password account and service account token).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="media/secrets-providers.dark.webp"><img src="media/secrets-providers.light.webp" alt="Settings, Secrets: the three providers marked Available, the 1Password service account and account, and the aliases with their references." width="1062" height="772"></picture>
 
-**How a secret reaches the server** (the server's delivery mode, `auto` by
-default, SPEC 11.4):
+**Secret delivery.** Each server has a delivery mode, set in its dialog
+under **More options > Secret delivery** (`[delivery] mode` in the server
+file). **Auto** (`auto`, the default) picks per client and field:
 
-- `env`: the client expands the variable itself (for clients that support
-  references in that field). The value is never written by Surjection.
-- `launch`: the client starts `surject exec ...`, which fetches the values
-  and starts the real server with them. Values exist only in memory. This
-  is the default for keyring and 1Password references on stdio servers.
-- `command`: the client runs a Surjection command at connect time (omp and Pi
-  `!command` values, Claude Code `headersHelper` for HTTP headers).
-- `inline`: Surjection writes the value into the client file. Only when you
-  opt in for a server, and never into shared project files.
+- **Environment** (`env`): the client expands the variable itself. For a
+  keyring or 1Password alias only with `export_provider_secrets` (below),
+  and for Codex remote headers, where Codex reads the variable by name.
+- **Launcher** (`launch`): the client starts `surject exec ...`, which
+  reads the values and starts the real server with them in memory. Whole
+  `env` values of local servers only.
+- **Command** (`command`): the client runs a Surjection command when it
+  connects: oh-my-pi and Pi `!surject secret get` values, Claude Code
+  `headersHelper` (`surject secret-header`) for remote headers.
+- **Inline (written into the client file)** (`inline`): the values of all
+  the server's references are written into every client file the server
+  is enabled for. Only when you choose it for a server, never into a
+  shared project file.
 
-A server whose secret cannot be resolved on this machine is **blocked** for
-the clients that need it (exit code 5) instead of being written with a
+When no mode fits, that client is blocked for the server
+(`no_secret_free_delivery`), also for an `${env:NAME}` the client can't
+expand in that field; Auto never writes a value into a client file. A
+server whose secret cannot be resolved on this machine is blocked for the
+clients that need it (exit code 5) instead of being written with a
 missing value.
 
 **`surject exec`.** Launch entries look like
 `<abs path>/surject exec --ref NAME=op://... -- npx -y <server>`. It never
 writes to stdout (that is the MCP channel), reports errors on stderr with
-the prefix `surject-exec:`, and does not read the store. In user and
-private files Surjection writes the absolute path of the `surject` binary, so
+the prefix `surject-exec:`, exits 77 when a secret can't be read and 78
+for a setup problem, and does not read the store. In user and private
+files Surjection writes the absolute path of the `surject` binary, so
 another program of the same name earlier on `PATH` cannot take its place.
 
-**1Password.** Install the 1Password CLI (`winget install
-AgileBits.1Password.CLI` on Windows, `yay -S 1password-cli` on Arch,
-1Password's packages elsewhere), then turn on the desktop app's CLI
-integration (1Password, Settings, Developer). Then:
+**1Password.** [Use 1Password (optional)](how-to/onepassword.md) covers
+setup. `surject secrets map-op-env <ENV-ID> --all` maps an Environment's
+variables to aliases (`--name NAME` picks some), `surject secrets
+op-account ACCOUNT` picks the account when several are signed in, and
+`surject secrets service-account set` (token on stdin) stops approval
+prompts ([Stop 1Password prompts with a service account](how-to/op-service-account.md)).
 
-- `surject secrets map-op-env <ENV-ID> --all` maps every variable of a
-  1Password Environment to aliases (`--name NAME` picks some; `op` below
-  2.42.0 cannot list names, so name them).
-- With several accounts signed in to the desktop app, set the one to use:
-  `surject secrets op-account example.1password.com` (`--clear` removes
-  it).
-- To avoid approval prompts when clients start servers, store a service
-  account token: pipe it to `surject secrets service-account set`. It is
-  kept in the OS keyring and passed only to `op`, never to the server. The
-  tradeoff is a long-lived token at rest in the keyring. The service
-  account reads only the vaults it was given, never Personal or Private;
-  [Stop 1Password prompts with a service account](how-to/op-service-account.md)
-  walks through it, personal accounts included.
+**`surject env --export`** prints shell statements that set each alias's
+variable (`--shell pwsh|bash|zsh|fish`, `--aliases A,B`); it sets nothing
+itself. Evaluate it in your shell profile
+(`surject env --export | Invoke-Expression`, or
+`eval "$(surject env --export)"`), and clients started from that shell see
+the values. To let Auto use those variables for keyring and 1Password
+aliases, edit this machine's overlay,
+`<data directory>/store/machines/<machine-id>.toml` (the file
+`--this-machine` writes), by hand:
 
-The whole 1Password setup, step by step: [Use 1Password for your MCP
-secrets](how-to/onepassword.md).
+```toml
+[delivery]
+export_provider_secrets = true
+```
 
-On a machine without the 1Password CLI, 1Password aliases are "provider
-unavailable" and their servers are blocked on that machine only; map those
-aliases to the keyring or an environment variable with
-`surject secrets set ALIAS --ref ... --this-machine`.
-
-**Environment variables for GUI clients.** `surject env --export` prints
-export statements (`--shell pwsh|bash|zsh|fish`, `--aliases A,B`) for
-clients that read secrets from their environment.
+Every program started from that shell can then read the values, and each
+new shell reads 1Password (and may prompt).
 
 ## History, restore and remotes
 
@@ -2054,8 +2046,8 @@ What it does:
   A server Surjection started through `surject exec` (to hand it a 1Password
   or keyring secret) is written with its own command again, and the
   secret becomes the client's environment variable reference, named after
-  the secret's alias: `"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PAT}"`
-  for Claude Code, `${env:GITHUB_PAT}` for Cursor, `{env:GITHUB_PAT}` for
+  the secret's alias: `"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"`
+  for Claude Code, `${env:GITHUB_TOKEN}` for Cursor, `{env:GITHUB_TOKEN}` for
   OpenCode; Codex forwards the variable by its own name. omp and Pi
   `!surject secret get` values and Claude Code's `headersHelper` become
   such references too. Set those variables in the environment your

@@ -64,6 +64,24 @@ describe("SecretsChecklist", () => {
     expect(within(linear).queryByRole("button")).toBeNull();
   });
 
+  it("shows why a check failed under its status", () => {
+    const failed: AliasCheck = { ...MISSING, status: "error", message: "op exited with status 6." };
+    renderWithProviders(<SecretsChecklist checks={[failed, RESOLVED]} onChanged={vi.fn()} />);
+    const slack = screen.getByRole("article", { name: "SLACK_TOKEN" });
+    expect(within(slack).getByText("op exited with status 6.")).toBeInTheDocument();
+    expect(within(screen.getByRole("article", { name: "LINEAR_KEY" })).queryByText(/status 6/)).toBeNull();
+  });
+
+  it("leaves out a reason that only repeats the status", () => {
+    const locked: AliasCheck = { ...MISSING, status: "locked", message: "1Password needs sign-in or approval" };
+    const noCli: AliasCheck = { ...NO_OP_CLI, message: "1Password CLI not found" };
+    renderWithProviders(<SecretsChecklist checks={[locked, noCli]} onChanged={vi.fn()} />);
+    expect(
+      within(screen.getByRole("article", { name: "SLACK_TOKEN" })).queryByText("1Password needs sign-in or approval"),
+    ).toBeNull();
+    expect(within(screen.getByRole("article", { name: "GITHUB_PAT" })).getAllByText("1Password CLI not found")).toHaveLength(1);
+  });
+
   it("enters a keyring value on this machine by default when the provider is missing", async () => {
     const { user, transport, onChanged } = renderChecklist();
     const github = screen.getByRole("article", { name: "GITHUB_PAT" });

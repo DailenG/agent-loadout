@@ -254,7 +254,7 @@ impl Policy<'_> {
                 } else if launch_ok {
                     Ok(Mode::Launch)
                 } else {
-                    self.inline()
+                    Err(self.env_blocked(slot))
                 }
             }
             DeliveryMode::Auto => {
@@ -281,15 +281,96 @@ impl Policy<'_> {
                             "{} cannot get {} in `{field}` without the value in its config file; \
                              fixes: export it to the environment (`{bin} env --export`, then \
                              `[delivery] export_provider_secrets = true` in this machine's overlay), \
-                             or allow inline for this server (`[delivery] mode = \"inline\"`)",
+                             or {}",
                             self.client,
                             labels.join(", "),
+                            self.off_or_inline(),
                             bin = brand::BIN_NAME,
                         ),
                     ))
                 }
             }
         }
+    }
+
+    /// `no_secret_free_delivery` for `${env:NAME}` references in a field
+    /// where the client takes no variable (SPEC 11.4 rule 1): `auto` never
+    /// writes their values into a client file; only `inline` does.
+    fn env_blocked(&self, slot: &Slot<'_>) -> CoreError {
+        let names: Vec<&str> = slot.sources.iter().map(Source::variable).collect();
+        let fields = self.variable_fields(slot.transport);
+        let mut fixes = Vec::new();
+        if !fields.is_empty() {
+            fixes.push(format!(
+                "use the variable where {} can take one ({})",
+                self.client,
+                fields.join(", ")
+            ));
+        }
+        fixes.push(self.off_or_inline());
+        CoreError::new(
+            ErrorCode::NoSecretFreeDelivery,
+            format!(
+                "{} cannot read `${{env:{}}}` in `{}`, and {} writes a variable's value into a \
+                 client file only when asked; fixes: {}",
+                self.client,
+                names.join("}`, `${env:"),
+                field_name(slot.field),
+                brand::PRODUCT_NAME,
+                fixes.join(", or ")
+            ),
+        )
+    }
+
+    /// The last fixes of a `no_secret_free_delivery` block: turn the server
+    /// off for the client, or allow `inline` for the whole server (in a
+    /// shared file only after moving it to the project-local layer).
+    fn off_or_inline(&self) -> String {
+        let inline = "which writes the values of all its references into every client file it \
+                      is enabled for";
+        let inline = match self.sharing {
+            Sharing::Private => {
+                format!("allow inline for this server (`[delivery] mode = \"inline\"`), {inline}")
+            }
+            Sharing::Shared => format!(
+                "move the server to the project-local layer and allow inline for it there, \
+                 {inline}"
+            ),
+        };
+        format!("turn the server off for {}, or {inline}", self.client)
+    }
+
+    /// The fields of a `transport` entry where the client takes a variable:
+    /// those it expands, stdio `env` (forwarded or launched) and, for Codex,
+    /// a whole header value.
+    fn variable_fields(&self, transport: Transport) -> Vec<String> {
+        let stdio = transport == Transport::Stdio;
+        let candidates: &[FieldSet] = if stdio {
+            &[
+                FieldSet::COMMAND,
+                FieldSet::ARGS,
+                FieldSet::ENV,
+                FieldSet::CWD,
+            ]
+        } else {
+            &[FieldSet::URL, FieldSet::HEADERS]
+        };
+        candidates
+            .iter()
+            .filter_map(|&field| {
+                let name = field_name(field);
+                if self.env_syntax(field).is_some() || (stdio && field == FieldSet::ENV) {
+                    Some(format!("`{name}`"))
+                } else if self.forwards() && field == FieldSet::HEADERS {
+                    Some(format!(
+                        "`{name}`, as the whole value, or `Bearer ` and the variable in \
+                         `Authorization`"
+                    ))
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     fn inline(&self) -> Result<Mode, CoreError> {
@@ -459,8 +540,8 @@ impl OpIdentity {
 /// The check message for a 1Password item the service account cannot
 /// read: `op` reports an item in a vault it has no access to as not found.
 pub const SERVICE_ACCOUNT_NO_ACCESS: &str = "The service account can't read this item. Service \
-     accounts can't use the Personal or Private vault; move the item to a vault the service \
-     account has.";
+     accounts can't use the Personal, Private or Employee vault, or the default Shared vault of \
+     a Families account; move the item to a vault the service account has.";
 
 /// Whether `source` can be delivered when the server starts (`launch`,
 /// `command`): the provider is installed and new enough, and a keyring

@@ -341,9 +341,9 @@ fn invalid_server_files_never_remove_owned_entries() {
 fn unwritable_entries_are_blocked_never_dropped() {
     let fx = Fx::new();
     // SSE on Codex, an alias no catalog defines, an env reference in a
-    // field Codex neither expands nor forwards whose variable Surjection does
-    // not have either (the inline fallback has no value), and `launch`
-    // delivery asked for a value `surject exec` cannot set (an argument).
+    // field Codex neither expands nor forwards (`auto` never writes its
+    // value into the file), and `launch` delivery asked for a value
+    // `surject exec` cannot set (an argument).
     let mut events = stdio("events", &["codex", "claude-code"], &[]);
     events.body.transport = Some(Transport::Sse);
     events.body.command = None;
@@ -385,7 +385,10 @@ fn unwritable_entries_are_blocked_never_dropped() {
         EntryState::PendingCreate
     );
     assert_eq!(blocked(&fx.claude(), "vault"), ErrorCode::MissingSecret);
-    assert_eq!(blocked(&codex, "forwarded"), ErrorCode::MissingSecret);
+    assert_eq!(
+        blocked(&codex, "forwarded"),
+        ErrorCode::NoSecretFreeDelivery
+    );
     assert_eq!(
         blocked(&fx.claude(), "launched"),
         ErrorCode::DeliveryUnavailable

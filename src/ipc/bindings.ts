@@ -1509,10 +1509,12 @@ export type ErrorCode =
  */
 "launcher_not_found" | 
 /**
- *  A provider reference has no delivery mode that keeps its value out
- *  of the client's config file for this client and field (SPEC 11.4
- *  rule 2). Fixes: export to the environment, or allow `inline` for
- *  the server.
+ *  A reference has no delivery mode that keeps its value out of the
+ *  client's config file for this client and field (SPEC 11.4 rules 1
+ *  and 2): a provider reference, or a `${env:NAME}` in a field the
+ *  client takes no variable in. Fixes: a field the client takes a
+ *  variable in, export to the environment, or allow `inline` for the
+ *  server.
  */
 "no_secret_free_delivery" | 
 /**
@@ -1521,12 +1523,6 @@ export type ErrorCode =
  *  layer.
  */
 "secret_in_shared_file" | 
-/**
- *  Warning: a `${env:NAME}` reference is written as the value of
- *  Surjection's own environment, because the client cannot expand it
- *  there and `launch` cannot carry it (SPEC 11.4 rule 1).
- */
-"inline_env_fallback" | 
 /**
  *  A remote cannot be reached (drive unplugged, share unmounted, host
  *  offline, SPEC 9.6). Retried later; never blocks local work.

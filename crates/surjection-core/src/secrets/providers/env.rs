@@ -1,6 +1,6 @@
 //! `env:NAME`: a variable of Surjection's own environment (the injected
-//! [`Env`]). Unset is `missing`; whether a client's environment has the
-//! variable anyway (`unverifiable`) is a delivery question (SPEC 11.4).
+//! [`Env`]). Unset is `missing`, even when a client's environment has the
+//! variable: Surjection cannot see a client's environment (SPEC 11.3).
 
 use crate::env::Env;
 use crate::secrets::SecretValue;

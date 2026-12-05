@@ -132,13 +132,13 @@ surject import --scan        # servers your clients already have
 surject import               # bring them under Surjection
 surject server add https://mcp.linear.app/mcp   # a remote server: id from the address, enabled for your detected clients
 surject server add github --client omp --client claude-code \
-  --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_PAT}' \
+  --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_TOKEN}' \
   -- npx -y @modelcontextprotocol/server-github
 surject server add --from https://github.com/acme/weather --dry-run   # propose servers, scan, save nothing
 surject skills add https://github.com/acme/skills   # asks whether you trust the source, then scans
 surject catalog online on && surject catalog search weather   # catalogs stay off until you turn them on
 surject agent install        # the read-only Surjection skill for your coding agents
-surject secrets set GITHUB_PAT --ref 'op://Developer/GitHub PAT/credential'
+surject secrets set GITHUB_TOKEN --ref 'op://MCP/GitHub PAT/credential'
 surject status               # what is in sync, pending or drifted
 surject rollback last        # undo the last apply
 ```

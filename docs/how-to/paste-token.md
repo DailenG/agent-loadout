@@ -40,12 +40,23 @@ pick, and the token is in your OS keyring instead of any config file.
    reference such as `Bearer ${secret:N8N_MCP_AUTHORIZATION}`, and listed
    with a destination:
    - **OS keyring** (the default): the value goes to the keyring when you
-     save and is never shown again.
+     save and is never shown again. Best for a local server. For a remote
+     server's header, only oh-my-pi, Pi and Claude Code get it without the
+     value in their file ([table](secrets.md#keyring-or-1password-alias)).
    - **1Password reference**: an `op://vault/item/field` reference to an
-     item you keep in 1Password.
-   - **Environment variable**: the name of a variable you set yourself.
+     item you keep in 1Password; it reaches the same clients as the
+     keyring ([Use 1Password (optional)](onepassword.md)).
+   - **Environment variable**: the name of a variable you set yourself,
+     then restart the client. The value leaves the form and is not kept.
+     For a remote server this reaches the most clients
+     ([table](secrets.md#environment-variable)).
    - **Leave empty for now**: set the value later in **Settings >
      Secrets**.
+
+   A key in a command-line argument (such as `--api-key`) or in the URL
+   can't come from the keyring or 1Password in any client. Use an
+   environment variable there (most clients expand it; see [the table](secrets.md#environment-variable)), or
+   set the server's **Secret delivery** to **Inline**.
 
    You can change the alias name next to the field. An obvious placeholder
    such as `YOUR_TOKEN` is not treated as a secret: it becomes an alias
@@ -127,6 +138,6 @@ N8N_MCP_AUTHORIZATION`.
 
 - [User guide, Servers](../user-guide.md#servers) (the paste box and references)
 - [User guide, Secrets](../user-guide.md#secrets) (providers and delivery)
-- [Keep tokens out of config files](secrets.md)
+- [Where your MCP secrets live](secrets.md)
 - [Add a remote MCP server that signs in with OAuth](oauth-url.md), when
   the setup page gives only a URL

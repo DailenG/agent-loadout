@@ -259,7 +259,7 @@ itself, run `surject rollback <eject-id>` (or `last`).
 ### A server does not start after `surject eject`
 
 An entry that Surjection started with a secret now reads it from an
-environment variable (`${GITHUB_PAT}`, `${env:GITHUB_PAT}`, ...): set that
+environment variable (`${GITHUB_TOKEN}`, `${env:GITHUB_TOKEN}`, ...): set that
 variable where the client starts (your shell profile; on Windows, the user
 environment variables, then restart the client). The eject result, and
 `surject eject --dry-run` before it, list every variable and the entries
@@ -317,34 +317,44 @@ folder file(s)`): the store files in one commit `migrate: store schema ...`
 
 ### 1Password asks for approval every time a client starts a server
 
-With `launch` delivery, `surject exec` calls `op` each time a client starts
-the server, and the 1Password app asks to approve the CLI. To avoid the
-prompts, use a 1Password service account: set its token in Settings,
-Secrets (or pipe it to `surject secrets service-account set`). It is kept
-in the OS keyring and passed only to `op`. The tradeoff is a long-lived
-token at rest in the keyring, limited to the vaults you grant the service
-account. A service account can't read your Personal or Private vault, so
-the items must be in another vault: see
-[Stop 1Password prompts with a service account](how-to/op-service-account.md).
+With **Launcher** delivery, `surject exec` calls `op` each time a client
+starts the server, and on Windows the 1Password app asks every time. To
+avoid the prompts, use a 1Password service account; its items must be in
+a vault you created, not Personal, Private, Employee or a Families Shared
+vault: see [Stop 1Password prompts with a service account](how-to/op-service-account.md).
 
 ### A server stops starting after you set a service account token
 
 `surject exec` now reads 1Password as the service account, which sees only
-the vaults and Environments chosen when it was created, and never Personal,
-Private or a Families account's default Shared vault. **Check all** (and
-`surject secrets check`) also checks as the service account when a token is
-set: an item it can't read shows **Missing** with "The service account
-can't read this item". To test one reference, run
-`surject exec --ref 'TEST=op://VAULT/ITEM/FIELD' -- whoami`: a `surject-exec:`
-error names what 1Password refused. Move the item to a vault the service
-account has and update the alias, or create a service account with that
-vault ([Stop 1Password prompts with a service account](how-to/op-service-account.md)).
+the vaults and Environments chosen when it was created. **Check all** (and
+`surject secrets check`) checks as the service account too: an item it
+can't read shows **Missing**. To test one reference, run
+`surject exec --ref 'TEST=op://MCP/GitHub PAT/credential' -- whoami`; it
+prints `surject-exec: TEST: missing: 1Password item, field or Environment
+variable not found` and exits 77 when the service account can't read it.
+Move the item to a vault the service account has and update the alias, or
+create a service account with that vault
+([Stop 1Password prompts with a service account](how-to/op-service-account.md)).
+
+### **Error** right after installing `op`
+
+The 1Password CLI is installed but not linked to the app. In the
+1Password app, turn on **Settings > Developer > Integrate with 1Password
+CLI**, then **Check all** again; `surject secrets check` shows 1Password's
+own message. After installing or upgrading `op`, restart Surjection.
+
+### Variable set but **Missing** until Surjection restarts
+
+**Check all** reads an `env:` alias from Surjection's own environment,
+which is fixed when Surjection starts. Restart Surjection after setting a
+variable. Clients have the same rule: restart them too
+([when clients see a variable](how-to/secrets.md#set-a-user-environment-variable)).
 
 ### `multiple accounts found` from 1Password
 
-Several accounts are signed in to the 1Password app. Set the one to use:
-`surject secrets op-account ACCOUNT` (for example
-`example.1password.com`).
+Several accounts are signed in to the 1Password app, and **Check all**
+shows **Error**. Set the one to use: **Settings > Secrets > 1Password
+account**, or `surject secrets op-account my.1password.com`.
 
 ### Servers are blocked on one machine only
 
@@ -355,48 +365,61 @@ the alias at something available there:
 a Git repository or folder can also be blocked on one machine only; see
 [Sources and the scan](#sources-and-the-scan).
 
-### A client is blocked: "This client cannot receive the secret without writing it to its config"
+<a id="a-client-is-blocked-this-client-cannot-receive-the-secret-without-writing-it-to-its-config"></a>
 
-The server needs a secret in a place where this client can only take a
-literal value, and Surjection won't write the value into the client's file
-unless you allow it. So it blocks that client instead. Nothing was written,
-and the other clients are not affected.
+### A client is blocked: "can't get this server's secret without Surjection writing the value into its config"
 
-Surjection has three ways to hand a secret over without writing it:
+The server needs a secret in a field where this client can't fetch or
+expand it, and Surjection won't write the value into the client's file
+unless you ask. So it blocks that client (`no_secret_free_delivery`).
+The other clients are not affected. The tables in
+[Where your MCP secrets live](how-to/secrets.md#what-each-client-can-use)
+show what each client can take. In short:
 
-- **At server start** (`surject exec`): only for servers the client starts
-  itself (stdio), in their environment variables.
-- **A command the client runs when it connects** (`surject secret get`):
-  oh-my-pi and Pi (`!command` values), and Claude Code (`headersHelper`,
-  for the headers of remote servers). It works for keyring and 1Password
-  item (`op://`) references, **not for 1Password Environment variables**
-  (`op-env://`).
-- **An environment variable the client expands itself**: only in the
-  fields where that client supports it, and only after you export the
-  value (below).
+- **Local server, whole environment value:** every client, through
+  `surject exec`.
+- **Remote server header from the keyring or 1Password:** oh-my-pi and Pi
+  (`surject secret get`), Claude Code (`surject secret-header`). **Codex**
+  isn't blocked: it gets the variable's name and reads it from its own
+  environment, so set that variable there (the whole value, or `Bearer `
+  and the variable in `Authorization`). A 1Password Environment reaches no
+  client here.
+- **An `${env:NAME}` reference:** most clients expand it in most fields;
+  Codex, Pi, Grok Build TUI and Claude Desktop not in arguments or URLs,
+  GitHub Copilot not in URLs, Antigravity only through `surject exec`.
+  Codex, Claude Desktop and Antigravity take only a whole environment
+  value, and many clients don't expand `cwd`.
+- **A command-line argument or URL from the keyring or 1Password:** no
+  client.
 
 What to do, in this order:
 
-1. **A remote (HTTP) server whose secret comes from a 1Password
-   Environment** (for example after **Map a 1Password Environment**): point
-   that alias at a 1Password item instead. Put the value in an item, use
-   **Copy Secret Reference**, and in **Settings > Secrets > Check all**
-   choose **Choose a 1Password item** on that alias (or `surject secrets
-   set ALIAS --ref 'op://Vault/Item/field'`). Other aliases can stay on the
-   Environment. Whether Environments can be supported here is being looked
-   into in [#53](https://github.com/DailenG/surjection/issues/53).
-2. **The client has no way to run a command or expand a variable in that
-   field**: use the server in a client that can (see the list above), or
-   export the secret to your environment: run `surject env --export` from
-   your shell profile, then set `[delivery] export_provider_secrets = true`
-   in this machine's overlay. The value then sits in your user
-   environment, where any program you start can read it.
-3. **Last resort, allow inline for this server** (`[delivery] mode =
-   "inline"`): the value is written in plain text into that client's
-   config file (never into a shared project file). Prefer 1 or 2.
+1. **Use an environment variable** where the client expands one: set the
+   variable ([how](how-to/secrets.md#set-a-user-environment-variable)),
+   then `surject secrets set ALIAS --ref env:NAME`. For a remote header
+   this reaches every client in the table except Antigravity.
+2. **Use the server in a client that can** fetch the secret (above), or
+   **turn the server off for this client**.
+3. **Export from your shell** (keyring and 1Password aliases): add
+   `surject env --export | Invoke-Expression` (PowerShell) or
+   `eval "$(surject env --export)"` (bash, zsh) to your shell profile and
+   start the client from that shell. `surject env --export` only prints the
+   statements. Then add `[delivery]` with `export_provider_secrets = true`
+   to `store/machines/<machine-id>.toml` in the data directory
+   ([details](user-guide.md#secrets)). Any program started from that shell
+   can read the value.
+4. **Last resort, Inline:** edit the server, **More options > Secret
+   delivery > Inline (written into the client file)** (or `[delivery] mode
+   = "inline"`). Inline is per server: the values of all its references
+   (variables and keyring or 1Password aliases) are written in plain text
+   into every client file the server is enabled for, not only this
+   client's, and never into a shared project file.
 
-[Use 1Password for your MCP secrets](how-to/onepassword.md) covers items
-and Environments.
+**After upgrading** from 1.3.0 or earlier: older versions wrote a
+variable's value into fields like these (for example a Codex or Pi
+argument `--tag=value`). A blocked entry is never rewritten or removed, so
+an entry written that way keeps its value in the client file until you turn
+the server off for that client (which removes the entry) or choose Inline.
 
 ### Secrets on Linux
 

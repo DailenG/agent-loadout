@@ -42,13 +42,22 @@ works offline.
   plaintext value should go and stores only a reference.
 - **No values across IPC.** The desktop app's backend never sends a secret
   value to the frontend. Previews mask values.
-- **Delivery.** By default (`launch` delivery), clients start
-  `surject exec`, which fetches values into memory and starts the real
-  server with them; nothing is written to disk. `env` delivery lets the
-  client expand an environment variable itself. `command` delivery lets the
-  client run a Surjection command at connect time. Only `inline` delivery
-  writes a value into a client file, only when you opt in for a server,
-  and never into a shared project file.
+- **Delivery.** For a keyring or 1Password alias on a local server,
+  clients start `surject exec` (**Launcher**), which fetches values into
+  memory and starts the real server with them; nothing is written to disk.
+  **Environment** delivery lets the client expand a variable itself, and
+  **Command** delivery lets it run a Surjection command at connect time.
+  Only **Inline** delivery writes a value into a client file, only when you
+  choose it for a server, and never into a shared project file. Where a
+  client can't expand an `${env:NAME}` reference in a field, the client is
+  blocked for that server instead of getting the variable's value.
+- **Environment variables.** A value kept in a user environment variable
+  is plain text at rest (the registry hive or a dotfile, and backups of
+  them), and every program you start afterwards can read it: every MCP
+  server, agent shell tools, package install scripts. Running programs keep
+  the old value until restarted. Surjection never sets one for you. For a
+  local server the keyring with `surject exec` exposes the value to that
+  one server only; see [Where your MCP secrets live](how-to/secrets.md).
 - **Missing secrets block, never blank.** A server whose secret does not
   resolve on this machine is reported as blocked for the clients that need
   it instead of being written with an empty value.

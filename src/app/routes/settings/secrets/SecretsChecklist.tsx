@@ -95,6 +95,7 @@ function CheckRow({ check, onChanged }: { check: AliasCheck; onChanged: () => vo
           <span className="status-badge tone-danger">{t("settings.secrets.checklist.blocking")}</span>
         ) : null}
       </div>
+      {showsReason(check) ? <p className="project-dialog__hint secrets-check__message">{check.message}</p> : null}
       {check.reference ? <code className="secrets-check__ref">{check.reference}</code> : null}
       <p className="secrets-check__needed">{neededByText(check.neededBy)}</p>
       {needsFix && skipped ? <p className="project-dialog__hint">{t("settings.secrets.fix.skipped")}</p> : null}
@@ -165,4 +166,10 @@ function CheckRow({ check, onChanged }: { check: AliasCheck; onChanged: () => vo
       ) : null}
     </article>
   );
+}
+
+/** The check's reason, unless it only repeats the status label. */
+function showsReason(check: AliasCheck): boolean {
+  if (!check.message || check.status === "provider_unavailable" || check.status === "locked") return false;
+  return check.message !== statusLabel(check);
 }

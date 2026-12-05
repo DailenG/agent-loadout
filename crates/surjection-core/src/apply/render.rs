@@ -227,7 +227,7 @@ pub struct DesiredEntry {
     pub delivery: Option<&'static str>,
     /// Values written in plain text (`inline`), masked in diffs.
     pub inline: Vec<SecretValue>,
-    /// Delivery warnings (`inline_env_fallback`).
+    /// Rendering warnings (`personal_path_in_shared_file`).
     pub warnings: Vec<CoreError>,
     /// A native entry written as it is instead of mapping
     /// [`DesiredEntry::server`] (a project suppression entry such as Codex
@@ -678,7 +678,7 @@ pub fn render_for(
             deny: tools.deny.clone(),
         })
         .unwrap_or_default();
-    let mut warnings = std::mem::take(&mut r.warnings);
+    let mut warnings = Vec::new();
     if sharing == Sharing::Shared
         && target.project.is_some()
         && uses_project_path(&fields, server, spec.id)

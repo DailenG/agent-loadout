@@ -62,15 +62,20 @@ export function SecretChooser({ field, label, alias, answer, options, hint, prob
           onChange={(event) => onChange({ choice: "onepassword", text: event.target.value })}
         />
       ) : answer.choice === "env" ? (
-        <input
-          className="migrate-secret__input"
-          type="text"
-          spellCheck={false}
-          aria-label={t("import.secret.envAria", { field: label })}
-          placeholder="NAME"
-          value={answer.text}
-          onChange={(event) => onChange({ choice: "env", text: event.target.value })}
-        />
+        <>
+          <input
+            className="migrate-secret__input"
+            type="text"
+            spellCheck={false}
+            aria-label={t("import.secret.envAria", { field: label })}
+            placeholder="NAME"
+            value={answer.text}
+            onChange={(event) => onChange({ choice: "env", text: event.target.value })}
+          />
+          <span className="migrate-secret__later">
+            {t("import.secret.envHint", { name: answer.text.trim() || "NAME" })}
+          </span>
+        </>
       ) : (
         <span className="migrate-secret__later">{hint}</span>
       )}

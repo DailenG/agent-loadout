@@ -21,14 +21,15 @@ The service account is a separate, limited user:
 - It sees only the vaults and Environments you pick when you create it,
   and that choice can't be changed later (you create a new one instead).
 - It can't be given your built-in **Personal** vault (individual
-  accounts), your **Private** vault, or the default **Shared** vault of a
-  Families account. Items your servers use have to be in another vault.
+  accounts), your **Private** vault, a Business account's **Employee**
+  vault, or the default **Shared** vault of a Families account. Items your
+  servers use have to be in a vault you created yourself.
   This is the step that most often goes wrong with a personal account.
 
 ## Before you start
 
 - Your servers already use 1Password references (`op://...`); see
-  [Keep tokens out of config files](secrets.md).
+  [Use 1Password (optional)](onepassword.md).
 - 1Password CLI 2.18.0 or later. **Settings > Secrets** shows the version.
 - You can sign in to your account on [1Password.com](https://start.1password.com/signin).
   On an individual or Families account you are the owner, so there is
@@ -42,7 +43,7 @@ The service account is a separate, limited user:
    `op://Personal/GitHub PAT/credential`. The part after `op://` is the
    vault.
 2. **Move those items to a vault the service account can use.** If they
-   are in Personal, Private or the Families Shared vault, create a new
+   are in Personal, Private, Employee or the Families Shared vault, create a new
    vault (for example `MCP`) in the 1Password app or on 1Password.com, and
    move the items into it. Keep only what your servers need there: the
    service account will be able to read everything in it.
@@ -56,7 +57,8 @@ The service account is a separate, limited user:
    surject secrets set GITHUB_TOKEN --ref 'op://MCP/GitHub PAT/credential'
    ```
 
-   Then choose **Review and apply** so the clients get the new references.
+   In the default instant mode the change is applied when you save; in
+   review mode, choose **Review and apply**.
 4. **Create the service account** on 1Password.com:
    1. Sign in, then open the
       [service account wizard](https://start.1password.com/developer-tools/infrastructure-secrets/serviceaccount/?source=dev-portal)
@@ -70,7 +72,9 @@ The service account is a separate, limited user:
       Environment...**), choose that Environment too. Environments can
       only be granted here, in the wizard.
    6. Choose **Create Account**, then **Save in 1Password**. The token is
-      shown only once, so save it before you close the window.
+      shown only once, so save it before you close the window. Save it in
+      your Personal or Private vault, not in the vault the service account
+      reads.
 5. **Give the token to Surjection.** In **Settings > Secrets**, next to
    **1Password service account token**, choose **Set token...** and paste
    it. It is kept in the OS keyring. Or, without the clipboard: in the
@@ -91,10 +95,14 @@ a service account: [Get started with 1Password Service Accounts](https://www.1pa
 
 In Settings > Secrets, select **Check all** (or run `surject secrets
 check`). With a token set, 1Password references are checked as the service
-account, so the result is what your servers will get; the checklist says
-"Checked as the 1Password service account". An item the service account
-can't read shows **Missing** with "The service account can't read this
-item": move it to a vault the service account has.
+account, so the result is what your servers will get. The app says
+"Checked as the 1Password service account"; the command line prints
+"1Password references checked as the 1Password service account." An item
+the service account can't read shows **Missing**, with this reason under it
+(and in `surject secrets check`): "The service account can't read this
+item. Service accounts can't use the Personal, Private or Employee vault,
+or the default Shared vault of a Families account; move the item to a
+vault the service account has."
 
 To test one reference end to end, start any command through `surject exec`
 with it:
@@ -104,9 +112,15 @@ surject exec --ref 'TEST=op://MCP/GitHub PAT/credential' -- whoami
 ```
 
 It prints your user name, without a prompt, when the service account can
-read the item. Otherwise it prints a `surject-exec:` error with 1Password's
-reason (for example an item in a vault the service account doesn't have)
-and exits with code 77. The value itself is never printed.
+read the item. Otherwise it exits with code 77 and prints, for an item in a
+vault the service account doesn't have:
+
+```text
+surject-exec: TEST: missing: 1Password item, field or Environment variable not found
+```
+
+A bad token prints `TEST: error: 1Password CLI failed ...: invalid service
+account token` instead. The value itself is never printed.
 
 Then start a client: its servers should start without an approval prompt.
 
@@ -117,8 +131,10 @@ individual and Families accounts: 1,000 reads per hour per token, and 1,000
 requests per day for all service accounts of the account together (Teams:
 5,000 a day; Business: 10,000 reads an hour and 50,000 a day). Each time a
 client starts a server, `surject exec` reads each of that server's
-1Password secrets once. A few servers restarted a few times a day stay far
-below this; a script that starts servers in a loop may not. Past the limit,
+1Password secrets once. **Check all** and `surject secrets check` count
+too: one request per `op://` alias, and one per `op-env://` alias. A few
+servers restarted a few times a day stay far below this; a script that
+starts servers in a loop may not. Past the limit,
 servers fail to start until the window resets. See
 [Service account rate limits](https://www.1password.dev/service-accounts/rate-limits).
 

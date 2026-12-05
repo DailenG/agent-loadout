@@ -140,9 +140,9 @@ On the command line:
 
 ```sh
 surject server add github --client omp --client claude-code \
-  --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_PAT}' \
+  --env 'GITHUB_PERSONAL_ACCESS_TOKEN=${secret:GITHUB_TOKEN}' \
   -- npx -y @modelcontextprotocol/server-github
-surject secrets set GITHUB_PAT --ref 'op://Developer/GitHub PAT/credential'
+surject secrets set GITHUB_TOKEN --ref 'op://MCP/GitHub PAT/credential'
 ```
 
 Use single quotes so your shell leaves `${...}` alone. The server stays

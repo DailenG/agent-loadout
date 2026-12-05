@@ -18,11 +18,10 @@ use std::sync::Arc;
 
 use crate::adapters::caps::{Caps, CommandRef, EnvRefSyntax, FieldSet};
 use crate::adapters::mapper::{RemoteLaunch, StdioLaunch};
-use crate::brand;
 use crate::env::{Env, Os};
 use crate::error::{CoreError, ErrorCode};
 use crate::fs::Fs;
-use crate::model::server::{DeliveryMode, Transport};
+use crate::model::server::Transport;
 use crate::secrets::SecretValue;
 use crate::secrets::catalog::Catalog;
 use crate::secrets::delivery::{
@@ -90,8 +89,6 @@ pub struct Renderer<'a> {
     helper_headers: Vec<(String, String)>,
     /// Values written in plain text (`inline`), for masking.
     pub inline: Vec<SecretValue>,
-    /// `inline_env_fallback` warnings.
-    pub warnings: Vec<CoreError>,
 }
 
 impl<'a> Renderer<'a> {
@@ -105,7 +102,6 @@ impl<'a> Renderer<'a> {
             helper_refs: Vec::new(),
             helper_headers: Vec::new(),
             inline: Vec::new(),
-            warnings: Vec::new(),
         }
     }
 
@@ -238,6 +234,18 @@ impl<'a> Renderer<'a> {
                 }
             }
         }
+        if self.policy.forwards() {
+            // Codex starts a server with a fixed environment plus the
+            // variables it forwards, so `surject exec` reads an `env:`
+            // source only when Codex forwards it too (#57).
+            for (_, source) in &self.launch {
+                if let Source::Env { name } = source
+                    && !stdio.forward_env.contains(name)
+                {
+                    stdio.forward_env.push(name.clone());
+                }
+            }
+        }
         if let Some(id) = environment {
             args.push("--op-env".to_owned());
             args.push(id);
@@ -293,20 +301,6 @@ impl<'a> Renderer<'a> {
             forwardable,
             sources,
         })?;
-        if mode == Mode::Inline && self.policy.requested == DeliveryMode::Auto {
-            let names: Vec<&str> = sources.iter().map(Source::variable).collect();
-            self.warnings.push(CoreError::new(
-                ErrorCode::InlineEnvFallback,
-                format!(
-                    "{} cannot get `${{env:{}}}` in `{}` otherwise; the value from {}'s \
-                     environment is written into its config file",
-                    self.policy.client,
-                    names.join("}`, `${env:"),
-                    field_name(field),
-                    brand::PRODUCT_NAME
-                ),
-            ));
-        }
         self.modes.push(mode);
         Ok(mode)
     }

@@ -451,6 +451,17 @@ fn inline_is_refused_for_shared_targets() {
     // Explicit inline.
     let err = shared("claude-code", "stored").unwrap_err();
     assert_eq!(err.code(), ErrorCode::SecretInSharedFile);
+    // A provider reference with no secret-free delivery: inline is no fix
+    // in a shared file, so the message moves the server first.
+    let err = shared("claude-code", "tracker").unwrap_err();
+    assert_eq!(err.code(), ErrorCode::NoSecretFreeDelivery);
+    assert!(
+        err.message().contains(
+            "or turn the server off for Claude Code, or move the server to the project-local \
+             layer and allow inline for it there"
+        ),
+        "{err}"
+    );
     // An env reference Claude Desktop cannot expand launches; it is never
     // written inline when `surject exec` can carry it.
     let private = render_one(
@@ -475,65 +486,117 @@ fn inline_is_refused_for_shared_targets() {
 }
 
 #[test]
-fn inline_env_fallback_warns_and_is_refused_when_shared() {
+fn env_reference_a_client_cannot_read_is_blocked_unless_inline() {
     let fx = Fx::new();
-    fx.edit("server", |tx| {
+    let args = "transport = \"stdio\"\ncommand = \"notes-mcp\"\nargs = [\"--root\", \"${env:NOTES_DIR}\"]\n";
+    fx.edit("servers", |tx| {
+        tx.write("servers/notes.toml", server_text("notes", args))?;
         tx.write(
-            "servers/notes.toml",
+            "servers/inline-notes.toml",
             server_text(
-                "notes",
-                "transport = \"stdio\"\ncommand = \"notes-mcp\"\nargs = [\"--root\", \"${env:NOTES_DIR}\"]\n",
+                "inline-notes",
+                &format!("{args}[delivery]\nmode = \"inline\"\n"),
             ),
         )
     });
     let desired = desired(&fx);
     let delivery = DeliveryEnv::new(Some(launcher(Os::Linux)), keyring());
     let env = synthetic_env(Os::Linux).with_var("NOTES_DIR", "/srv/fake-notes");
+    let one = |client: &str, server: &str, sharing: Sharing| {
+        render_one(&fx, &desired, &delivery, &env, client, server, sharing)
+    };
 
-    // Pi does not expand arguments, and `surject exec` sets only `env`.
-    let out = render_one(
-        &fx,
-        &desired,
-        &delivery,
-        &env,
-        "pi",
-        "notes",
-        Sharing::Private,
-    )
-    .unwrap();
+    // Pi and Codex take no variable in arguments, and `surject exec` sets
+    // only `env`: under `auto` the value is never written into the file.
+    let err = one("pi", "notes", Sharing::Private).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::NoSecretFreeDelivery);
+    assert_eq!(
+        err.message(),
+        "Pi cannot read `${env:NOTES_DIR}` in `args`, and Surjection writes a variable's value \
+         into a client file only when asked; fixes: use the variable where Pi can take one \
+         (`env`), or turn the server off for Pi, or allow inline for this server (`[delivery] \
+         mode = \"inline\"`), which writes the values of all its references into every client \
+         file it is enabled for"
+    );
+    let err = one("codex", "notes", Sharing::Private).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::NoSecretFreeDelivery);
+    assert!(!err.message().contains("/srv/fake-notes"), "{err}");
+    // A shared file refuses inline too, so the fix moves the server.
+    let err = one("pi", "notes", Sharing::Shared).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::NoSecretFreeDelivery);
+    assert!(
+        err.message().ends_with(
+            "or move the server to the project-local layer and allow inline for it there, \
+             which writes the values of all its references into every client file it is \
+             enabled for"
+        ),
+        "{err}"
+    );
+
+    // Inline for the server writes the value from Surjection's environment,
+    // with no warning; a shared file still refuses it.
+    let out = one("pi", "inline-notes", Sharing::Private).unwrap();
     assert_eq!(out.delivery.unwrap().as_str(), "inline");
     let surjection_core::adapters::mapper::Launch::Stdio(stdio) = &out.server.launch else {
         panic!("stdio");
     };
     assert_eq!(stdio.args, ["--root", "/srv/fake-notes"]);
-    assert_eq!(out.warnings.len(), 1);
-    assert_eq!(out.warnings[0].code(), ErrorCode::InlineEnvFallback);
+    assert!(out.warnings.is_empty());
+    let err = one("pi", "inline-notes", Sharing::Shared).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::SecretInSharedFile);
 
-    // Claude Code expands arguments: env delivery, no warning.
+    // Claude Code expands arguments: env delivery, unaffected.
+    let out = one("claude-code", "notes", Sharing::Private).unwrap();
+    assert_eq!(out.delivery.unwrap().as_str(), "env");
+    let surjection_core::adapters::mapper::Launch::Stdio(stdio) = &out.server.launch else {
+        panic!("stdio");
+    };
+    assert_eq!(stdio.args, ["--root", "${NOTES_DIR}"]);
+    assert!(out.warnings.is_empty());
+}
+
+#[test]
+fn codex_forwards_the_variable_a_renamed_env_source_launches_from() {
+    let fx = Fx::new();
+    store(&fx);
+    let desired = desired(&fx);
+    let delivery = DeliveryEnv::new(Some(launcher(Os::Linux)), keyring());
+    let env = synthetic_env(Os::Linux);
+    // `API_KEY = "${secret:HASS_TOKEN}"` with `HASS_TOKEN = env:HASS_TOKEN`:
+    // Codex forwards variables under their own name only, so the entry
+    // launches, and Codex must forward `HASS_TOKEN` for `surject exec` to
+    // read it (#57).
     let out = render_one(
         &fx,
         &desired,
         &delivery,
         &env,
-        "claude-code",
-        "notes",
+        "codex",
+        "renamed",
         Sharing::Private,
     )
     .unwrap();
-    assert_eq!(out.delivery.unwrap().as_str(), "env");
-    assert!(out.warnings.is_empty());
-
-    let err = render_one(
+    assert_eq!(out.delivery.unwrap().as_str(), "launch");
+    let surjection_core::adapters::mapper::Launch::Stdio(stdio) = &out.server.launch else {
+        panic!("stdio");
+    };
+    assert_eq!(stdio.args[..3], ["exec", "--ref", "API_KEY=env:HASS_TOKEN"]);
+    assert_eq!(stdio.forward_env, ["HASS_TOKEN"]);
+    // Other clients pass their whole environment on: nothing to forward.
+    let out = render_one(
         &fx,
         &desired,
         &delivery,
         &env,
-        "pi",
-        "notes",
-        Sharing::Shared,
+        "claude-desktop",
+        "renamed",
+        Sharing::Private,
     )
-    .unwrap_err();
-    assert_eq!(err.code(), ErrorCode::SecretInSharedFile);
+    .unwrap();
+    let surjection_core::adapters::mapper::Launch::Stdio(stdio) = &out.server.launch else {
+        panic!("stdio");
+    };
+    assert!(stdio.forward_env.is_empty());
 }
 
 #[test]

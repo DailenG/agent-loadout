@@ -134,19 +134,17 @@ pub enum ErrorCode {
     /// and it could not be resolved (SPEC 11.4, 11.5). The entry is
     /// blocked; nothing falls back to `inline`.
     LauncherNotFound,
-    /// A provider reference has no delivery mode that keeps its value out
-    /// of the client's config file for this client and field (SPEC 11.4
-    /// rule 2). Fixes: export to the environment, or allow `inline` for
-    /// the server.
+    /// A reference has no delivery mode that keeps its value out of the
+    /// client's config file for this client and field (SPEC 11.4 rules 1
+    /// and 2): a provider reference, or a `${env:NAME}` in a field the
+    /// client takes no variable in. Fixes: a field the client takes a
+    /// variable in, export to the environment, or allow `inline` for the
+    /// server.
     NoSecretFreeDelivery,
     /// `inline` delivery would write a secret value into a shared file
     /// (SPEC 11.4 rule 3). Fixes: `env` or `launch`, or the project-local
     /// layer.
     SecretInSharedFile,
-    /// Warning: a `${env:NAME}` reference is written as the value of
-    /// Surjection's own environment, because the client cannot expand it
-    /// there and `launch` cannot carry it (SPEC 11.4 rule 1).
-    InlineEnvFallback,
     /// A remote cannot be reached (drive unplugged, share unmounted, host
     /// offline, SPEC 9.6). Retried later; never blocks local work.
     RemoteUnreachable,
@@ -339,7 +337,6 @@ impl ErrorCode {
             ErrorCode::LauncherNotFound => "launcher_not_found",
             ErrorCode::NoSecretFreeDelivery => "no_secret_free_delivery",
             ErrorCode::SecretInSharedFile => "secret_in_shared_file",
-            ErrorCode::InlineEnvFallback => "inline_env_fallback",
             ErrorCode::RemoteUnreachable => "remote_unreachable",
             ErrorCode::RemoteIncomplete => "remote_incomplete",
             ErrorCode::SyncArtifactIgnored => "sync_artifact_ignored",

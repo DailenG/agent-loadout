@@ -67,6 +67,10 @@ files.
 5. **Restart your clients** so they read their updated files (Claude
    Desktop reads servers only at launch).
 
+   Imported servers whose tokens went to the keyring now start through
+   `surject` in the client files, so before uninstalling Surjection run
+   **Eject** (`surject eject`) to hand them back.
+
 ![The welcome in motion: Next, the import list, Import selected and the Done step.](../media/first-run.webp)
 
 **Skip**, or closing the welcome at any step, ends it; it is not shown
@@ -107,4 +111,4 @@ before the import. See [Undo a change or restore a client file](undo.md).
 - [User guide, First run](../user-guide.md#first-run) and
   [Importing in the app](../user-guide.md#importing-in-the-app)
 - [Concepts, ownership](../concepts.md#ownership-managed-and-foreign-entries)
-- [Keep tokens out of config files](secrets.md)
+- [Where your MCP secrets live](secrets.md)

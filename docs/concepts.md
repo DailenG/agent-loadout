@@ -202,7 +202,7 @@ Secret values never enter the store. A server refers to an **alias**:
 
 ```toml
 [env]
-GITHUB_PERSONAL_ACCESS_TOKEN = "${secret:GITHUB_PAT}"
+GITHUB_PERSONAL_ACCESS_TOKEN = "${secret:GITHUB_TOKEN}"
 ```
 
 `secrets.toml` maps the alias to a **provider reference**: an environment

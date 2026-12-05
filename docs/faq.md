@@ -40,8 +40,9 @@ byte for byte (`surject restore --files`). See [security.md](security.md).
 
 **Where are my secrets stored?**
 Not in Surjection. The store holds references to an environment variable,
-your OS keyring or 1Password. Values are fetched when a client starts a
-server, by default through `surject exec`, and kept in memory.
+your OS keyring or 1Password. Environment variables are the main path for
+remote servers; the keyring is the default for imports and the best choice
+for local servers. See [Where your MCP secrets live](how-to/secrets.md).
 
 **Why "User" and not "System"?**
 Earlier versions called the user scope "System". It is your user-level
@@ -207,7 +208,9 @@ Not yet. The CLI builds on macOS with
 
 **How do I get 1Password to stop prompting?**
 Use a 1Password service account; personal and Families accounts can create
-one too. See [Stop 1Password prompts with a service account](how-to/op-service-account.md).
+one too. Its items must be in a vault you created, not Personal, Private,
+Employee or a Families Shared vault. See
+[Stop 1Password prompts with a service account](how-to/op-service-account.md).
 
 **Where do I report a bug or a security problem?**
 Bugs: [GitHub issues](https://github.com/DailenG/surjection/issues).

@@ -224,8 +224,29 @@ impl Rewriter<'_> {
             fields.command = Some(exec.command);
             fields.args = Some(exec.args);
             let env = fields.env.get_or_insert_with(BTreeMap::new);
+            let forwards = caps.env_ref == Some(EnvRefSyntax::CodexForward);
+            // Codex forwards the variable an `env:` source names (`env_vars`)
+            // so `surject exec` can read it; without exec, only the key is
+            // needed.
+            let sources: Vec<String> = exec
+                .refs
+                .iter()
+                .filter_map(|(key, reference)| match reference {
+                    SecretRef::Env { name } if forwards && name != key => Some(name.clone()),
+                    _ => None,
+                })
+                .filter(|name| exec.refs.iter().all(|(key, _)| key != name))
+                .collect();
+            for name in sources {
+                if env
+                    .get(&name)
+                    .is_some_and(|value| whole_env_ref(value) == Some(name.as_str()))
+                {
+                    env.remove(&name);
+                }
+            }
             for (key, reference) in exec.refs {
-                if caps.env_ref == Some(EnvRefSyntax::CodexForward) {
+                if forwards {
                     // Forwarded under its own name: the user sets KEY.
                     let alias = self.alias_of(&reference).map(|(_, alias)| alias);
                     let text = reference.to_string();

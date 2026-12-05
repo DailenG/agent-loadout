@@ -59,9 +59,9 @@ envtoken: launch
 hass: env
 renamed: env
 linear: command
-tracker: blocked no_secret_free_delivery: Claude Code cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+tracker: blocked no_secret_free_delivery: Claude Code cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for Claude Code, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 stored: inline
-envheader: blocked no_secret_free_delivery: Claude Code cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+envheader: blocked no_secret_free_delivery: Claude Code cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for Claude Code, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 
 ## claude-code (windows)
 {
@@ -120,9 +120,9 @@ envtoken: launch
 hass: env
 renamed: env
 linear: command
-tracker: blocked no_secret_free_delivery: Claude Code cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+tracker: blocked no_secret_free_delivery: Claude Code cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for Claude Code, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 stored: inline
-envheader: blocked no_secret_free_delivery: Claude Code cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+envheader: blocked no_secret_free_delivery: Claude Code cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for Claude Code, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 
 ## omp (linux)
 {
@@ -182,9 +182,9 @@ envtoken: launch
 hass: env
 renamed: env
 linear: command
-tracker: blocked no_secret_free_delivery: oh-my-pi cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+tracker: blocked no_secret_free_delivery: oh-my-pi cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for oh-my-pi, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 stored: inline
-envheader: blocked no_secret_free_delivery: oh-my-pi cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+envheader: blocked no_secret_free_delivery: oh-my-pi cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for oh-my-pi, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 
 ## omp (windows)
 {
@@ -244,9 +244,9 @@ envtoken: launch
 hass: env
 renamed: env
 linear: command
-tracker: blocked no_secret_free_delivery: oh-my-pi cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+tracker: blocked no_secret_free_delivery: oh-my-pi cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for oh-my-pi, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 stored: inline
-envheader: blocked no_secret_free_delivery: oh-my-pi cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+envheader: blocked no_secret_free_delivery: oh-my-pi cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for oh-my-pi, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 
 ## pi (linux)
 {
@@ -305,9 +305,9 @@ envtoken: launch
 hass: env
 renamed: env
 linear: command
-tracker: blocked no_secret_free_delivery: Pi cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+tracker: blocked no_secret_free_delivery: Pi cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for Pi, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 stored: inline
-envheader: blocked no_secret_free_delivery: Pi cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+envheader: blocked no_secret_free_delivery: Pi cannot get MCP_TOKEN in `headers` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for Pi, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 
 ## codex (linux)
 [mcp_servers.github]
@@ -327,6 +327,7 @@ env_vars = ["HASS_TOKEN"]
 [mcp_servers.renamed]
 command = "/opt/surjection/bin/surject"
 args = ["exec", "--ref", "API_KEY=env:HASS_TOKEN", "--", "hass-mcp"]
+env_vars = ["HASS_TOKEN"]
 
 [mcp_servers.linear]
 url = "https://mcp.example.test/mcp"
@@ -348,7 +349,7 @@ envtoken: launch
 hass: env
 renamed: launch
 linear: env
-tracker: blocked no_secret_free_delivery: Codex cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or allow inline for this server (`[delivery] mode = "inline"`)
+tracker: blocked no_secret_free_delivery: Codex cannot get GITHUB_PAT in `url` without the value in its config file; fixes: export it to the environment (`surject env --export`, then `[delivery] export_provider_secrets = true` in this machine's overlay), or turn the server off for Codex, or allow inline for this server (`[delivery] mode = "inline"`), which writes the values of all its references into every client file it is enabled for
 stored: inline
 envheader: env
 
